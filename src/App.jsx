@@ -1,0 +1,780 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { Loader2 } from 'lucide-react';
+
+// Config & utils
+import { translations, APP_ID, EMAILJS_TEMPLATE_ADMIN, EMAILJS_TEMPLATE_USER, sendEmail } from './config';
+import { buildCSV, downloadCSV, printOrder, printReport } from './utils';
+
+// Hooks
+import { useUI, useFirebase, useAppData } from './hooks';
+
+// Components
+import { Toast, ConfirmModal } from './components';
+
+// Layout
+import { Sidebar, Header, MobileBottomNav, CartSidebar } from './layout';
+
+// Modals
+import {
+  OrderDetailModal, RejectModal, CartSummaryModal, PosItemModal,
+  AddProductModal, CreateUserModal, ExportModal, DeptModal
+} from './modals';
+
+// Pages
+import { AdminDashboard, UserDashboard, Catalog, Requests, Inventory } from './pages';
+
+// Auth screens
+import { LoadingScreen, OnboardingScreen, AuthScreen } from './auth';
+
+// Settings + HistoryReport inline (or import from pages if split further)
+import SettingsPage from './SettingsPage';
+import HistoryReportPage from './HistoryReportPage';
+
+const App = () => {
+  const [lang, setLang] = useState('th');
+  const t = translations[lang];
+
+  // UI
+  const { toasts, removeToast, showToast, confirm, showConfirm, handleConfirmYes, handleConfirmNo } = useUI();
+
+  // Firebase
+  const { firebaseReady, db, auth, fbFunctions } = useFirebase();
+  const { firestoreDoc, setDoc, getDoc, updateDoc, deleteDoc, addDoc, collection,
+          serverTimestamp, onAuthStateChanged, createUserWithEmailAndPassword,
+          signInWithEmailAndPassword, signOut, sendPasswordResetEmail,
+          GoogleAuthProvider, signInWithPopup } = fbFunctions;
+
+  // Auth state
+  const [user, setUser] = useState(null);
+  const [userData, setUserData] = useState(null);
+  const [onboardingUser, setOnboardingUser] = useState(null);
+  const [authMode, setAuthMode] = useState('login');
+  const [loading, setLoading] = useState(true);
+  const [processing, setProcessing] = useState(false);
+
+  // App state
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [requestFilter, setRequestFilter] = useState('all');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  // Modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [viewOrderDetails, setViewOrderDetails] = useState(null);
+  const [showSummaryModal, setShowSummaryModal] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [newUserModalOpen, setNewUserModalOpen] = useState(false);
+  const [deptModalOpen, setDeptModalOpen] = useState(false);
+  const [editDept, setEditDept] = useState(null);
+  const [rejectModal, setRejectModal] = useState({ open: false, orderId: null });
+  const [rejectReason, setRejectReason] = useState('');
+
+  // POS / Cart state
+  const [cart, setCart] = useState({});
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [posSearch, setPosSearch] = useState('');
+  const [posItemModal, setPosItemModal] = useState({ isOpen: false, product: null, qty: 1 });
+
+  // Settings state
+  const [settingsTab, setSettingsTab] = useState('quota');
+  const [historyYearFilter, setHistoryYearFilter] = useState(String(new Date().getFullYear()));
+  const [historyMonthFilter, setHistoryMonthFilter] = useState('all');
+  const [historyDeptFilter, setHistoryDeptFilter] = useState('all');
+  const [historyTab, setHistoryTab] = useState('requests');
+
+  const currentYear = new Date().getFullYear();
+  const currentYearKey = String(currentYear);
+  const isAdmin = userData?.dept === 'pr';
+
+  // Firestore data
+  const { products, requests, departments, allUsers, yearlyQuotas, archivedProducts, budgetHistory } = useAppData(db, user, userData, fbFunctions);
+
+  // ============================================
+  // Auth effects
+  // ============================================
+  useEffect(() => {
+    if (!firebaseReady || !auth || !db) return;
+    const unsub = onAuthStateChanged(auth, async (currUser) => {
+      if (currUser) {
+        setUser(currUser);
+        try {
+          const docRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', currUser.uid);
+          const uDoc = await getDoc(docRef);
+          if (uDoc.exists()) {
+            setUserData(uDoc.data()); setActiveTab('dashboard'); setOnboardingUser(null);
+          } else {
+            const { getDocs, query, where } = await import('firebase/firestore');
+            const usersCol = collection(db, 'artifacts', APP_ID, 'public', 'data', 'users');
+            const q = query(usersCol, where('email', '==', currUser.email));
+            const snap = await getDocs(q);
+            const presetId = 'preset_' + currUser.email.replace(/[@.]/g, '_');
+            const presetDoc = await getDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', presetId)).catch(() => null);
+            const existingDoc = !snap.empty ? snap.docs[0] : (presetDoc?.exists() ? presetDoc : null);
+            if (existingDoc) {
+              const existingData = existingDoc.data();
+              const mergedProfile = { ...existingData, uid: currUser.uid, name: existingData.name || currUser.displayName || currUser.email.split('@')[0], email: currUser.email };
+              await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', currUser.uid), mergedProfile);
+              if (existingDoc.id !== currUser.uid) {
+                const { deleteDoc: dd2 } = await import('firebase/firestore');
+                await dd2(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', existingDoc.id)).catch(() => {});
+              }
+              setUserData(mergedProfile); setActiveTab('dashboard'); setOnboardingUser(null);
+            } else {
+              setOnboardingUser(currUser); setUserData(null);
+            }
+          }
+        } catch (err) { console.error("Auth Load Error:", err); }
+      } else {
+        setUser(null); setUserData(null); setOnboardingUser(null);
+      }
+      setLoading(false);
+    });
+    return () => unsub();
+  }, [firebaseReady, auth, db]);
+
+  // Browser tab badge
+  useEffect(() => {
+    if (!isAdmin) return;
+    const pendingCount = requests.filter(r => r.status === 'pending').length;
+    if (pendingCount > 0) {
+      document.title = `(${pendingCount}) StockFlow Pro`;
+      const canvas = document.createElement('canvas');
+      canvas.width = 32; canvas.height = 32;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#f56522';
+      ctx.beginPath(); ctx.arc(16, 16, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'white';
+      ctx.font = `bold ${pendingCount > 9 ? '13' : '16'}px Inter,sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(pendingCount > 99 ? '99+' : String(pendingCount), 16, 17);
+      let link = document.querySelector("link[rel~='icon']");
+      if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.appendChild(link); }
+      link.href = canvas.toDataURL();
+    } else {
+      document.title = 'StockFlow Pro';
+      let link = document.querySelector("link[rel~='icon']");
+      if (link) link.href = '/vite.svg';
+    }
+  }, [requests, isAdmin]);
+
+  // ============================================
+  // Computed values
+  // ============================================
+  const deptSpentThisMonth = useMemo(() => {
+    const spent = {};
+    Object.keys(departments).forEach(id => spent[id] = 0);
+    requests.forEach(r => {
+      if ((r.status === 'APPROVED' || r.status === 'pending') && r.dept && r.timestamp?.seconds) {
+        const year = new Date(r.timestamp.seconds * 1000).getFullYear();
+        if (year === currentYear && spent[r.dept] !== undefined) spent[r.dept] += (r.totalPrice || 0);
+      }
+    });
+    return spent;
+  }, [requests, departments, currentYear]);
+
+  const myDeptData = useMemo(() => {
+    if (!userData || !userData.dept) return { quota: 0, spent: 0 };
+    const yearlyKey = `${userData.dept}_${currentYearKey}`;
+    const yearlyQ = yearlyQuotas[yearlyKey]?.quota;
+    const quota = yearlyQ !== undefined ? yearlyQ : (departments[userData.dept]?.quota || 0);
+    const spent = deptSpentThisMonth[userData.dept] || 0;
+    return { quota, spent };
+  }, [userData, departments, deptSpentThisMonth, yearlyQuotas, currentYearKey]);
+
+  const stats = useMemo(() => {
+    const base = isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid);
+    return {
+      all: base.length,
+      pending: base.filter(r => r.status === 'pending').length,
+      approved: base.filter(r => r.status === 'APPROVED').length,
+      dispatched: base.filter(r => r.status === 'DISPATCHED').length,
+      rejected: base.filter(r => r.status === 'rejected' || r.status === 'canceled').length,
+    };
+  }, [requests, isAdmin, user]);
+
+  const myStats = useMemo(() => {
+    const base = requests.filter(r => r.requesterId === user?.uid);
+    return {
+      all: base.length,
+      pending: base.filter(r => r.status === 'pending').length,
+      approved: base.filter(r => r.status === 'APPROVED').length,
+      dispatched: base.filter(r => r.status === 'DISPATCHED').length,
+      rejected: base.filter(r => r.status === 'rejected' || r.status === 'canceled').length,
+    };
+  }, [requests, user]);
+
+  const cartItemCount = useMemo(() => Object.values(cart).reduce((sum, qty) => sum + qty, 0), [cart]);
+  const cartTotalAmount = useMemo(() => {
+    let total = 0;
+    Object.keys(cart).forEach(id => { const p = products.find(prod => prod.id === id); if (p) total += ((p.price || 0) * cart[id]); });
+    return total;
+  }, [cart, products]);
+  const remainingBudgetAfterCart = (myDeptData.quota - myDeptData.spent) - cartTotalAmount;
+
+  const userDashboardData = useMemo(() => {
+    if (!userData || !userData.dept) return null;
+    const myReqs = requests.filter(r => r.requesterId === user?.uid);
+    const myDeptReqs = requests.filter(r => r.dept === userData.dept);
+    const yearlyKey = `${userData.dept}_${currentYearKey}`;
+    const _yearlyQ = yearlyQuotas[yearlyKey]?.quota;
+    const quota = _yearlyQ !== undefined ? _yearlyQ : (departments[userData.dept]?.quota || 0);
+    const spent = deptSpentThisMonth[userData.dept] || 0;
+    const remaining = Math.max(0, quota - spent);
+    const percentSpent = quota > 0 ? Math.min(100, (spent / quota) * 100) : 0;
+    const percentRemaining = 100 - percentSpent;
+    const isLowBudget = quota > 0 && percentRemaining <= 10;
+    const recentReqs = [...myReqs].sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0)).slice(0, 5);
+    return { quota, spent, remaining, percentSpent, percentRemaining, isLowBudget, recentReqs, myReqs };
+  }, [userData, requests, departments, deptSpentThisMonth, user, yearlyQuotas, currentYearKey]);
+
+  const adminDashboardData = useMemo(() => {
+    if (!isAdmin) return null;
+    const totalInvValue = products.reduce((acc, p) => acc + ((p.price || 0) * (p.stock || 0)), 0);
+    const sortedInventory = [...products].sort((a, b) => a.stock - b.stock);
+    const itemCounts = {};
+    requests.forEach(r => {
+      if (r.status === 'APPROVED' || r.status === 'pending') {
+        const rItems = r.items || (r.productId ? [r] : []);
+        rItems.forEach(i => { itemCounts[i.productName] = (itemCounts[i.productName] || 0) + (i.quantity || 0); });
+      }
+    });
+    const topMovingItems = Object.entries(itemCounts).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 5);
+    const topMovingMax = topMovingItems.length > 0 ? topMovingItems[0].count : 1;
+    const deptSpending = Object.entries(departments).map(([id, d]) => {
+      const _yearlyQ = yearlyQuotas[`${id}_${currentYearKey}`]?.quota;
+      const quota = _yearlyQ !== undefined ? _yearlyQ : (d.quota || 0);
+      return { id, name: d.name, spent: deptSpentThisMonth[id] || 0, quota };
+    }).sort((a, b) => b.spent - a.spent);
+    const monthlyData = Array.from({ length: 12 }).map((_, i) => {
+      const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (11 - i));
+      const yr = d.getFullYear(); const mo = d.getMonth();
+      const label = d.toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { month: 'short' });
+      const monthReqs = requests.filter(r => {
+        if (!r.timestamp?.seconds) return false;
+        const rd = new Date(r.timestamp.seconds * 1000);
+        return rd.getFullYear() === yr && rd.getMonth() === mo && (r.status === 'APPROVED' || r.status === 'pending');
+      });
+      return { label, total: monthReqs.reduce((s, r) => s + (r.totalPrice || 0), 0) };
+    });
+    const monthlyMax = Math.max(...monthlyData.map(d => d.total), 1);
+    const totalSpentMonth = deptSpending.reduce((acc, d) => acc + d.spent, 0);
+    const pendingRequests = requests.filter(r => r.status === 'pending').sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
+    return { totalInvValue, sortedInventory, topMovingItems, topMovingMax, deptSpending, totalSpentMonth, pendingRequests, pendingCount: pendingRequests.length, monthlyData, monthlyMax };
+  }, [isAdmin, products, requests, departments, deptSpentThisMonth, yearlyQuotas, currentYearKey, lang]);
+
+  // ============================================
+  // Auth handlers
+  // ============================================
+  const handleAuth = async (e) => {
+    e.preventDefault(); setProcessing(true);
+    const fd = new FormData(e.target);
+    try {
+      if (authMode === 'register') {
+        const cred = await createUserWithEmailAndPassword(auth, fd.get('email'), fd.get('password'));
+        const profile = { uid: cred.user.uid, name: fd.get('name'), dept: fd.get('dept'), createdAt: serverTimestamp() };
+        await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', cred.user.uid), profile);
+        setUserData(profile); setActiveTab('dashboard');
+      } else {
+        await signInWithEmailAndPassword(auth, fd.get('email'), fd.get('password'));
+      }
+    } catch (err) { showToast(err.message, 'error'); }
+    finally { setProcessing(false); }
+  };
+
+  const handleGoogleLogin = async () => {
+    setProcessing(true);
+    try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+    catch (err) { showToast(err.message, 'error'); }
+    finally { setProcessing(false); }
+  };
+
+  const handleCompleteOnboarding = async (e) => {
+    e.preventDefault(); setProcessing(true);
+    const fd = new FormData(e.target);
+    try {
+      const profile = { uid: onboardingUser.uid, name: onboardingUser.displayName || onboardingUser.email.split('@')[0], email: onboardingUser.email, dept: fd.get('dept'), createdAt: serverTimestamp() };
+      await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', onboardingUser.uid), profile);
+      setUserData(profile); setOnboardingUser(null); setActiveTab('dashboard');
+    } catch (err) { showToast(err.message, 'error'); }
+    finally { setProcessing(false); }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      await sendPasswordResetEmail(auth, fd.get('email'));
+      showToast(lang === 'th' ? 'ส่งลิงก์รีเซ็ตรหัสผ่านสำเร็จ!' : 'Reset link sent!', 'success');
+      setAuthMode('login');
+    } catch (err) { showToast(err.message, 'error'); }
+  };
+
+  // ============================================
+  // Order handlers
+  // ============================================
+
+  // Helper: สร้าง HTML rows สำหรับ EmailJS template
+  const buildItemsRows = (items = []) =>
+    items.map((item, idx) =>
+      `<tr style="border-top:1px solid #f1f5f9;background:${idx % 2 === 0 ? '#ffffff' : '#fafafa'};">` +
+        `<td style="padding:12px 16px;font-size:14px;font-weight:600;color:#1e293b;">${item.productName}</td>` +
+        `<td style="padding:12px 16px;font-size:15px;font-weight:800;color:#f56522;text-align:right;font-family:monospace;white-space:nowrap;">×${item.quantity}</td>` +
+      `</tr>`
+    ).join('');
+  const handleApprove = async (order) => {
+    try {
+      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id), {
+        status: 'APPROVED',
+        approvedBy: userData?.name || 'Admin',
+        approvedAt: serverTimestamp(),
+      });
+      // แจ้ง user ว่าอนุมัติแล้ว ให้มารับของ
+      const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
+      if (requesterEmail) {
+        await sendEmail(EMAILJS_TEMPLATE_USER, {
+          to_email: requesterEmail,
+          to_name: order.requesterName,
+          requester_name: order.requesterName,
+          dept_name: departments[order.dept]?.name || order.dept,
+          items_list: (order.items || []).map(i => `${i.productName} ×${i.quantity}`).join(', '),
+          items_rows: buildItemsRows(order.items || []),
+          total_qty: (order.items || []).reduce((s, i) => s + (i.quantity || 0), 0).toString(),
+          total_price: (order.totalPrice || 0).toLocaleString(),
+          status_icon: '✅',
+          app_url: window.location.href,
+        });
+      }
+      showToast(lang === 'th' ? 'อนุมัติแล้ว แจ้งผู้เบิกเรียบร้อย' : 'Approved & notified!', 'success');
+      setViewOrderDetails(null);
+    } catch (e) { showToast(e.message, 'error'); }
+  };
+
+  // Step 2: Admin จ่ายของ (แก้ไข items ได้) → DISPATCHED + ตัด stock จริง + แจ้ง user
+  const handleDispatch = async (order) => {
+    try {
+      const finalItems = order.items || [];
+      // ✅ ตัด stockReserved และปรับ stock จริงตาม finalItems
+      // (stock ถูกลดตอน submit แล้ว แต่ถ้า admin แก้ไขจำนวน ต้องปรับส่วนต่าง)
+      const originalItems = requests.find(r => r.id === order.id)?.items || [];
+      for (const finalItem of finalItems) {
+        const origItem = originalItems.find(i => i.productId === finalItem.productId);
+        const origQty = origItem?.quantity || 0;
+        const diff = finalItem.quantity - origQty; // + = เพิ่ม, - = ลด
+        if (diff !== 0) {
+          const product = products.find(p => p.id === finalItem.productId);
+          if (product) {
+            await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', finalItem.productId), {
+              stock: product.stock - diff,
+              stockReserved: Math.max(0, (product.stockReserved || 0) - origQty + finalItem.quantity),
+            });
+          }
+        } else {
+          // ลด reserved เท่ากับ qty เดิม (stock ลดไปแล้วตอน submit ไม่ต้องปรับ)
+          const product = products.find(p => p.id === finalItem.productId);
+          if (product) {
+            await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', finalItem.productId), {
+              stockReserved: Math.max(0, (product.stockReserved || 0) - origQty),
+            });
+          }
+        }
+      }
+      // คืน stock สำหรับ items ที่ถูกลบออกจาก order
+      for (const origItem of originalItems) {
+        const stillInFinal = finalItems.find(i => i.productId === origItem.productId);
+        if (!stillInFinal) {
+          const product = products.find(p => p.id === origItem.productId);
+          if (product) {
+            await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', origItem.productId), {
+              stock: product.stock + origItem.quantity,
+              stockReserved: Math.max(0, (product.stockReserved || 0) - origItem.quantity),
+            });
+          }
+        }
+      }
+
+      const updateData = {
+        status: 'DISPATCHED',
+        dispatchedBy: userData?.name || 'Admin',
+        dispatchedAt: serverTimestamp(),
+        approvedBy: order.approvedBy || userData?.name || 'Admin',
+        items: finalItems,
+        totalItems: finalItems.reduce((s, i) => s + i.quantity, 0),
+        totalPrice: finalItems.reduce((s, i) => s + (i.totalPrice || 0), 0),
+      };
+      if (order.dispatchNote) updateData.dispatchNote = order.dispatchNote;
+      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id), updateData);
+
+      // แจ้ง user ว่าของออกแล้ว
+      const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
+      if (requesterEmail) {
+        await sendEmail(EMAILJS_TEMPLATE_USER, {
+          to_email: requesterEmail, to_name: order.requesterName,
+          requester_name: order.requesterName,
+          dept_name: departments[order.dept]?.name || order.dept,
+          items_list: finalItems.map(i => `${i.productName} ×${i.quantity}`).join(', '),
+          items_rows: buildItemsRows(finalItems),
+          total_qty: finalItems.reduce((s, i) => s + (i.quantity || 0), 0).toString(),
+          total_price: updateData.totalPrice.toLocaleString(),
+          request_date: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' }),
+          approved_by: userData?.name || 'Admin',
+          status_text: `จ่ายของเรียบร้อยแล้ว 📦${order.dispatchNote ? ` — หมายเหตุ: ${order.dispatchNote}` : ''}`,
+          status_icon: '📦',
+          app_url: window.location.href,
+        });
+      }
+      showToast(lang === 'th' ? 'จ่ายของและปิด Order เรียบร้อย!' : 'Dispatched & order closed!', 'success');
+      setViewOrderDetails(null);
+    } catch (e) { showToast(e.message, 'error'); }
+  };
+
+  const handleCancelOrReject = async (orderId, newStatus) => {
+    if (newStatus === 'rejected') { setRejectModal({ open: true, orderId }); setRejectReason(''); return; }
+    const ok = await showConfirm(
+      lang === 'th' ? 'ยืนยันการยกเลิกใบเบิก' : 'Confirm Cancel',
+      lang === 'th' ? 'ระบบจะคืนสต๊อกสินค้าที่จองไว้ทันที' : 'Reserved stock will be returned immediately.',
+      'danger'
+    );
+    if (!ok) return;
+    await doRejectOrCancel(orderId, newStatus, '');
+  };
+
+  const doRejectOrCancel = async (orderId, newStatus, reason) => {
+    setProcessing(true);
+    try {
+      const order = requests.find(r => r.id === orderId);
+      if (!order) return;
+      // ✅ คืน stock + stockReserved (ไม่คืนถ้าออกของ DISPATCHED ไปแล้ว)
+      if (order.status !== 'DISPATCHED') {
+        for (const item of (order.items || [])) {
+          const product = products.find(p => p.id === item.productId);
+          if (product) {
+            await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', item.productId), {
+              stock: product.stock + item.quantity,
+              stockReserved: Math.max(0, (product.stockReserved || 0) - item.quantity),
+            });
+          }
+        }
+      }
+      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', orderId), {
+        status: newStatus, ...(reason ? { rejectReason: reason, rejectedBy: userData?.name || 'Admin' } : {})
+      });
+      if (newStatus === 'rejected') {
+        const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
+        if (requesterEmail) {
+          await sendEmail(EMAILJS_TEMPLATE_USER, {
+            to_email: requesterEmail, to_name: order.requesterName, requester_name: order.requesterName,
+            dept_name: departments[order.dept]?.name || order.dept,
+            items_list: (order.items || []).map(i => `${i.productName} ×${i.quantity}`).join(', '),
+            items_rows: buildItemsRows(order.items || []),
+            total_qty: (order.items || []).reduce((s, i) => s + (i.quantity || 0), 0).toString(),
+            total_price: (order.totalPrice || 0).toLocaleString(),
+            request_date: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' }),
+            approved_by: userData?.name || 'Admin',
+            status_text: `ถูกปฏิเสธ ❌${reason ? ` — เหตุผล: ${reason}` : ''}`,
+            status_icon: '❌', app_url: window.location.href,
+          });
+        }
+      }
+      showToast(newStatus === 'canceled' ? (lang === 'th' ? 'ยกเลิกและคืนสต๊อกแล้ว' : 'Cancelled & stock returned') : (lang === 'th' ? 'ปฏิเสธใบเบิกแล้ว' : 'Rejected'), 'success');
+      setViewOrderDetails(null); setRejectModal({ open: false, orderId: null });
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setProcessing(false); }
+  };
+
+  // ============================================
+  // Product handlers
+  // ============================================
+  const getNextProductCode = async () => {
+    try {
+      const counterRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'meta', 'productCounter');
+      const counterDoc = await getDoc(counterRef);
+      const current = counterDoc.exists() ? (counterDoc.data().count || 0) : 0;
+      const next = current + 1;
+      await setDoc(counterRef, { count: next });
+      return `PRD-${String(next).padStart(3, '0')}`;
+    } catch { return `PRD-${Date.now().toString().slice(-4)}`; }
+  };
+
+  const handleSaveProduct = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const productCode = await getNextProductCode();
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'products'), {
+        productCode, name: fd.get('name'), price: parseFloat(fd.get('price')),
+        unit: fd.get('unit'), imageUrl: fd.get('imageUrl') || '',
+        stock: parseInt(fd.get('stock')) || 0, updatedAt: serverTimestamp()
+      });
+      showToast(lang === 'th' ? 'เพิ่มพัสดุสำเร็จ!' : 'Item added!', 'success');
+      setModalOpen(false);
+    } catch (err) { showToast(err.message, 'error'); }
+  };
+
+  const handleDeleteProduct = async (p) => {
+    const ok = await showConfirm(lang === 'th' ? 'นำสินค้าออกจากคลัง' : 'Archive Product', lang === 'th' ? `ยืนยันนำ "${p.name}" ออกจากคลัง?` : `Archive "${p.name}"?`, 'danger');
+    if (!ok) return;
+    try {
+      await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'archivedProducts', p.id), { ...p, archivedAt: serverTimestamp(), archivedBy: userData?.name || 'Admin' });
+      await deleteDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', p.id));
+      showToast(lang === 'th' ? 'ย้ายสินค้าไปยัง Archive แล้ว' : 'Product archived!', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+  };
+
+  // ============================================
+  // POS / Cart handlers
+  // ============================================
+  const openPosModal = (product) => {
+    const currentQtyInCart = cart[product.id] || 0;
+    setPosItemModal({ isOpen: true, product, qty: currentQtyInCart > 0 ? currentQtyInCart : 1 });
+  };
+  const closePosModal = () => setPosItemModal({ isOpen: false, product: null, qty: 1 });
+
+  const confirmPosModal = () => {
+    const p = posItemModal.product; const qty = posItemModal.qty;
+    const budgetDiff = (qty * p.price) - ((cart[p.id] || 0) * p.price);
+    if (remainingBudgetAfterCart - budgetDiff < 0) {
+      showToast(lang === 'th' ? `งบประมาณไม่เพียงพอสำหรับ ${qty} ชิ้น` : `Insufficient budget for ${qty} items`, 'error'); return;
+    }
+    setCart(prev => ({ ...prev, [p.id]: qty }));
+    setIsCartOpen(true); closePosModal();
+  };
+
+  const updateCartQty = (productId, delta) => {
+    const product = products.find(p => p.id === productId);
+    if (!product) return;
+    setCart(prev => {
+      let newQty = (prev[productId] || 0) + delta;
+      if (newQty < 0) newQty = 0;
+      if (newQty > product.stock) newQty = product.stock;
+      const diff = (newQty * product.price) - ((prev[productId] || 0) * product.price);
+      if (remainingBudgetAfterCart - diff < 0 && delta > 0) { showToast('Insufficient budget', 'error'); return prev; }
+      const newCart = { ...prev };
+      if (newQty === 0) delete newCart[productId]; else newCart[productId] = newQty;
+      return newCart;
+    });
+  };
+
+  const removeCartItem = (productId) => setCart(prev => { const n = { ...prev }; delete n[productId]; return n; });
+
+  const submitCartToAdmin = async () => {
+    if (Object.keys(cart).length === 0) return;
+    if (remainingBudgetAfterCart < 0) {
+      const ok = await showConfirm(
+        lang === 'th' ? 'ยอดเบิกเกินงบประมาณ' : 'Over Budget',
+        lang === 'th' ? `งบเกินไป ฿${Math.abs(remainingBudgetAfterCart).toLocaleString()} ยืนยันส่งใบเบิกได้เลย` : `Over budget by ฿${Math.abs(remainingBudgetAfterCart).toLocaleString()}.`,
+        'warning'
+      );
+      if (!ok) return;
+    }
+    setProcessing(true);
+    try {
+      const orderItems = [];
+      for (const productId of Object.keys(cart)) {
+        const p = products.find(prod => prod.id === productId);
+        const qty = cart[productId];
+        if (!p) continue;
+        // ✅ ไม่ตัด stock ตอน submit — แค่เช็คว่าพอ
+        if (p.stock < qty) throw new Error(`สินค้า ${p.name} มีสต๊อกไม่พอ (เหลือ ${p.stock})`);
+        orderItems.push({
+          productId: p.id, productName: p.name, quantity: qty,
+          price: p.price, totalPrice: p.price * qty, imageUrl: p.imageUrl || '',
+        });
+        // ✅ จอง stock (stockReserved) เพื่อป้องกันคนสั่งซ้ำเกิน
+        await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', p.id), {
+          stock: p.stock - qty,   // ลด stock ที่แสดงเพื่อกัน double-book
+          stockReserved: (p.stockReserved || 0) + qty,  // track ว่าเป็น reserved
+        });
+      }
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'requests'), {
+        items: orderItems, totalItems: cartItemCount, totalPrice: cartTotalAmount,
+        dept: userData.dept,
+        requesterName: userData.name || user.email.split('@')[0],
+        requesterEmail: user.email,
+        requesterId: user.uid,
+        status: 'pending',
+        timestamp: serverTimestamp(),
+      });
+      // แจ้ง admin
+      const adminUsers = allUsers.filter(u => u.dept === 'pr' && u.email);
+      for (const admin of adminUsers) {
+        await sendEmail(EMAILJS_TEMPLATE_ADMIN, {
+          to_email: admin.email, to_name: admin.name || 'Admin',
+          requester_name: userData.name || user.email,
+          dept_name: departments[userData.dept]?.name || userData.dept,
+          items_list: orderItems.map(i => `${i.productName} ×${i.quantity}`).join(', '),
+          items_rows: buildItemsRows(orderItems),
+          total_qty: orderItems.reduce((s, i) => s + (i.quantity || 0), 0).toString(),
+          total_price: cartTotalAmount.toLocaleString(),
+          request_date: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' }),
+          app_url: window.location.href,
+        });
+      }
+      setCart({}); setShowSummaryModal(false); setIsCartOpen(false); setActiveTab('requests');
+      showToast(lang === 'th' ? 'ส่งใบเบิกพัสดุสำเร็จ! รอการอนุมัติ' : 'Requisition submitted!', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setProcessing(false); }
+  };
+
+  // ============================================
+  // Admin handlers
+  // ============================================
+  const handleCreateUser = async (e) => {
+    e.preventDefault(); setProcessing(true);
+    const fd = new FormData(e.target);
+    const email = fd.get('email')?.trim().toLowerCase();
+    const name = fd.get('name')?.trim();
+    const dept = fd.get('dept');
+    try {
+      const duplicate = allUsers.find(u => u.email?.toLowerCase() === email);
+      if (duplicate) { showToast(lang === 'th' ? `อีเมล ${email} มีในระบบแล้ว` : `Email ${email} already exists`, 'error'); setProcessing(false); return; }
+      const docId = 'preset_' + email.replace(/[@.]/g, '_');
+      await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId), { uid: docId, email, name, dept, createdAt: serverTimestamp(), isPreset: true });
+      showToast(lang === 'th' ? `เพิ่ม ${name} สำเร็จ!` : `Added ${name}!`, 'success');
+      setNewUserModalOpen(false); e.target.reset();
+    } catch (err) { showToast(err.message, 'error'); }
+    finally { setProcessing(false); }
+  };
+
+  const handleDeleteUser = async (docId, name) => {
+    if (!docId) { showToast('ไม่พบข้อมูลผู้ใช้', 'error'); return; }
+    if (docId === user?.uid || allUsers.find(u => u.id === docId)?.uid === user?.uid) { showToast(lang === 'th' ? 'ไม่สามารถลบบัญชีตัวเองได้' : 'Cannot delete your own account', 'error'); return; }
+    const ok = await showConfirm(lang === 'th' ? 'ลบพนักงานออกจากระบบ' : 'Remove Staff', lang === 'th' ? `ยืนยันลบ "${name}" ออกจากระบบ?` : `Remove "${name}" from the system?`, 'danger');
+    if (!ok) return;
+    try {
+      const { deleteDoc: dd } = await import('firebase/firestore');
+      await dd(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId));
+      showToast(lang === 'th' ? 'ลบบัญชีสำเร็จ' : 'Account deleted!', 'success');
+    } catch (err) { showToast(err.message, 'error'); }
+  };
+
+  const handleUpdateYearlyQuota = async (deptId, quota, yearKey) => {
+    try {
+      const quotaNum = Number(quota);
+      const docId = `${deptId}_${yearKey}`;
+      const deptName = departments[deptId]?.name || deptId;
+      await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'yearlyQuotas', docId),
+        { deptId, deptName, quota: quotaNum, yearKey, updatedAt: serverTimestamp(), updatedBy: userData?.name || 'Admin' }, { merge: true });
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'budgetHistory'), { deptId, deptName, quota: quotaNum, yearKey, action: 'SET_QUOTA', savedAt: serverTimestamp(), savedBy: userData?.name || 'Admin' });
+      showToast(lang === 'th' ? `บันทึกงบปี ${yearKey} ของ${deptName}สำเร็จ!` : `Yearly quota saved for ${deptName}!`, 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+  };
+
+  const handleSaveDept = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const name = fd.get('name')?.trim();
+    const deptId = editDept ? editDept.id : fd.get('id')?.trim().toLowerCase().replace(/\s+/g, '_');
+    if (!name || !deptId) return;
+    try {
+      await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'departments', deptId), { name }, { merge: true });
+      showToast(lang === 'th' ? `บันทึกแผนก "${name}" สำเร็จ` : `Saved!`, 'success');
+      setDeptModalOpen(false); setEditDept(null);
+    } catch (e) { showToast(e.message, 'error'); }
+  };
+
+  const handleDeleteDept = async (deptId, deptName) => {
+    const usersInDept = allUsers.filter(u => u.dept === deptId).length;
+    if (usersInDept > 0) { showToast(lang === 'th' ? `มีผู้ใช้งาน ${usersInDept} คนในแผนกนี้ ลบไม่ได้` : `${usersInDept} users in dept`, 'error'); return; }
+    const ok = await showConfirm(lang === 'th' ? `ลบแผนก "${deptName}"` : `Delete "${deptName}"`, lang === 'th' ? 'ลบถาวร ไม่สามารถกู้คืนได้' : 'This cannot be undone.', 'danger');
+    if (!ok) return;
+    try { await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'departments', deptId), { deleted: true }); showToast(lang === 'th' ? 'ลบแผนกแล้ว' : 'Deleted!', 'success'); }
+    catch (e) { showToast(e.message, 'error'); }
+  };
+
+  // ============================================
+  // Export / Download
+  // ============================================
+  const handleDownloadReport = () => {
+    const myReqs = requests.filter(r => r.requesterId === user?.uid);
+    if (myReqs.length === 0) { showToast(lang === 'th' ? 'ยังไม่มีข้อมูลการเบิกพัสดุ' : 'No requisition data yet.', 'error'); return; }
+    const csv = buildCSV(myReqs, lang, departments);
+    downloadCSV(csv, `Report_${departments[userData?.dept]?.name || userData?.dept || 'user'}_${new Date().toISOString().slice(0,10)}.csv`);
+    showToast(lang === 'th' ? 'ดาวน์โหลดรายงานสำเร็จ' : 'Report downloaded!', 'success');
+  };
+
+  const doAdminExport = (deptId) => {
+    const filtered = deptId === 'all' ? requests : requests.filter(r => r.dept === deptId);
+    if (filtered.length === 0) { showToast(lang === 'th' ? 'ไม่มีข้อมูลของแผนกนี้' : 'No data for this dept.', 'error'); return; }
+    const csv = buildCSV(filtered, lang, departments);
+    const deptLabel = deptId === 'all' ? 'AllDepts' : (departments[deptId]?.name || deptId).replace(/\s+/g, '_');
+    downloadCSV(csv, `Report_${deptLabel}_${new Date().toISOString().slice(0,10)}.csv`);
+    setShowExportModal(false);
+    showToast(lang === 'th' ? 'ดาวน์โหลดรายงานสำเร็จ' : 'Report downloaded!', 'success');
+  };
+
+  const getTabTitle = () => {
+    if (activeTab === 'dashboard') return isAdmin ? t.controlCenter : t.overview;
+    if (activeTab === 'mybudget') return lang === 'th' ? 'งบประมาณและการเบิกของฉัน' : 'My Budget & Requisitions';
+    if (activeTab === 'catalog') return t.requestForm;
+    if (activeTab === 'inventory') return t.manageInventory;
+    if (activeTab === 'requests') return isAdmin ? t.approveOrders : t.myHistory;
+    if (activeTab === 'myrequests') return t.myHistory;
+    if (activeTab === 'historyreport') return lang === 'th' ? 'รายงานประวัติทั้งหมด' : 'History Report';
+    if (activeTab === 'settings') return t.systemSettings;
+    return '';
+  };
+
+  // ============================================
+  // Loading / Auth screens
+  // ============================================
+  if (loading) return <LoadingScreen />;
+  if (onboardingUser) return <OnboardingScreen toasts={toasts} removeToast={removeToast} t={t} processing={processing} onSubmit={handleCompleteOnboarding} Toast={Toast} />;
+  if (!user) return <AuthScreen toasts={toasts} removeToast={removeToast} t={t} authMode={authMode} setAuthMode={setAuthMode} processing={processing} onSubmit={handleAuth} onGoogleLogin={handleGoogleLogin} onResetPassword={handleResetPassword} Toast={Toast} />;
+  if (!userData) return <LoadingScreen />;
+
+  // ============================================
+  // Main render
+  // ============================================
+  return (
+    <div className="h-screen w-full bg-[#fcfcfc] text-slate-900 flex font-sans antialiased overflow-hidden relative">
+      <Toast toasts={toasts} removeToast={removeToast} />
+      <ConfirmModal confirm={confirm} onConfirm={handleConfirmYes} onCancel={handleConfirmNo} />
+
+      <style dangerouslySetInnerHTML={{__html: `
+        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600;700;800;900&display=swap');
+        body, * { font-family: 'Sarabun', 'Inter', system-ui, -apple-system, sans-serif; }
+        .font-mono, code { font-family: 'Inter', 'SFMono-Regular', 'Consolas', monospace !important; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 10px; }
+        input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        @media print { body > * { display: none !important; } #print-area { display: block !important; } @page { margin: 20mm; size: A4; } }
+        #print-area { display: none; }
+      `}} />
+
+      <Sidebar isAdmin={isAdmin} activeTab={activeTab} setActiveTab={setActiveTab} isSidebarOpen={isSidebarOpen} setIsSidebarOpen={setIsSidebarOpen} userData={userData} departments={departments} auth={auth} fbFunctions={fbFunctions} t={t} lang={lang} />
+
+      <main className="flex-1 flex h-full overflow-hidden relative">
+        <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
+          <Header title={getTabTitle()} lang={lang} setLang={setLang} activeTab={activeTab} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} cartItemCount={cartItemCount} setIsSidebarOpen={setIsSidebarOpen} t={t} />
+
+          <div className="flex-1 overflow-y-auto px-4 lg:px-12 py-4 lg:py-6 pb-24 lg:pb-12 custom-scrollbar">
+            {activeTab === 'dashboard' && isAdmin && <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} onExport={() => setShowExportModal(true)} />}
+            {(activeTab === 'dashboard' && !isAdmin || activeTab === 'mybudget') && <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} onDownload={handleDownloadReport} user={user} />}
+            {activeTab === 'catalog' && <Catalog products={products} cart={cart} posSearch={posSearch} setPosSearch={setPosSearch} remainingBudgetAfterCart={remainingBudgetAfterCart} openPosModal={openPosModal} lang={lang} t={t} />}
+            {(activeTab === 'requests' || activeTab === 'myrequests') && <Requests requests={activeTab === 'myrequests' ? requests.filter(r => r.requesterId === user?.uid) : (isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid))} stats={activeTab === 'myrequests' ? myStats : stats} isAdmin={isAdmin && activeTab === 'requests'} user={user} departments={departments} requestFilter={requestFilter} setRequestFilter={setRequestFilter} setViewOrderDetails={setViewOrderDetails} lang={lang} t={t} />}
+            {activeTab === 'inventory' && isAdmin && <Inventory products={products} archivedProducts={archivedProducts} requests={requests} t={t} lang={lang} onAdd={() => setModalOpen(true)} onDelete={handleDeleteProduct} />}
+            {activeTab === 'settings' && isAdmin && <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} />}
+            {activeTab === 'historyreport' && isAdmin && <HistoryReportPage t={t} lang={lang} requests={requests} departments={departments} yearlyQuotas={yearlyQuotas} budgetHistory={budgetHistory} currentYear={currentYear} historyYearFilter={historyYearFilter} setHistoryYearFilter={setHistoryYearFilter} historyMonthFilter={historyMonthFilter} setHistoryMonthFilter={setHistoryMonthFilter} historyDeptFilter={historyDeptFilter} setHistoryDeptFilter={setHistoryDeptFilter} historyTab={historyTab} setViewOrderDetails={setViewOrderDetails} onPrint={(reqs) => printReport(reqs, departments, lang === 'th' ? 'รายงานการเบิกพัสดุ' : 'Requisition Report') || showToast(lang === 'th' ? 'ไม่มีข้อมูลที่จะพิมพ์' : 'No data to print', 'error')} />}
+          </div>
+        </div>
+
+        <CartSidebar cart={cart} products={products} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} remainingBudgetAfterCart={remainingBudgetAfterCart} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} updateCartQty={updateCartQty} removeCartItem={removeCartItem} setShowSummaryModal={setShowSummaryModal} t={t} lang={lang} />
+      </main>
+
+      {/* Modals */}
+      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} isAdmin={isAdmin} user={user} departments={departments} products={products} lang={lang} />
+      <RejectModal rejectModal={rejectModal} rejectReason={rejectReason} setRejectReason={setRejectReason} onClose={() => setRejectModal({ open: false, orderId: null })} onConfirm={() => doRejectOrCancel(rejectModal.orderId, 'rejected', rejectReason)} processing={processing} lang={lang} />
+      <CartSummaryModal show={showSummaryModal} cart={cart} products={products} cartTotalAmount={cartTotalAmount} userData={userData} departments={departments} processing={processing} onClose={() => setShowSummaryModal(false)} onSubmit={submitCartToAdmin} t={t} lang={lang} />
+      <PosItemModal posItemModal={posItemModal} onClose={closePosModal} onUpdateQty={(d) => setPosItemModal(prev => { let q = (prev.qty || 1) + d; if (q < 1) q = 1; if (q > prev.product.stock) q = prev.product.stock; return { ...prev, qty: q }; })} onSetQty={(v) => setPosItemModal(prev => ({ ...prev, qty: v }))} onConfirm={confirmPosModal} lang={lang} />
+      <AddProductModal show={modalOpen} onClose={() => setModalOpen(false)} onSave={handleSaveProduct} t={t} lang={lang} />
+      <CreateUserModal show={newUserModalOpen} onClose={() => setNewUserModalOpen(false)} onSave={handleCreateUser} processing={processing} t={t} />
+      <ExportModal show={showExportModal} onClose={() => setShowExportModal(false)} departments={departments} requests={requests} onExport={doAdminExport} lang={lang} />
+      <DeptModal show={deptModalOpen} editDept={editDept} onClose={() => { setDeptModalOpen(false); setEditDept(null); }} onSave={handleSaveDept} lang={lang} />
+
+      <div id="print-area" />
+      <MobileBottomNav isAdmin={isAdmin} activeTab={activeTab} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} stats={stats} lang={lang} />
+    </div>
+  );
+};
+
+export default App;

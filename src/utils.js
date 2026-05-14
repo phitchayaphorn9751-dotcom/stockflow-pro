@@ -1,0 +1,196 @@
+// ============================================
+// Formatters
+// ============================================
+export const formatYScale = (val) => {
+  if (val === 0) return '0';
+  if (val >= 1000000) return `฿${(val / 1000000).toFixed(1)}M`;
+  if (val >= 1000) return `฿${(val / 1000).toFixed(1)}k`;
+  return `฿${Math.round(val)}`;
+};
+
+export const isSameMonthYear = (timestamp, yearMonthStr) => {
+  if (!timestamp || !timestamp.seconds) return false;
+  const d = new Date(timestamp.seconds * 1000);
+  const [y, m] = yearMonthStr.split('-').map(Number);
+  return d.getFullYear() === y && d.getMonth() === m;
+};
+
+// ============================================
+// CSV Export
+// ============================================
+export const buildCSV = (reqs, lang, departments) => {
+  const BOM = "\uFEFF";
+  const header = lang === 'th'
+    ? "วันที่,ชื่อผู้เบิก,แผนก,ชื่อพัสดุ,จำนวน,ราคา/หน่วย,ยอดย่อย (บาท),ยอดรวมใบเบิก (บาท),สถานะ,อนุมัติโดย\n"
+    : "Date,Requester,Dept,Item Name,Qty,Unit Price,Subtotal (THB),Order Total (THB),Status,Approved By\n";
+  let csv = BOM + header;
+  reqs.sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0)).forEach(r => {
+    const date = r.timestamp?.seconds
+      ? new Date(r.timestamp.seconds * 1000).toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' })
+      : '-';
+    const deptName = departments[r.dept]?.name || r.dept || '-';
+    const items = r.items || [];
+    if (items.length === 0) {
+      csv += `${date},"${r.requesterName || '-'}","${deptName}","-",0,0,0,${r.totalPrice || 0},${r.status},"${r.approvedBy || '-'}"\n`;
+    } else {
+      items.forEach((item, idx) => {
+        const unitPrice = item.price || (item.quantity > 0 ? Math.round((item.totalPrice || 0) / item.quantity) : 0);
+        const subtotal = item.totalPrice || (unitPrice * (item.quantity || 0));
+        const orderTotal = idx === 0 ? (r.totalPrice || 0) : '';
+        const status = idx === 0 ? r.status : '';
+        const approvedBy = idx === 0 ? (r.approvedBy || '-') : '';
+        csv += `${date},"${r.requesterName || '-'}","${deptName}","${item.productName || '-'}",${item.quantity || 0},${unitPrice},${subtotal},${orderTotal},"${status}","${approvedBy}"\n`;
+      });
+    }
+  });
+  return csv;
+};
+
+export const downloadCSV = (csv, filename) => {
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+};
+
+// ============================================
+// Print
+// ============================================
+export const printOrder = (order, departments, userData) => {
+  const items = order.items || [];
+  const deptName = departments[order.dept]?.name || order.dept || '-';
+  const dateStr = order.timestamp?.seconds
+    ? new Date(order.timestamp.seconds * 1000).toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' })
+    : '-';
+  const statusLabel = order.status === 'APPROVED' ? 'อนุมัติแล้ว' : order.status === 'pending' ? 'รออนุมัติ' : order.status === 'canceled' ? 'ยกเลิก' : 'ปฏิเสธ';
+  const statusColor = order.status === 'APPROVED' ? '#16a34a' : order.status === 'pending' ? '#f56522' : '#94a3b8';
+
+  const html = `
+    <div style="font-family:'Sarabun',sans-serif;max-width:700px;margin:auto;padding:32px;color:#1e293b">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:32px;border-bottom:2px solid #f1f5f9;padding-bottom:24px">
+        <div>
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+            <div style="width:40px;height:40px;background:#f56522;border-radius:10px;display:flex;align-items:center;justify-content:center">
+              <span style="color:white;font-size:20px">📦</span>
+            </div>
+            <h1 style="margin:0;font-size:22px;font-weight:900;letter-spacing:2px;color:#1e293b">STOCKFLOW PRO</h1>
+          </div>
+          <p style="margin:0;color:#94a3b8;font-size:12px">ระบบจัดการพัสดุ</p>
+        </div>
+        <div style="text-align:right">
+          <div style="display:inline-block;padding:6px 14px;border-radius:20px;font-size:13px;font-weight:700;color:white;background:${statusColor}">${statusLabel}</div>
+          <p style="margin:6px 0 0;color:#94a3b8;font-size:12px">Order #${order.id.substring(0,8).toUpperCase()}</p>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:28px">
+        <div><p style="margin:0 0 4px;color:#94a3b8;font-size:11px;font-weight:600;text-transform:uppercase">ผู้เบิก</p><p style="margin:0;font-size:15px;font-weight:700">${order.requesterName || '-'}</p></div>
+        <div><p style="margin:0 0 4px;color:#94a3b8;font-size:11px;font-weight:600;text-transform:uppercase">แผนก</p><p style="margin:0;font-size:15px;font-weight:700">${deptName}</p></div>
+        <div><p style="margin:0 0 4px;color:#94a3b8;font-size:11px;font-weight:600;text-transform:uppercase">วันที่เบิก</p><p style="margin:0;font-size:15px;font-weight:700">${dateStr}</p></div>
+        ${order.approvedBy ? `<div><p style="margin:0 0 4px;color:#94a3b8;font-size:11px;font-weight:600;text-transform:uppercase">ผู้อนุมัติ</p><p style="margin:0;font-size:15px;font-weight:700;color:#16a34a">${order.approvedBy}</p></div>` : ''}
+      </div>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:24px">
+        <thead>
+          <tr style="background:#f8fafc;border-bottom:2px solid #e2e8f0">
+            <th style="text-align:left;padding:12px 16px;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase">ชื่อพัสดุ</th>
+            <th style="text-align:center;padding:12px 16px;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase">จำนวน</th>
+            <th style="text-align:right;padding:12px 16px;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase">ราคา/หน่วย</th>
+            <th style="text-align:right;padding:12px 16px;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase">ยอดย่อย</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${items.map((item, i) => `
+            <tr style="border-bottom:1px solid #f1f5f9;background:${i % 2 === 0 ? 'white' : '#fafafa'}">
+              <td style="padding:12px 16px;font-size:14px;font-weight:600">${item.productName}</td>
+              <td style="padding:12px 16px;text-align:center;font-size:14px">${item.quantity}</td>
+              <td style="padding:12px 16px;text-align:right;font-size:14px;font-family:monospace">฿${(item.price||0).toLocaleString()}</td>
+              <td style="padding:12px 16px;text-align:right;font-size:14px;font-weight:700;font-family:monospace">฿${(item.totalPrice||0).toLocaleString()}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+      <div style="border-top:2px solid #1e293b;padding-top:16px;display:flex;justify-content:space-between;align-items:center">
+        <p style="margin:0;font-size:14px;color:#64748b">ยอดสุทธิรวมทั้งหมด</p>
+        <p style="margin:0;font-size:28px;font-weight:900;font-family:monospace;color:#f56522">฿${(order.totalPrice||0).toLocaleString()}</p>
+      </div>
+      ${order.rejectReason ? `<div style="margin-top:16px;background:#fff1f2;border:1px solid #fecdd3;border-radius:10px;padding:12px 16px"><p style="margin:0;font-size:12px;color:#e11d48"><strong>เหตุผลที่ปฏิเสธ:</strong> ${order.rejectReason}</p></div>` : ''}
+      <p style="margin-top:40px;font-size:11px;color:#cbd5e1;text-align:center">พิมพ์โดย: ${userData?.name || '-'} · ${new Date().toLocaleDateString('th-TH')} · ระบบ StockFlow Pro</p>
+    </div>`;
+
+  const printArea = document.getElementById('print-area');
+  if (printArea) { printArea.innerHTML = html; window.print(); setTimeout(() => { printArea.innerHTML = ''; }, 1000); }
+};
+
+export const printReport = (reqs, departments, title = 'รายงานการเบิกพัสดุ') => {
+  if (!reqs || reqs.length === 0) return false;
+
+  const rows = reqs.sort((a, b) => (b.timestamp?.seconds||0)-(a.timestamp?.seconds||0)).map(r => {
+    const date = r.timestamp?.seconds
+      ? new Date(r.timestamp.seconds * 1000).toLocaleDateString('th-TH', { day:'2-digit', month:'2-digit', year:'numeric' })
+      : '-';
+    const dept = departments[r.dept]?.name || r.dept || '-';
+    const items = (r.items||[]).map(i => `${i.productName} ×${i.quantity}`).join(', ') || '-';
+    const statusLabel = r.status === 'APPROVED' ? 'อนุมัติ' : r.status === 'pending' ? 'รอ' : r.status === 'canceled' ? 'ยกเลิก' : 'ปฏิเสธ';
+    const statusColor = r.status === 'APPROVED' ? '#16a34a' : r.status === 'pending' ? '#f56522' : '#94a3b8';
+    return `<tr style="border-bottom:1px solid #f1f5f9">
+      <td style="padding:8px 12px;font-size:12px;white-space:nowrap;color:#475569">${date}</td>
+      <td style="padding:8px 12px;font-size:12px;font-weight:600;color:#1e293b">${r.requesterName||'-'}</td>
+      <td style="padding:8px 12px;font-size:12px;color:#475569">${dept}</td>
+      <td style="padding:8px 12px;font-size:12px;color:#475569;max-width:200px">${items}</td>
+      <td style="padding:8px 12px;font-size:13px;text-align:right;font-family:monospace;font-weight:700;color:#f56522">฿${(r.totalPrice||0).toLocaleString()}</td>
+      <td style="padding:8px 12px;text-align:center"><span style="background:${statusColor}22;color:${statusColor};padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700">${statusLabel}</span></td>
+    </tr>`;
+  }).join('');
+
+  const totalApproved = reqs.filter(r => r.status === 'APPROVED').reduce((s, r) => s+(r.totalPrice||0), 0);
+  const totalAll = reqs.reduce((s, r) => s+(r.totalPrice||0), 0);
+
+  const html = `<!DOCTYPE html><html><head>
+    <meta charset="UTF-8"><title>${title}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>* { font-family: 'Sarabun', sans-serif; box-sizing: border-box; } body { margin: 0; padding: 24px; color: #1e293b; background: white; } @page { margin: 15mm; size: A4; } @media print { body { padding: 0; } }</style>
+  </head><body>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px;border-bottom:2px solid #f1f5f9;padding-bottom:16px">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+          <div style="width:36px;height:36px;background:#f56522;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:18px">📦</div>
+          <h1 style="margin:0;font-size:20px;font-weight:900;letter-spacing:1px">STOCKFLOW PRO</h1>
+        </div>
+        <p style="margin:0;font-size:14px;font-weight:600;color:#64748b">${title}</p>
+      </div>
+      <div style="text-align:right">
+        <p style="margin:0;font-size:12px;color:#94a3b8">พิมพ์เมื่อ ${new Date().toLocaleDateString('th-TH', {day:'numeric',month:'long',year:'numeric'})}</p>
+        <p style="margin:4px 0 0;font-size:12px;color:#94a3b8">รวม ${reqs.length} รายการ</p>
+      </div>
+    </div>
+    <table style="width:100%;border-collapse:collapse">
+      <thead>
+        <tr style="background:#f8fafc;border-bottom:2px solid #e2e8f0">
+          <th style="padding:10px 12px;text-align:left;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;white-space:nowrap">วันที่</th>
+          <th style="padding:10px 12px;text-align:left;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase">ผู้เบิก</th>
+          <th style="padding:10px 12px;text-align:left;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase">แผนก</th>
+          <th style="padding:10px 12px;text-align:left;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase">รายการพัสดุ</th>
+          <th style="padding:10px 12px;text-align:right;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase">ยอดรวม</th>
+          <th style="padding:10px 12px;text-align:center;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase">สถานะ</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div style="margin-top:20px;padding-top:14px;border-top:2px solid #1e293b;display:flex;justify-content:space-between;align-items:flex-end">
+      <div>
+        <p style="margin:0;font-size:12px;color:#64748b">ทั้งหมด ${reqs.length} รายการ &nbsp;·&nbsp; อนุมัติแล้ว ${reqs.filter(r=>r.status==='APPROVED').length} รายการ</p>
+        <p style="margin:4px 0 0;font-size:12px;color:#64748b">ยอดรวมทุกสถานะ: <strong>฿${totalAll.toLocaleString()}</strong></p>
+      </div>
+      <div style="text-align:right">
+        <p style="margin:0;font-size:12px;color:#64748b">ยอดที่อนุมัติแล้ว</p>
+        <p style="margin:4px 0 0;font-size:26px;font-weight:900;font-family:monospace;color:#f56522">฿${totalApproved.toLocaleString()}</p>
+      </div>
+    </div>
+  </body></html>`;
+
+  const win = window.open('', '_blank', 'width=900,height=700');
+  if (win) { win.document.write(html); win.document.close(); setTimeout(() => { win.print(); }, 500); }
+  return true;
+};

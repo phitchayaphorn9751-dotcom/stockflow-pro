@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StockFlow - Orange Edition</title>
+    <!-- Google Fonts: Inter & Kanit (สำหรับภาษาไทยที่ดูทันสมัย) -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=Kanit:wght@400;600;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              brand: '#f56522', // สีส้ม CAMT
+              brandDark: '#ea580c',
+            },
+            fontFamily: {
+              sans: ['Inter', 'Kanit', 'sans-serif'],
+            }
+          }
+        }
+      }
+    </script>
+    <style>
+      body {
+        background-color: #f56522; /* พื้นหลังสีส้มหลัก */
+        background-image: radial-gradient(rgba(255,255,255,0.1) 1px, transparent 1px);
+        background-size: 30px 30px; /* ลายตารางจางๆ */
+        font-family: 'Inter', 'Kanit', sans-serif;
+      }
+      /* ปรับแต่ง Scrollbar ให้เป็นโทนส้ม */
+      ::-webkit-scrollbar { width: 8px; }
+      ::-webkit-scrollbar-track { background: #ea580c; }
+      ::-webkit-scrollbar-thumb { background: #ffedd5; border-radius: 10px; }
+    </style>
+  </head>
+  <body class="text-white">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
