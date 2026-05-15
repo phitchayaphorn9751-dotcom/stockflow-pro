@@ -203,6 +203,89 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </div>
       </div>
 
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* ข้อ 2: พัสดุยอดฮิต ไม่มี filter เรียงบนลงล่าง */}
+        <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
+          <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 mb-4">
+            <BarChart2 size={16} className="text-[#f56522]" />
+            {lang === 'th' ? '🔥 พัสดุยอดฮิต' : '🔥 Top Items'}
+          </h4>
+          {topItems.length === 0 ? (
+            <p className="text-[11px] text-slate-300 text-center py-4">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
+          ) : (
+            <div className="space-y-3">
+              {topItems.map((item, i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <span className="w-6 h-6 shrink-0 bg-slate-50 text-slate-500 rounded-full flex items-center justify-center text-[10px] font-black">{i + 1}</span>
+                  <span className="text-[13px] font-semibold text-slate-700 flex-1 truncate">{item.name}</span>
+                  <div className="w-32 h-2 bg-slate-100 rounded-full overflow-hidden shrink-0">
+                    <div className="h-full bg-[#f56522] rounded-full" style={{ width: `${(item.count / topItems[0].count) * 100}%` }} />
+                  </div>
+                  <span className="text-[12px] font-black font-mono text-[#f56522] w-14 text-right shrink-0">
+                    {item.count} {lang === 'th' ? 'ชิ้น' : 'pcs'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* สินค้าที่เบิกรายแผนก + เดือน (filter อยู่ใน card) */}
+        <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
+          <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+            <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
+              <Package size={16} className="text-[#f56522]" />
+              {lang === 'th' ? 'สินค้าที่เบิกรายแผนก' : 'Items by Dept'}
+            </h4>
+            <div className="flex gap-2 flex-wrap">
+              <select value={deptFilter} onChange={e => setDeptFilter(e.target.value)}
+                className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer">
+                <option value="all">{lang === 'th' ? 'เลือกแผนก' : 'Select Dept'}</option>
+                {Object.entries(departments).map(([id, d]) => (
+                  <option key={id} value={id}>{d.name || id}</option>
+                ))}
+              </select>
+              <select value={monthFilter} onChange={e => setMonthFilter(e.target.value)}
+                className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer">
+                <option value="all">{lang === 'th' ? 'ทุกเดือน' : 'All Months'}</option>
+                {monthOptions.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+              </select>
+              {(deptFilter !== 'all' || monthFilter !== 'all') && (
+                <button onClick={() => { setDeptFilter('all'); setMonthFilter('all'); }}
+                  className="text-[11px] font-bold text-[#f56522] hover:underline px-1">
+                  {lang === 'th' ? 'รีเซ็ต' : 'Reset'}
+                </button>
+              )}
+            </div>
+          </div>
+          {(deptFilter === 'all' && monthFilter === 'all') ? (
+            <div className="flex flex-col items-center justify-center h-20 text-slate-300">
+              <p className="text-[11px] font-semibold">{lang === 'th' ? 'เลือกแผนกหรือเดือนเพื่อดูข้อมูล' : 'Select dept or month to view'}</p>
+            </div>
+          ) : deptItemChart.length === 0 ? (
+            <p className="text-[11px] text-slate-300 text-center py-6">{lang === 'th' ? 'ไม่มีข้อมูลการเบิก' : 'No data'}</p>
+          ) : (
+            <div className="space-y-2.5">
+              {deptItemChart.map((item, i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <span className="text-[11px] font-bold text-slate-600 w-28 truncate shrink-0">{item.name}</span>
+                  <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${(item.count / deptItemMax) * 100}%` }} />
+                  </div>
+                  <span className="text-[11px] font-black font-mono text-emerald-600 w-12 text-right shrink-0">{item.count} {lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+                </div>
+              ))}
+              <div className="border-t border-slate-100 pt-2 flex justify-between text-[11px]">
+                <span className="font-bold text-slate-400">{lang === 'th' ? 'รวม' : 'Total'}</span>
+                <span className="font-black text-slate-700">{deptItemChart.reduce((s, i) => s + i.count, 0)} {lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+              </div>
+            </div>
+          )}
+        </div>
+
+      </div>
+
+
       {/* เปรียบเทียบแผนก */}
       <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
         <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 mb-4">
@@ -224,84 +307,6 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </div>
       </div>
 
-      {/* ข้อ 2: พัสดุยอดฮิต ไม่มี filter เรียงบนลงล่าง */}
-      <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
-        <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 mb-4">
-          <BarChart2 size={16} className="text-[#f56522]" />
-          {lang === 'th' ? '🔥 พัสดุยอดฮิต' : '🔥 Top Items'}
-        </h4>
-        {topItems.length === 0 ? (
-          <p className="text-[11px] text-slate-300 text-center py-4">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
-        ) : (
-          <div className="space-y-3">
-            {topItems.map((item, i) => (
-              <div key={i} className="flex items-center gap-3">
-                <span className="w-6 h-6 shrink-0 bg-slate-50 text-slate-500 rounded-full flex items-center justify-center text-[10px] font-black">{i + 1}</span>
-                <span className="text-[13px] font-semibold text-slate-700 flex-1 truncate">{item.name}</span>
-                <div className="w-32 h-2 bg-slate-100 rounded-full overflow-hidden shrink-0">
-                  <div className="h-full bg-[#f56522] rounded-full" style={{ width: `${(item.count / topItems[0].count) * 100}%` }} />
-                </div>
-                <span className="text-[12px] font-black font-mono text-[#f56522] w-14 text-right shrink-0">
-                  {item.count} {lang === 'th' ? 'ชิ้น' : 'pcs'}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* สินค้าที่เบิกรายแผนก + เดือน (filter อยู่ใน card) */}
-      <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
-        <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
-          <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
-            <Package size={16} className="text-[#f56522]" />
-            {lang === 'th' ? 'สินค้าที่เบิกรายแผนก' : 'Items by Dept'}
-          </h4>
-          <div className="flex gap-2 flex-wrap">
-            <select value={deptFilter} onChange={e => setDeptFilter(e.target.value)}
-              className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer">
-              <option value="all">{lang === 'th' ? 'เลือกแผนก' : 'Select Dept'}</option>
-              {Object.entries(departments).map(([id, d]) => (
-                <option key={id} value={id}>{d.name || id}</option>
-              ))}
-            </select>
-            <select value={monthFilter} onChange={e => setMonthFilter(e.target.value)}
-              className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer">
-              <option value="all">{lang === 'th' ? 'ทุกเดือน' : 'All Months'}</option>
-              {monthOptions.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-            </select>
-            {(deptFilter !== 'all' || monthFilter !== 'all') && (
-              <button onClick={() => { setDeptFilter('all'); setMonthFilter('all'); }}
-                className="text-[11px] font-bold text-[#f56522] hover:underline px-1">
-                {lang === 'th' ? 'รีเซ็ต' : 'Reset'}
-              </button>
-            )}
-          </div>
-        </div>
-        {(deptFilter === 'all' && monthFilter === 'all') ? (
-          <div className="flex flex-col items-center justify-center h-20 text-slate-300">
-            <p className="text-[11px] font-semibold">{lang === 'th' ? 'เลือกแผนกหรือเดือนเพื่อดูข้อมูล' : 'Select dept or month to view'}</p>
-          </div>
-        ) : deptItemChart.length === 0 ? (
-          <p className="text-[11px] text-slate-300 text-center py-6">{lang === 'th' ? 'ไม่มีข้อมูลการเบิก' : 'No data'}</p>
-        ) : (
-          <div className="space-y-2.5">
-            {deptItemChart.map((item, i) => (
-              <div key={i} className="flex items-center gap-3">
-                <span className="text-[11px] font-bold text-slate-600 w-28 truncate shrink-0">{item.name}</span>
-                <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${(item.count / deptItemMax) * 100}%` }} />
-                </div>
-                <span className="text-[11px] font-black font-mono text-emerald-600 w-12 text-right shrink-0">{item.count} {lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
-              </div>
-            ))}
-            <div className="border-t border-slate-100 pt-2 flex justify-between text-[11px]">
-              <span className="font-bold text-slate-400">{lang === 'th' ? 'รวม' : 'Total'}</span>
-              <span className="font-black text-slate-700">{deptItemChart.reduce((s, i) => s + i.count, 0)} {lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
-            </div>
-          </div>
-        )}
-      </div>
 
       {/* ข้อ 3: แทนที่ 12-month chart ด้วยกราฟเปรียบเทียบแผนกรายเดือน */}
       <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
