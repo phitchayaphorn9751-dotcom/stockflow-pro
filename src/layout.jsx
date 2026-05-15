@@ -163,39 +163,74 @@ export const MobileBottomNav = ({ isAdmin, activeTab, setActiveTab, setIsSidebar
 // Cart Sidebar (desktop + mobile)
 // ============================================
 export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, remainingBudgetAfterCart, isCartOpen, setIsCartOpen, updateCartQty, removeCartItem, setShowSummaryModal, t, lang }) => {
-  const CartItems = () => (
-    <>
-      {Object.keys(cart).length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-full text-slate-300 space-y-3">
-          <ShoppingCart size={44} strokeWidth={1} />
-          <p className="text-[12px] font-semibold">{t.noCartItems}</p>
+
+  const CartItems = () => {
+    if (Object.keys(cart).length === 0) return (
+      <div className="flex flex-col items-center justify-center h-full text-slate-300 space-y-3">
+        <ShoppingCart size={44} strokeWidth={1} />
+        <p className="text-[12px] font-semibold">{t.noCartItems}</p>
+      </div>
+    );
+
+    const cartEntries = Object.keys(cart).map(id => ({
+      p: products.find(prod => prod.id === id),
+      qty: cart[id],
+      id,
+    })).filter(e => e.p);
+
+    const inStock  = cartEntries.filter(e => e.p.stock > 0);
+    const outStock = cartEntries.filter(e => e.p.stock === 0);
+
+    const CartItem = ({ id, p, qty, isOut = false }) => (
+      <div className={`border rounded-[14px] p-3 relative group flex gap-3 transition-all
+        ${isOut ? 'bg-rose-50/50 border-rose-100 opacity-60' : 'bg-slate-50 border-slate-100'}`}>
+        <button onClick={() => removeCartItem(id)}
+          className="absolute -top-1.5 -right-1.5 bg-white border border-slate-200 text-rose-400 rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity shadow-sm z-10">
+          <X size={11} />
+        </button>
+        <div className="w-11 h-11 rounded-[10px] bg-white overflow-hidden flex items-center justify-center shrink-0 border border-slate-100">
+          {p.imageUrl ? <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover" /> : <Package size={15} className="text-slate-300" />}
         </div>
-      ) : Object.keys(cart).map(id => {
-        const p = products.find(prod => prod.id === id);
-        if (!p) return null;
-        const qty = cart[id];
-        return (
-          <div key={id} className="bg-slate-50 border border-slate-100 rounded-[14px] p-3 relative group flex gap-3">
-            <button onClick={() => removeCartItem(id)} className="absolute -top-1.5 -right-1.5 bg-white border border-slate-200 text-rose-400 rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity shadow-sm z-10"><X size={11} /></button>
-            <div className="w-11 h-11 rounded-[10px] bg-white overflow-hidden flex items-center justify-center shrink-0 border border-slate-100">
-              {p.imageUrl ? <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover" /> : <Package size={15} className="text-slate-300" />}
-            </div>
-            <div className="flex-1 flex flex-col justify-between min-w-0">
-              <p className="font-semibold text-[12px] text-slate-800 mb-1 pr-3 line-clamp-1">{p.name}</p>
-              <div className="flex justify-between items-center">
-                <p className="text-[13px] font-bold font-mono text-[#f56522]">฿{(p.price * qty).toLocaleString()}</p>
-                <div className="flex items-center gap-2 bg-white border border-slate-200 px-2 py-1 rounded-[8px]">
-                  <button onClick={() => updateCartQty(p.id, -1)} className="text-slate-400 hover:text-rose-500"><Minus size={13} /></button>
-                  <span className="w-5 text-center text-[12px] font-bold font-mono">{qty}</span>
-                  <button onClick={() => updateCartQty(p.id, 1)} disabled={qty >= p.stock} className="text-slate-400 hover:text-[#f56522] disabled:opacity-30"><Plus size={13} /></button>
-                </div>
+        <div className="flex-1 flex flex-col justify-between min-w-0">
+          <p className="font-semibold text-[12px] text-slate-800 mb-1 pr-3 line-clamp-1">{p.name}</p>
+          {isOut ? (
+            <p className="text-[11px] font-bold text-rose-400">{lang === 'th' ? 'สินค้าหมดแล้ว' : 'Out of stock'}</p>
+          ) : (
+            <div className="flex justify-between items-center">
+              <p className="text-[13px] font-bold font-mono text-[#f56522]">฿{(p.price * qty).toLocaleString()}</p>
+              <div className="flex items-center gap-2 bg-white border border-slate-200 px-2 py-1 rounded-[8px]">
+                <button onClick={() => updateCartQty(p.id, -1)} className="text-slate-400 hover:text-rose-500"><Minus size={13} /></button>
+                <span className="w-5 text-center text-[12px] font-bold font-mono">{qty}</span>
+                <button onClick={() => updateCartQty(p.id, 1)} disabled={qty >= p.stock} className="text-slate-400 hover:text-[#f56522] disabled:opacity-30"><Plus size={13} /></button>
               </div>
             </div>
-          </div>
-        );
-      })}
-    </>
-  );
+          )}
+        </div>
+      </div>
+    );
+
+    return (
+      <>
+        {/* In-stock items */}
+        {inStock.map(e => <CartItem key={e.id} {...e} />)}
+
+        {/* Out-of-stock section */}
+        {outStock.length > 0 && (
+          <>
+            <div className="flex items-center gap-2 my-2">
+              <div className="flex-1 border-t border-rose-100" />
+              <p className="text-[10px] font-black text-rose-400 uppercase tracking-widest flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-400 inline-block" />
+                {lang === 'th' ? `หมดแล้ว (${outStock.length})` : `Out of stock (${outStock.length})`}
+              </p>
+              <div className="flex-1 border-t border-rose-100" />
+            </div>
+            {outStock.map(e => <CartItem key={e.id} {...e} isOut={true} />)}
+          </>
+        )}
+      </>
+    );
+  };
 
   const CartFooter = ({ isMobile = false }) => (
     <div className="border-t border-slate-100 shrink-0 bg-white px-5 pt-4 pb-4">
