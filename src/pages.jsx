@@ -99,7 +99,13 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
             {data.pendingRequests.length === 0 ? (
               <div className="h-full flex items-center justify-center text-[10px] font-black text-slate-300 uppercase tracking-widest">{t.noNoPending}</div>
             ) : data.pendingRequests.map(o => (
-              <div key={o.id} onClick={() => { goTo('requests', 'pending'); setViewOrderDetails(o); }} className="flex justify-between items-center p-3 rounded-[16px] bg-slate-50 hover:bg-orange-50 cursor-pointer transition-all group">
+              <div key={o.id} onClick={() => {
+                setActiveTab('requests');
+                setIsSidebarOpen(false);
+                if (setRequestFilter) setRequestFilter('pending');
+                if (setIsCartOpen) setIsCartOpen(false);
+                setTimeout(() => setViewOrderDetails(o), 50);
+              }} className="flex justify-between items-center p-3 rounded-[16px] bg-slate-50 hover:bg-orange-50 cursor-pointer transition-all group">
                 <div className="flex gap-3 items-center overflow-hidden">
                   <div className="w-10 h-10 rounded-[10px] bg-white flex items-center justify-center shrink-0 shadow-sm text-[#f56522]"><ClipboardList size={18} /></div>
                   <div className="overflow-hidden">
