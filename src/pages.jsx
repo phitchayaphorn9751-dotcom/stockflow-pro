@@ -10,15 +10,7 @@ import { BarChart } from './components';
 // ============================================
 // AdminDashboard
 // ============================================
-export const AdminDashboard = ({ data, products, departments, requests, allUsers, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, onExport }) => {
-
-  // helper: เปลี่ยน tab + ปิด cart + ปิด sidebar
-  const goTo = (tab, filter = 'all') => {
-    setActiveTab(tab);
-    setIsSidebarOpen(false);
-    if (setRequestFilter) setRequestFilter(filter);
-    if (setIsCartOpen) setIsCartOpen(false);
-  };
+export const AdminDashboard = ({ data, products, departments, requests, allUsers, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, onExport }) => {
   if (!data) return null;
   return (
     <div className="max-w-6xl mx-auto space-y-5 animate-in fade-in duration-500 pb-16">
@@ -45,7 +37,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
             <p className={`text-[11px] font-medium mt-1 ${data.pendingCount > 0 ? 'text-white/70' : 'text-slate-300'}`}>{lang === 'th' ? 'คลิกเพื่อไปอนุมัติ →' : 'Click to approve →'}</p>
           </div>
         </div>
-        <div onClick={() => goTo('inventory')} className="rounded-[20px] p-5 cursor-pointer bg-white border border-slate-100 hover:border-orange-200 hover:shadow-md transition-all">
+        <div onClick={() => { setActiveTab('inventory'); setIsSidebarOpen(false); }} className="rounded-[20px] p-5 cursor-pointer bg-white border border-slate-100 hover:border-orange-200 hover:shadow-md transition-all">
           <div className="flex justify-between items-center mb-3">
             <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400 flex items-center gap-2"><Package size={13} className="text-[#f56522]" />{lang === 'th' ? 'สินค้าคงคลัง' : 'Inventory'}</p>
             <span className="text-[10px] font-semibold text-[#f56522]">{lang === 'th' ? 'ดูทั้งหมด →' : 'View all →'}</span>
@@ -93,13 +85,13 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm flex flex-col h-[360px]">
           <div className="flex justify-between items-center mb-4 shrink-0 border-b border-slate-50 pb-3">
             <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2"><Clock size={16} className="text-[#f56522]" /> {t.pendingList} ({data.pendingCount})</h4>
-            <button onClick={() => goTo('requests', 'pending')} className="text-[10px] font-black text-slate-400 hover:text-[#f56522] uppercase tracking-widest">{t.viewAll}</button>
+            <button onClick={() => { setActiveTab('requests'); setIsSidebarOpen(false); }} className="text-[10px] font-black text-slate-400 hover:text-[#f56522] uppercase tracking-widest">{t.viewAll}</button>
           </div>
           <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 space-y-2">
             {data.pendingRequests.length === 0 ? (
               <div className="h-full flex items-center justify-center text-[10px] font-black text-slate-300 uppercase tracking-widest">{t.noNoPending}</div>
             ) : data.pendingRequests.map(o => (
-              <div key={o.id} onClick={() => { goTo('requests', 'pending'); setViewOrderDetails(o); }} className="flex justify-between items-center p-3 rounded-[16px] bg-slate-50 hover:bg-orange-50 cursor-pointer transition-all group">
+              <div key={o.id} onClick={() => setViewOrderDetails(o)} className="flex justify-between items-center p-3 rounded-[16px] bg-slate-50 hover:bg-orange-50 cursor-pointer transition-all group">
                 <div className="flex gap-3 items-center overflow-hidden">
                   <div className="w-10 h-10 rounded-[10px] bg-white flex items-center justify-center shrink-0 shadow-sm text-[#f56522]"><ClipboardList size={18} /></div>
                   <div className="overflow-hidden">
@@ -473,86 +465,88 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
           return (
             <div key={req.id} onClick={() => setViewOrderDetails(req)}
               className={`bg-white rounded-[20px] shadow-sm hover:shadow-md transition-all cursor-pointer overflow-hidden border
-                ${isDone ? 'border-slate-100 opacity-60' : 'border-orange-100 hover:border-orange-200'}`}>
+                ${isDone ? 'border-slate-100 opacity-60'
+                  : req.status === 'pending'    ? 'border-orange-100'
+                  : req.status === 'APPROVED'   ? 'border-emerald-100'
+                  : req.status === 'DISPATCHED' ? 'border-blue-100'
+                  : 'border-slate-100'}`}>
 
-              {/* Top color bar — ส้มทุกสถานะ ยกเว้น done */}
-              <div className={`h-1.5 w-full ${isDone ? 'bg-slate-200' : 'bg-[#f56522]'}`} />
+              <div className={`h-1.5 w-full ${barColor}`} />
 
               <div className="p-4 sm:p-5">
-
-                {/* Header: วันที่ | badge */}
-                <div className="flex justify-between items-start mb-3">
-                  <p className="text-[11px] font-bold text-slate-400 font-mono">
-                    {req.timestamp?.seconds
-                      ? new Date(req.timestamp.seconds * 1000)
-                          .toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })
-                      : '-'}
-                  </p>
-                  <span className={`inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide shrink-0 ${badgeCls}`}>
-                    {label}
-                  </span>
+                {/* Header */}
+                <div className="flex justify-between items-start gap-3 mb-3">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ${avatarCls}`}>
+                      {(req.requesterName || 'U').substring(0, 2).toUpperCase()}
+                    </div>
+                    <div>
+                      <p className="font-bold text-[14px] text-slate-800 leading-snug">{req.requesterName}</p>
+                      <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                        <p className="text-[11px] text-slate-400">{departments[req.dept]?.name || req.dept}</p>
+                        <span className="text-slate-200">·</span>
+                        <p className="text-[11px] text-slate-400 font-mono">
+                          {req.timestamp?.seconds
+                            ? new Date(req.timestamp.seconds * 1000)
+                                .toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { day: 'numeric', month: 'short', year: '2-digit' })
+                            : '-'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <span className={`inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide shrink-0 ${badgeCls}`}>{label}</span>
                 </div>
 
-                {/* แผนก + ชื่อ */}
-                <div className="mb-1">
-                  <p className="text-[11px] font-bold text-[#f56522] uppercase tracking-wide">
-                    {departments[req.dept]?.name || req.dept}
-                  </p>
-                  <p className="text-[15px] font-black text-slate-800 leading-snug">{req.requesterName}</p>
-                </div>
-
-                {/* ผู้อนุมัติ */}
-                {req.approvedBy && (
-                  <p className={`text-[11px] font-semibold mb-3
-                    ${isDispatched ? 'text-blue-500' : 'text-[#f56522]'}`}>
-                    {isDispatched ? (lang === 'th' ? '📦 จ่ายโดย ' : '📦 by ') : (lang === 'th' ? '✓ อนุมัติโดย ' : '✓ by ')}
-                    {req.approvedBy}
-                  </p>
-                )}
-                {!req.approvedBy && <div className="mb-3" />}
-
-                {/* Divider */}
-                <div className="border-t border-orange-50 mb-3" />
-
-                {/* Items — แนวตั้ง จำนวนขวาสุด */}
-                <div className="space-y-2 mb-4">
+                {/* Items — แนวตั้ง, qty ขวาสุด */}
+                <div className="space-y-1.5 mb-3">
                   {items.map((item, idx) => (
-                    <div key={idx} className="flex items-center gap-2.5">
-                      <div className={`w-6 h-6 rounded-md overflow-hidden flex items-center justify-center shrink-0 border
-                        ${isDone ? 'bg-slate-50 border-slate-100' : 'bg-orange-50 border-orange-100'}`}>
+                    <div key={idx} className="flex items-center gap-3">
+                      {/* icon */}
+                      <div className={`w-7 h-7 rounded-lg overflow-hidden flex items-center justify-center shrink-0 border ${isDone ? 'bg-slate-50 border-slate-100' : 'bg-white border-slate-200'}`}>
                         {item.imageUrl
                           ? <img src={item.imageUrl} className="w-full h-full object-cover" />
-                          : <Package size={10} className={isDone ? 'text-slate-300' : 'text-[#f56522]'} />}
+                          : <Package size={11} className="text-slate-300" />}
                       </div>
-                      <span className={`flex-1 text-[13px] font-semibold truncate
-                        ${isDone ? 'text-slate-400' : 'text-slate-700'}`}>
+                      {/* ชื่อ */}
+                      <span className={`flex-1 text-[13px] font-semibold truncate ${isDone ? 'text-slate-400' : 'text-slate-700'}`}>
                         {item.productName}
                       </span>
-                      <span className={`shrink-0 font-black text-[12px] font-mono min-w-[36px] text-right
-                        ${isDone        ? 'text-slate-400'
-                          : isDispatched ? 'text-blue-600'
-                          : 'text-[#f56522]'}`}>
+                      {/* จำนวน — ขวาสุด */}
+                      <span className={`shrink-0 font-black text-[13px] font-mono px-2.5 py-0.5 rounded-lg
+                        ${isDone        ? 'bg-slate-100 text-slate-400'
+                          : isDispatched ? 'bg-blue-100 text-blue-600'
+                          : isApproved   ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-orange-100 text-[#f56522]'}`}>
                         ×{item.quantity}
                       </span>
                     </div>
                   ))}
                 </div>
 
-                {/* Footer — เน้นจำนวน ราคาตัวเล็ก */}
-                <div className={`rounded-[14px] px-4 py-3 flex justify-between items-center
-                  ${isDone ? 'bg-slate-50' : 'bg-orange-50'}`}>
-                  {/* จำนวนรวม — ใหญ่ */}
-                  <div className={`flex items-baseline gap-1 ${isDone ? 'opacity-40' : ''}`}>
-                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">{lang === 'th' ? 'รวม' : 'Total'}</span>
-                    <span className={`text-[28px] font-black font-mono leading-none ${isDone ? 'text-slate-400' : 'text-[#f56522]'}`}>{totalQty}</span>
-                    <span className="text-[12px] font-bold text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+                {/* Footer: ชื่อผู้อนุมัติซ้าย | รวมชิ้นขวา */}
+                <div className="flex justify-between items-center pt-2.5 border-t border-slate-100">
+                  {/* ซ้าย — ชื่อผู้อนุมัติ */}
+                  <div className="flex items-center gap-1.5 overflow-hidden">
+                    {req.approvedBy ? (
+                      <p className={`text-[11px] font-semibold flex items-center gap-1 truncate
+                        ${isDispatched ? 'text-blue-500' : 'text-emerald-500'}`}>
+                        <CheckCircle2 size={11} className="shrink-0" />
+                        <span className="truncate">
+                          {isDispatched ? (lang === 'th' ? 'จ่ายโดย ' : 'by ') : (lang === 'th' ? 'อนุมัติโดย ' : 'by ')}
+                          {req.approvedBy}
+                        </span>
+                      </p>
+                    ) : (
+                      <span className="text-[11px] text-slate-300">—</span>
+                    )}
                   </div>
-                  {/* ราคา — เล็ก */}
-                  <p className={`text-[12px] font-semibold font-mono ${isDone ? 'text-slate-300' : 'text-slate-400'}`}>
-                    ฿{(req.totalPrice || 0).toLocaleString()}
-                  </p>
+                  {/* ขวา — จำนวนรวม */}
+                  <div className={`flex items-baseline gap-1 shrink-0 ${isDone ? 'opacity-50' : ''}`}>
+                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{lang === 'th' ? 'รวม' : 'Total'}</span>
+                    <span className="text-[22px] font-black font-mono leading-none text-slate-800">{totalQty}</span>
+                    <span className="text-[11px] font-bold text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+                  </div>
                 </div>
-
               </div>
             </div>
           );
