@@ -109,7 +109,15 @@ const App = () => {
           const docRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', currUser.uid);
           const uDoc = await getDoc(docRef);
           if (uDoc.exists()) {
-            setUserData(uDoc.data()); setActiveTab('dashboard'); setOnboardingUser(null);
+            const existingData = uDoc.data();
+            // อัพเดต email อัตโนมัติทุกครั้งที่ login (กัน Admin ไม่มี email field)
+            if (!existingData.email && currUser.email) {
+              await updateDoc(docRef, { email: currUser.email });
+              setUserData({ ...existingData, email: currUser.email });
+            } else {
+              setUserData(existingData);
+            }
+            setActiveTab('dashboard'); setOnboardingUser(null);
           } else {
             const { getDocs, query, where } = await import('firebase/firestore');
             const usersCol = collection(db, 'artifacts', APP_ID, 'public', 'data', 'users');
@@ -328,7 +336,7 @@ const App = () => {
         `<td style="padding:12px 16px;font-size:14px;font-weight:600;color:#1e293b;">${item.productName}</td>` +
         `<td style="padding:12px 16px;font-size:15px;font-weight:800;color:#f56522;text-align:right;font-family:monospace;white-space:nowrap;">×${item.quantity}</td>` +
       `</tr>`
-    ).join('');
+    ).join('\n');
   const handleApprove = async (order) => {
     try {
       await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id), {
@@ -611,10 +619,13 @@ const App = () => {
         timestamp: serverTimestamp(),
       });
       // แจ้ง admin
-      const adminUsers = allUsers.filter(u => u.dept === 'pr' && u.email);
+      // แจ้ง admin ทุกคนที่มี dept === 'pr'
+      const adminUsers = allUsers.filter(u => u.dept === 'pr' && (u.email || u.uid));
       for (const admin of adminUsers) {
+        const adminEmail = admin.email;
+        if (!adminEmail) continue; // ข้ามถ้าไม่มี email
         await sendEmail(EMAILJS_TEMPLATE_ADMIN, {
-          to_email: admin.email, to_name: admin.name || 'Admin',
+          to_email: adminEmail, to_name: admin.name || 'Admin',
           requester_name: userData.name || user.email,
           dept_name: departments[userData.dept]?.name || userData.dept,
           items_list: orderItems.map(i => `${i.productName} ×${i.quantity}`).join('\n'),
