@@ -45,7 +45,7 @@ const HistoryReportPage = ({
         {historyYearFilter !== 'all' && (
           <select value={historyMonthFilter} onChange={e => setHistoryMonthFilter(e.target.value)}
             className="bg-white border border-slate-200 rounded-[12px] px-4 py-2.5 text-[12px] font-semibold text-slate-700 outline-none focus:border-[#f56522]">
-            <option value="all">{lang === 'th' ? 'ทุกเดือน' : 'All Months'}</option>
+            <option value="all">{lang === 'th' ? 'ทุกช่วงเวลา' : 'All Time'}</option>
             {Array.from({ length: 12 }, (_, i) => (
               <option key={i} value={i}>
                 {new Date(2000, i).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { month: 'long' })}

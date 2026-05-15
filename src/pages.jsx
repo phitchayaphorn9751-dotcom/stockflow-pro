@@ -305,7 +305,7 @@ export const UserDashboard = ({ data, stats, requests, userData, departments, la
       <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
         <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 mb-4">
           <TrendingUp size={16} className="text-[#f56522]" />
-          {isMyBudget ? (lang === 'th' ? 'ยอดเบิกของแผนกรายเดือน' : 'Dept Monthly Spending') : (lang === 'th' ? 'ยอดเบิกของฉันรายเดือน' : 'My Monthly Spending')}
+          {isMyBudget ? (lang === 'th' ? 'ยอดเบิกของแผนกรายปี' : 'Dept Yearly Spending') : (lang === 'th' ? 'ยอดเบิกของฉันรายปี' : 'My Yearly Spending')}
         </h4>
         <BarChart data={myMonthlyData} height={150} lang={lang} />
       </div>
