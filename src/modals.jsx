@@ -394,26 +394,33 @@ export const CartSummaryModal = ({ show, cart, products, cartTotalAmount, userDa
           <div className="space-y-1"><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t.fullname}</p><p className="text-sm font-black uppercase">{userData?.name}</p></div>
           <div className="space-y-1 border-l border-slate-100 pl-6"><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t.dept}</p><p className="text-sm font-black text-[#f56522] uppercase">{departments[userData?.dept]?.name || userData?.dept}</p></div>
         </div>
-        <div className="space-y-3 overflow-y-auto custom-scrollbar pr-2 flex-1 min-h-[150px]">
+        <div className="space-y-2.5 overflow-y-auto custom-scrollbar pr-2 flex-1 min-h-[150px]">
           {Object.keys(cart).map(id => {
             const p = products.find(prod => prod.id === id); if (!p) return null;
             const qty = cart[id];
             return (
-              <div key={id} className="flex justify-between items-center p-4 bg-slate-50 rounded-[14px]">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-[8px] bg-white overflow-hidden flex items-center justify-center border border-slate-200 shrink-0">
-                    {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <Package size={14} className="text-slate-300" />}
-                  </div>
-                  <div><p className="text-[13px] font-bold text-slate-800 uppercase mb-0.5">{p.name}</p><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{qty} {p.unit} x ฿{p.price}</p></div>
+              <div key={id} className="flex items-center gap-3 p-3.5 bg-slate-50 rounded-[14px]">
+                <div className="w-10 h-10 rounded-[10px] bg-white overflow-hidden flex items-center justify-center border border-slate-200 shrink-0">
+                  {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <Package size={14} className="text-slate-300" />}
                 </div>
-                <div className="text-[16px] font-black font-mono text-slate-800 shrink-0">฿{(p.price * qty).toLocaleString()}</div>
+                {/* ชื่อสินค้า */}
+                <div className="flex-1 min-w-0">
+                  <p className="text-[13px] font-bold text-slate-800 truncate">{p.name}</p>
+                  <p className="text-[11px] font-semibold text-slate-400 font-mono">฿{(p.price * qty).toLocaleString()}</p>
+                </div>
+                {/* จำนวน — เด่นขวาสุด */}
+                <div className="shrink-0 text-right">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'th' ? 'จำนวน' : 'Qty'}</p>
+                  <p className="text-[24px] font-black font-mono text-[#f56522] leading-none">{qty}</p>
+                  <p className="text-[10px] font-semibold text-slate-400">{p.unit}</p>
+                </div>
               </div>
             );
           })}
         </div>
-        <div className="bg-orange-50/50 p-6 rounded-[16px] flex justify-between items-center border border-orange-100 mt-6 shrink-0">
-          <span className="text-[12px] font-black uppercase text-orange-800 tracking-widest">{t.netSummary}</span>
-          <span className="text-3xl font-black font-mono text-[#f56522] tracking-tighter">฿{cartTotalAmount.toLocaleString()}</span>
+        <div className="flex justify-between items-center border-t border-slate-100 mt-4 pt-4 shrink-0">
+          <span className="text-[11px] font-black uppercase text-slate-400 tracking-widest">{t.netSummary}</span>
+          <span className="text-[15px] font-bold font-mono text-slate-500">฿{cartTotalAmount.toLocaleString()}</span>
         </div>
         <div className="flex gap-4 mt-6 shrink-0">
           <button onClick={onClose} className="flex-1 py-5 rounded-[16px] font-black text-slate-400 bg-slate-50 hover:bg-slate-100 text-[12px] uppercase tracking-widest transition-all">{t.backEdit}</button>
