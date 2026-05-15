@@ -423,7 +423,7 @@ const App = () => {
           total_price: updateData.totalPrice.toLocaleString(),
           request_date: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' }),
           approved_by: userData?.name || 'Admin',
-          status_text: `จ่ายของเรียบร้อยแล้ว 📦${order.dispatchNote ? ` — หมายเหตุ: ${order.dispatchNote}` : ''}`,
+          status_text: `รับสินค้าเรียบร้อย 📦${order.dispatchNote ? ` — หมายเหตุ: ${order.dispatchNote}` : ''}`,
           status_icon: '📦',
           app_url: window.location.href,
         });
