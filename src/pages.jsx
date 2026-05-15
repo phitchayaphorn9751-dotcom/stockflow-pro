@@ -10,9 +10,8 @@ import { BarChart } from './components';
 // ============================================
 // AdminDashboard
 // ============================================
-export const AdminDashboard = ({ data, products, departments, requests, allUsers, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, onExport }) => {
+export const AdminDashboard = ({ data, products, departments, requests, allUsers, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport }) => {
 
-  // helper: เปลี่ยน tab + ปิด cart + ปิด sidebar
   const goTo = (tab, filter = 'all') => {
     setActiveTab(tab);
     setIsSidebarOpen(false);
@@ -100,11 +99,8 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
               <div className="h-full flex items-center justify-center text-[10px] font-black text-slate-300 uppercase tracking-widest">{t.noNoPending}</div>
             ) : data.pendingRequests.map(o => (
               <div key={o.id} onClick={() => {
-                setActiveTab('requests');
-                setIsSidebarOpen(false);
-                if (setRequestFilter) setRequestFilter('pending');
-                if (setIsCartOpen) setIsCartOpen(false);
-                setTimeout(() => setViewOrderDetails(o), 50);
+                goTo('requests', 'pending');
+                if (setPendingOrderToOpen) setPendingOrderToOpen(o);
               }} className="flex justify-between items-center p-3 rounded-[16px] bg-slate-50 hover:bg-orange-50 cursor-pointer transition-all group">
                 <div className="flex gap-3 items-center overflow-hidden">
                   <div className="w-10 h-10 rounded-[10px] bg-white flex items-center justify-center shrink-0 shadow-sm text-[#f56522]"><ClipboardList size={18} /></div>

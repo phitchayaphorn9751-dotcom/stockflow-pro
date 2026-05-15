@@ -60,6 +60,15 @@ const App = () => {
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [viewOrderDetails, setViewOrderDetails] = useState(null);
+  const [pendingOrderToOpen, setPendingOrderToOpen] = useState(null);
+
+  // เปิด modal หลัง tab เปลี่ยนเป็น requests แล้ว
+  useEffect(() => {
+    if (pendingOrderToOpen && activeTab === 'requests') {
+      setViewOrderDetails(pendingOrderToOpen);
+      setPendingOrderToOpen(null);
+    }
+  }, [activeTab, pendingOrderToOpen]);
   const [showSummaryModal, setShowSummaryModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [newUserModalOpen, setNewUserModalOpen] = useState(false);
@@ -756,7 +765,7 @@ const App = () => {
           <Header title={getTabTitle()} lang={lang} setLang={setLang} activeTab={activeTab} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} cartItemCount={cartItemCount} setIsSidebarOpen={setIsSidebarOpen} t={t} />
 
           <div className="flex-1 overflow-y-auto px-4 lg:px-12 py-4 lg:py-6 pb-20 lg:pb-6 custom-scrollbar">
-            {activeTab === 'dashboard' && isAdmin && <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} onExport={() => setShowExportModal(true)} />}
+            {activeTab === 'dashboard' && isAdmin && <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} onExport={() => setShowExportModal(true)} />}
             {(activeTab === 'dashboard' && !isAdmin || activeTab === 'mybudget') && <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} onDownload={handleDownloadReport} user={user} />}
             {activeTab === 'catalog' && <Catalog products={products} cart={cart} posSearch={posSearch} setPosSearch={setPosSearch} remainingBudgetAfterCart={remainingBudgetAfterCart} openPosModal={openPosModal} lang={lang} t={t} />}
             {(activeTab === 'requests' || activeTab === 'myrequests') && <Requests requests={activeTab === 'myrequests' ? requests.filter(r => r.requesterId === user?.uid) : (isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid))} stats={activeTab === 'myrequests' ? myStats : stats} isAdmin={isAdmin && activeTab === 'requests'} user={user} departments={departments} requestFilter={requestFilter} setRequestFilter={setRequestFilter} setViewOrderDetails={setViewOrderDetails} lang={lang} t={t} />}
