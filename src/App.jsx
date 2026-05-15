@@ -327,10 +327,13 @@ const App = () => {
         approvedBy: userData?.name || 'Admin',
         approvedAt: serverTimestamp(),
       });
-      // แจ้ง user ว่าอนุมัติแล้ว ให้มารับของ
+      // ปิด modal + แสดง toast ทันที ไม่รอ email
+      setViewOrderDetails(null);
+      showToast(lang === 'th' ? 'อนุมัติแล้ว!' : 'Approved!', 'success');
+      // ส่ง email ใน background (ไม่ await)
       const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
       if (requesterEmail) {
-        await sendEmail(EMAILJS_TEMPLATE_USER, {
+        sendEmail(EMAILJS_TEMPLATE_USER, {
           to_email: requesterEmail,
           to_name: order.requesterName,
           requester_name: order.requesterName,
@@ -339,12 +342,13 @@ const App = () => {
           items_rows: buildItemsRows(order.items || []),
           total_qty: (order.items || []).reduce((s, i) => s + (i.quantity || 0), 0).toString(),
           total_price: (order.totalPrice || 0).toLocaleString(),
+          request_date: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' }),
+          approved_by: userData?.name || 'Admin',
+          status_text: 'ได้รับการอนุมัติแล้ว ✅ กรุณามารับของ',
           status_icon: '✅',
           app_url: window.location.href,
         });
       }
-      showToast(lang === 'th' ? 'อนุมัติแล้ว แจ้งผู้เบิกเรียบร้อย' : 'Approved & notified!', 'success');
-      setViewOrderDetails(null);
     } catch (e) { showToast(e.message, 'error'); }
   };
 
@@ -403,10 +407,13 @@ const App = () => {
       if (order.dispatchNote) updateData.dispatchNote = order.dispatchNote;
       await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id), updateData);
 
-      // แจ้ง user ว่าของออกแล้ว
+      // ปิด modal + toast ทันที ไม่รอ email
+      setViewOrderDetails(null);
+      showToast(lang === 'th' ? 'จ่ายของและปิด Order เรียบร้อย!' : 'Dispatched & order closed!', 'success');
+      // ส่ง email ใน background (ไม่ await)
       const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
       if (requesterEmail) {
-        await sendEmail(EMAILJS_TEMPLATE_USER, {
+        sendEmail(EMAILJS_TEMPLATE_USER, {
           to_email: requesterEmail, to_name: order.requesterName,
           requester_name: order.requesterName,
           dept_name: departments[order.dept]?.name || order.dept,
@@ -421,8 +428,6 @@ const App = () => {
           app_url: window.location.href,
         });
       }
-      showToast(lang === 'th' ? 'จ่ายของและปิด Order เรียบร้อย!' : 'Dispatched & order closed!', 'success');
-      setViewOrderDetails(null);
     } catch (e) { showToast(e.message, 'error'); }
   };
 
@@ -457,10 +462,15 @@ const App = () => {
       await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', orderId), {
         status: newStatus, ...(reason ? { rejectReason: reason, rejectedBy: userData?.name || 'Admin' } : {})
       });
+      // ปิด modal + toast ทันที
+      setViewOrderDetails(null);
+      setRejectModal({ open: false, orderId: null });
+      showToast(newStatus === 'canceled' ? (lang === 'th' ? 'ยกเลิกและคืนสต๊อกแล้ว' : 'Cancelled & stock returned') : (lang === 'th' ? 'ปฏิเสธใบเบิกแล้ว' : 'Rejected'), 'success');
+      // ส่ง email ใน background (ไม่ await)
       if (newStatus === 'rejected') {
         const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
         if (requesterEmail) {
-          await sendEmail(EMAILJS_TEMPLATE_USER, {
+          sendEmail(EMAILJS_TEMPLATE_USER, {
             to_email: requesterEmail, to_name: order.requesterName, requester_name: order.requesterName,
             dept_name: departments[order.dept]?.name || order.dept,
             items_list: (order.items || []).map(i => `${i.productName} ×${i.quantity}`).join(', '),
@@ -474,8 +484,6 @@ const App = () => {
           });
         }
       }
-      showToast(newStatus === 'canceled' ? (lang === 'th' ? 'ยกเลิกและคืนสต๊อกแล้ว' : 'Cancelled & stock returned') : (lang === 'th' ? 'ปฏิเสธใบเบิกแล้ว' : 'Rejected'), 'success');
-      setViewOrderDetails(null); setRejectModal({ open: false, orderId: null });
     } catch (e) { showToast(e.message, 'error'); }
     finally { setProcessing(false); }
   };
