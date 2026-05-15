@@ -217,11 +217,12 @@ export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, re
 
   return (
     <>
-      {/* Mobile bottom sheet — bottom capped above bottom nav (≈64px) */}
+      {/* Mobile bottom sheet — อยู่เหนือ bottom nav */}
       {isCartOpen && (
-        <div className="sm:hidden fixed inset-0 z-50 flex flex-col justify-end" style={{ paddingBottom: 64 }}>
+        <div className="sm:hidden fixed inset-0 z-50 flex flex-col justify-end">
           <div className="absolute inset-0 bg-slate-900/40" onClick={() => setIsCartOpen(false)} />
-          <div className="relative bg-white rounded-t-[24px] shadow-2xl flex flex-col" style={{ maxHeight: 'calc(80vh - 64px)' }}>
+          <div className="relative bg-white rounded-t-[24px] shadow-2xl flex flex-col"
+            style={{ maxHeight: 'calc(100vh - 64px)', marginBottom: '64px' }}>
             <div className="flex justify-center pt-3 pb-1 shrink-0">
               <div className="w-10 h-1 bg-slate-200 rounded-full" />
             </div>
