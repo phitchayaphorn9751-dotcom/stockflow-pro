@@ -7,8 +7,8 @@ import {
 // ============================================
 // Sidebar
 // ============================================
-export const Sidebar = ({ isAdmin, activeTab, setActiveTab, isSidebarOpen, setIsSidebarOpen, userData, departments, auth, fbFunctions, t, lang }) => {
-  const nav = (tab) => { setActiveTab(tab); setIsSidebarOpen(false); };
+export const Sidebar = ({ isAdmin, activeTab, setActiveTab, isSidebarOpen, setIsSidebarOpen, setIsCartOpen, userData, departments, auth, fbFunctions, t, lang }) => {
+  const nav = (tab) => { setActiveTab(tab); setIsSidebarOpen(false); if (setIsCartOpen) setIsCartOpen(false); };
 
   const btnClass = (tab) =>
     `w-full flex items-center gap-3 px-4 py-3.5 rounded-[14px] transition-all ${activeTab === tab
@@ -116,22 +116,22 @@ export const Header = ({ title, lang, setLang, activeTab, isCartOpen, setIsCartO
 // ============================================
 // Mobile Bottom Nav
 // ============================================
-export const MobileBottomNav = ({ isAdmin, activeTab, setActiveTab, setIsSidebarOpen, stats, lang }) => (
+export const MobileBottomNav = ({ isAdmin, activeTab, setActiveTab, setIsSidebarOpen, setIsCartOpen, stats, lang }) => (
   <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-100 z-30 flex items-center justify-around px-2 py-2 shadow-lg">
     {isAdmin ? (
       <>
-        <button onClick={() => { setActiveTab('dashboard'); setIsSidebarOpen(false); }} className={`flex flex-col items-center gap-0.5 px-3 py-2 rounded-[12px] transition-all ${activeTab === 'dashboard' ? 'text-[#f56522]' : 'text-slate-400'}`}>
+        <button onClick={() => { setActiveTab('dashboard'); setIsSidebarOpen(false); setIsCartOpen(false); }} className={`flex flex-col items-center gap-0.5 px-3 py-2 rounded-[12px] transition-all ${activeTab === 'dashboard' ? 'text-[#f56522]' : 'text-slate-400'}`}>
           <LayoutDashboard size={20} /><span className="text-[9px] font-semibold">{lang === 'th' ? 'หน้าแรก' : 'Home'}</span>
         </button>
-        <button onClick={() => { setActiveTab('requests'); setIsSidebarOpen(false); }} className={`flex flex-col items-center gap-0.5 px-3 py-2 rounded-[12px] transition-all relative ${activeTab === 'requests' ? 'text-[#f56522]' : 'text-slate-400'}`}>
+        <button onClick={() => { setActiveTab('requests'); setIsSidebarOpen(false); setIsCartOpen(false); }} className={`flex flex-col items-center gap-0.5 px-3 py-2 rounded-[12px] transition-all relative ${activeTab === 'requests' ? 'text-[#f56522]' : 'text-slate-400'}`}>
           <ClipboardList size={20} />
           {stats.pending > 0 && <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-[#f56522] rounded-full text-[8px] font-bold text-white flex items-center justify-center">{stats.pending}</span>}
           <span className="text-[9px] font-semibold">{lang === 'th' ? 'ใบเบิก' : 'Orders'}</span>
         </button>
-        <button onClick={() => { setActiveTab('catalog'); setIsSidebarOpen(false); }} className={`flex flex-col items-center gap-0.5 px-3 py-2 rounded-[12px] transition-all ${activeTab === 'catalog' ? 'text-[#f56522]' : 'text-slate-400'}`}>
+        <button onClick={() => { setActiveTab('catalog'); setIsSidebarOpen(false); setIsCartOpen(false); }} className={`flex flex-col items-center gap-0.5 px-3 py-2 rounded-[12px] transition-all ${activeTab === 'catalog' ? 'text-[#f56522]' : 'text-slate-400'}`}>
           <ShoppingCart size={20} /><span className="text-[9px] font-semibold">{lang === 'th' ? 'เบิก' : 'POS'}</span>
         </button>
-        <button onClick={() => { setActiveTab('inventory'); setIsSidebarOpen(false); }} className={`flex flex-col items-center gap-0.5 px-3 py-2 rounded-[12px] transition-all ${activeTab === 'inventory' ? 'text-[#f56522]' : 'text-slate-400'}`}>
+        <button onClick={() => { setActiveTab('inventory'); setIsSidebarOpen(false); setIsCartOpen(false); }} className={`flex flex-col items-center gap-0.5 px-3 py-2 rounded-[12px] transition-all ${activeTab === 'inventory' ? 'text-[#f56522]' : 'text-slate-400'}`}>
           <Package size={20} /><span className="text-[9px] font-semibold">{lang === 'th' ? 'คลัง' : 'Stock'}</span>
         </button>
         <button onClick={() => setIsSidebarOpen(true)} className="flex flex-col items-center gap-0.5 px-3 py-2 rounded-[12px] text-slate-400">
@@ -144,10 +144,10 @@ export const MobileBottomNav = ({ isAdmin, activeTab, setActiveTab, setIsSidebar
         <button onClick={() => { setActiveTab('dashboard'); setIsSidebarOpen(false); }} className={`flex flex-col items-center gap-0.5 px-4 py-2 rounded-[12px] transition-all ${activeTab === 'dashboard' ? 'text-[#f56522]' : 'text-slate-400'}`}>
           <LayoutDashboard size={20} /><span className="text-[9px] font-semibold">{lang === 'th' ? 'หน้าแรก' : 'Home'}</span>
         </button>
-        <button onClick={() => { setActiveTab('catalog'); setIsSidebarOpen(false); }} className={`flex flex-col items-center gap-0.5 px-4 py-2 rounded-[12px] transition-all ${activeTab === 'catalog' ? 'text-[#f56522]' : 'text-slate-400'}`}>
+        <button onClick={() => { setActiveTab('catalog'); setIsSidebarOpen(false); setIsCartOpen(false); }} className={`flex flex-col items-center gap-0.5 px-4 py-2 rounded-[12px] transition-all ${activeTab === 'catalog' ? 'text-[#f56522]' : 'text-slate-400'}`}>
           <ShoppingCart size={20} /><span className="text-[9px] font-semibold">{lang === 'th' ? 'เบิก' : 'POS'}</span>
         </button>
-        <button onClick={() => { setActiveTab('requests'); setIsSidebarOpen(false); }} className={`flex flex-col items-center gap-0.5 px-4 py-2 rounded-[12px] transition-all ${activeTab === 'requests' ? 'text-[#f56522]' : 'text-slate-400'}`}>
+        <button onClick={() => { setActiveTab('requests'); setIsSidebarOpen(false); setIsCartOpen(false); }} className={`flex flex-col items-center gap-0.5 px-4 py-2 rounded-[12px] transition-all ${activeTab === 'requests' ? 'text-[#f56522]' : 'text-slate-400'}`}>
           <History size={20} /><span className="text-[9px] font-semibold">{lang === 'th' ? 'ประวัติ' : 'History'}</span>
         </button>
         <button onClick={() => setIsSidebarOpen(true)} className="flex flex-col items-center gap-0.5 px-4 py-2 rounded-[12px] text-slate-400">
