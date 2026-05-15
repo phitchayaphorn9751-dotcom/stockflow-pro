@@ -316,61 +316,105 @@ export const UserDashboard = ({ data, stats, requests, userData, departments, la
 // ============================================
 // Catalog (POS)
 // ============================================
-export const Catalog = ({ products, cart, posSearch, setPosSearch, remainingBudgetAfterCart, openPosModal, lang, t }) => (
-  <div className="max-w-6xl mx-auto animate-in fade-in duration-500 pb-20">
-    <div className="mb-5 flex flex-col sm:flex-row justify-between gap-3">
-      <div className="relative flex-1 max-w-sm">
-        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
-          <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-        </span>
-        <input type="text" value={posSearch} onChange={e => setPosSearch(e.target.value)}
-          placeholder={lang === 'th' ? 'ค้นหาพัสดุ...' : 'Search items...'}
-          className="w-full bg-white border border-slate-200 rounded-[12px] pl-10 pr-4 py-3 text-[13px] outline-none focus:border-[#f56522] focus:ring-2 focus:ring-orange-100 transition-all" />
-        {posSearch && (
-          <button onClick={() => setPosSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={14} /></button>
+export const Catalog = ({ products, cart, posSearch, setPosSearch, remainingBudgetAfterCart, openPosModal, lang, t }) => {
+  const filtered = products.filter(p => !posSearch || p.name.toLowerCase().includes(posSearch.toLowerCase()));
+  const inStock  = filtered.filter(p => p.stock > 0);
+  const outStock = filtered.filter(p => p.stock === 0);
+
+  const ProductCard = ({ p }) => {
+    const qtyInCart = cart[p.id] || 0;
+    const isOut = p.stock === 0;
+    return (
+      <div onClick={() => !isOut && openPosModal(p)}
+        style={{ cursor: isOut ? 'not-allowed' : 'pointer' }}
+        className={`bg-white border-2 rounded-[18px] p-4 transition-all group flex flex-col relative overflow-hidden
+          ${isOut ? 'border-slate-100 opacity-50'
+            : qtyInCart > 0 ? 'border-[#f56522] shadow-lg shadow-orange-100'
+            : 'border-slate-100 hover:border-orange-300 hover:shadow-md'}`}>
+        {qtyInCart > 0 && (
+          <div className="absolute top-0 right-0 bg-[#f56522] text-white text-[11px] font-bold px-2.5 py-1 rounded-bl-[12px] z-10">×{qtyInCart}</div>
         )}
-      </div>
-      <div className={`px-4 py-2.5 rounded-[12px] text-[12px] font-semibold self-start sm:self-auto ${remainingBudgetAfterCart < 0 ? 'bg-rose-50 text-rose-500 border border-rose-100' : 'bg-white border border-slate-200 text-slate-600'}`}>
-        {t.budgetRemaining}: <span className="font-mono font-bold">฿{remainingBudgetAfterCart.toLocaleString()}</span>
-      </div>
-    </div>
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '16px' }}>
-      {products.filter(p => !posSearch || p.name.toLowerCase().includes(posSearch.toLowerCase())).map(p => {
-        const qtyInCart = cart[p.id] || 0;
-        return (
-          <div key={p.id} onClick={() => p.stock > 0 && openPosModal(p)} style={{ cursor: p.stock === 0 ? 'not-allowed' : 'pointer' }}
-            className={`bg-white border-2 rounded-[18px] p-4 transition-all group flex flex-col relative overflow-hidden ${p.stock === 0 ? 'border-slate-100 opacity-50' : qtyInCart > 0 ? 'border-[#f56522] shadow-lg shadow-orange-100' : 'border-slate-100 hover:border-orange-300 hover:shadow-md'}`}>
-            {qtyInCart > 0 && <div className="absolute top-0 right-0 bg-[#f56522] text-white text-[11px] font-bold px-2.5 py-1 rounded-bl-[12px] z-10">×{qtyInCart}</div>}
-            <div className="w-full mb-3 rounded-[12px] overflow-hidden bg-slate-50 flex items-center justify-center border border-slate-100 shrink-0" style={{ aspectRatio: '1/1' }}>
-              {p.imageUrl ? <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" /> : (
-                <div className={`w-11 h-11 rounded-[12px] flex items-center justify-center ${p.stock === 0 ? 'bg-slate-100 text-slate-300' : qtyInCart > 0 ? 'bg-[#f56522] text-white' : 'bg-orange-50 text-[#f56522]'}`}><Package size={22} /></div>
-              )}
+        <div className="w-full mb-3 rounded-[12px] overflow-hidden bg-slate-50 flex items-center justify-center border border-slate-100 shrink-0" style={{ aspectRatio: '1/1' }}>
+          {p.imageUrl
+            ? <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+            : <div className={`w-11 h-11 rounded-[12px] flex items-center justify-center ${isOut ? 'bg-slate-100 text-slate-300' : qtyInCart > 0 ? 'bg-[#f56522] text-white' : 'bg-orange-50 text-[#f56522]'}`}><Package size={22} /></div>}
+        </div>
+        <div className="flex-1 flex flex-col">
+          <p className="font-semibold text-[13px] text-slate-800 leading-snug line-clamp-2 mb-3">{p.name}</p>
+          <div className="mt-auto flex items-end justify-between gap-1 pt-2 border-t border-slate-100">
+            <div>
+              <p className="text-[10px] text-slate-400 mb-0.5">{lang === 'th' ? 'ราคา/หน่วย' : 'Price/unit'}</p>
+              <p className="text-[14px] font-bold font-mono text-[#f56522]">฿{(p.price || 0).toLocaleString()}</p>
             </div>
-            <div className="flex-1 flex flex-col">
-              <p className="font-semibold text-[13px] text-slate-800 leading-snug line-clamp-2 mb-3">{p.name}</p>
-              <div className="mt-auto flex items-end justify-between gap-1 pt-2 border-t border-slate-100">
-                <div>
-                  <p className="text-[10px] text-slate-400 mb-0.5">ราคา/หน่วย</p>
-                  <p className="text-[14px] font-bold font-mono text-[#f56522]">฿{(p.price || 0).toLocaleString()}</p>
-                </div>
-                <span className={`text-[10px] font-semibold px-2 py-1 rounded-lg shrink-0 ${p.stock === 0 ? 'bg-rose-50 text-rose-500' : p.stock < 10 ? 'bg-orange-50 text-orange-500' : 'bg-emerald-50 text-emerald-600'}`}>
-                  {p.stock === 0 ? (lang === 'th' ? 'หมด' : 'Out') : `${p.stock} ${p.unit}`}
-                </span>
-              </div>
-            </div>
+            <span className={`text-[10px] font-semibold px-2 py-1 rounded-lg shrink-0
+              ${isOut ? 'bg-rose-50 text-rose-500' : p.stock < 10 ? 'bg-orange-50 text-orange-500' : 'bg-emerald-50 text-emerald-600'}`}>
+              {isOut ? (lang === 'th' ? 'หมด' : 'Out') : `${p.stock} ${p.unit}`}
+            </span>
           </div>
-        );
-      })}
-    </div>
-    {posSearch && products.filter(p => p.name.toLowerCase().includes(posSearch.toLowerCase())).length === 0 && (
-      <div className="text-center py-16 text-slate-400">
-        <Package size={40} className="mx-auto mb-3 opacity-30" />
-        <p className="font-semibold text-[14px]">{lang === 'th' ? `ไม่พบ "${posSearch}"` : `No results for "${posSearch}"`}</p>
-        <button onClick={() => setPosSearch('')} className="mt-3 text-[12px] text-[#f56522] font-semibold">{lang === 'th' ? 'ล้างการค้นหา' : 'Clear search'}</button>
+        </div>
       </div>
-    )}
-  </div>
-);
+    );
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto animate-in fade-in duration-500 pb-20 space-y-6">
+      {/* Search + Budget */}
+      <div className="flex flex-col sm:flex-row justify-between gap-3">
+        <div className="relative flex-1 max-w-sm">
+          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+            <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          </span>
+          <input type="text" value={posSearch} onChange={e => setPosSearch(e.target.value)}
+            placeholder={lang === 'th' ? 'ค้นหาพัสดุ...' : 'Search items...'}
+            className="w-full bg-white border border-slate-200 rounded-[12px] pl-10 pr-4 py-3 text-[13px] outline-none focus:border-[#f56522] focus:ring-2 focus:ring-orange-100 transition-all" />
+          {posSearch && <button onClick={() => setPosSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={14} /></button>}
+        </div>
+        <div className={`px-4 py-2.5 rounded-[12px] text-[12px] font-semibold self-start sm:self-auto
+          ${remainingBudgetAfterCart < 0 ? 'bg-rose-50 text-rose-500 border border-rose-100' : 'bg-white border border-slate-200 text-slate-600'}`}>
+          {t.budgetRemaining}: <span className="font-mono font-bold">฿{remainingBudgetAfterCart.toLocaleString()}</span>
+        </div>
+      </div>
+
+      {/* In-stock grid */}
+      {inStock.length > 0 && (
+        <div>
+          <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3">
+            {lang === 'th' ? `พัสดุที่เบิกได้ (${inStock.length})` : `Available (${inStock.length})`}
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '16px' }}>
+            {inStock.map(p => <ProductCard key={p.id} p={p} />)}
+          </div>
+        </div>
+      )}
+
+      {/* Out-of-stock grid */}
+      {outStock.length > 0 && (
+        <div>
+          <div className="flex items-center gap-3 mb-3">
+            <div className="flex-1 border-t border-rose-100" />
+            <p className="text-[11px] font-black text-rose-400 uppercase tracking-widest flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-rose-400 inline-block" />
+              {lang === 'th' ? `หมดแล้ว (${outStock.length})` : `Out of Stock (${outStock.length})`}
+            </p>
+            <div className="flex-1 border-t border-rose-100" />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '16px' }}>
+            {outStock.map(p => <ProductCard key={p.id} p={p} />)}
+          </div>
+        </div>
+      )}
+
+      {/* Empty state */}
+      {filtered.length === 0 && (
+        <div className="text-center py-16 text-slate-400">
+          <Package size={40} className="mx-auto mb-3 opacity-30" />
+          <p className="font-semibold text-[14px]">{lang === 'th' ? `ไม่พบ "${posSearch}"` : `No results for "${posSearch}"`}</p>
+          <button onClick={() => setPosSearch('')} className="mt-3 text-[12px] text-[#f56522] font-semibold">{lang === 'th' ? 'ล้างการค้นหา' : 'Clear search'}</button>
+        </div>
+      )}
+    </div>
+  );
+};
 
 // ============================================
 // Requests (admin all / user own)
