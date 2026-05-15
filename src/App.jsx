@@ -747,9 +747,6 @@ const App = () => {
         input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
         @media print { body > * { display: none !important; } #print-area { display: block !important; } @page { margin: 20mm; size: A4; } }
         #print-area { display: none; }
-        /* bottom nav height = 64px — ทุก element ที่อยู่ใต้จอจะไม่ทับ */
-        :root { --bottom-nav-h: 64px; }
-        @media (min-width: 1024px) { :root { --bottom-nav-h: 0px; } }
       `}} />
 
       <Sidebar isAdmin={isAdmin} activeTab={activeTab} setActiveTab={setActiveTab} isSidebarOpen={isSidebarOpen} setIsSidebarOpen={setIsSidebarOpen} userData={userData} departments={departments} auth={auth} fbFunctions={fbFunctions} t={t} lang={lang} />
@@ -758,8 +755,7 @@ const App = () => {
         <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
           <Header title={getTabTitle()} lang={lang} setLang={setLang} activeTab={activeTab} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} cartItemCount={cartItemCount} setIsSidebarOpen={setIsSidebarOpen} t={t} />
 
-          <div className="flex-1 overflow-y-auto px-4 lg:px-12 py-4 lg:py-6 custom-scrollbar"
-            style={{ paddingBottom: 'calc(var(--bottom-nav-h) + 24px)' }}>
+          <div className="flex-1 overflow-y-auto px-4 lg:px-12 py-4 lg:py-6 pb-20 lg:pb-6 custom-scrollbar">
             {activeTab === 'dashboard' && isAdmin && <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} onExport={() => setShowExportModal(true)} />}
             {(activeTab === 'dashboard' && !isAdmin || activeTab === 'mybudget') && <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} onDownload={handleDownloadReport} user={user} />}
             {activeTab === 'catalog' && <Catalog products={products} cart={cart} posSearch={posSearch} setPosSearch={setPosSearch} remainingBudgetAfterCart={remainingBudgetAfterCart} openPosModal={openPosModal} lang={lang} t={t} />}
