@@ -198,7 +198,7 @@ export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, re
   );
 
   const CartFooter = ({ isMobile = false }) => (
-    <div className={`border-t border-slate-100 shrink-0 bg-white ${isMobile ? 'px-5 pt-4 pb-6' : 'p-4'}`}>
+    <div className="border-t border-slate-100 shrink-0 bg-white px-5 pt-4 pb-4">
       <div className="flex justify-between items-center mb-1">
         <span className="text-slate-500 font-medium text-[13px]">{t.netTotal}</span>
         <span className="font-bold font-mono text-[22px] text-[#f56522]">฿{cartTotalAmount.toLocaleString()}</span>
@@ -217,12 +217,13 @@ export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, re
 
   return (
     <>
-      {/* Mobile bottom sheet — อยู่เหนือ bottom nav */}
+      {/* Mobile bottom sheet — fixed เหนือ bottom nav */}
       {isCartOpen && (
         <div className="sm:hidden fixed inset-0 z-50 flex flex-col justify-end">
           <div className="absolute inset-0 bg-slate-900/40" onClick={() => setIsCartOpen(false)} />
-          <div className="relative bg-white rounded-t-[24px] shadow-2xl flex flex-col"
-            style={{ maxHeight: 'calc(100vh - 64px)', marginBottom: '64px' }}>
+          {/* sheet จอดบน bottom nav พอดี โดย pb-16 = 64px = ความสูง bottom nav */}
+          <div className="relative bg-white rounded-t-[24px] shadow-2xl flex flex-col pb-16"
+            style={{ maxHeight: '85vh' }}>
             <div className="flex justify-center pt-3 pb-1 shrink-0">
               <div className="w-10 h-1 bg-slate-200 rounded-full" />
             </div>
