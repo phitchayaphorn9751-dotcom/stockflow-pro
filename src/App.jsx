@@ -621,11 +621,14 @@ const App = () => {
       // แจ้ง admin
       // แจ้ง admin ทุกคนที่มี dept === 'pr'
       const adminUsers = allUsers.filter(u => u.dept === 'pr' && (u.email || u.uid));
-      for (const admin of adminUsers) {
-        const adminEmail = admin.email;
-        if (!adminEmail) continue; // ข้ามถ้าไม่มี email
+      // ถ้าไม่มี admin ใน list ให้ใช้ email ของ user ปัจจุบัน (fallback)
+      const emailTargets = adminUsers.length > 0
+        ? adminUsers.filter(u => u.email)
+        : [{ email: user.email, name: 'Admin' }];
+      for (const admin of emailTargets) {
+        if (!admin.email) continue;
         await sendEmail(EMAILJS_TEMPLATE_ADMIN, {
-          to_email: adminEmail, to_name: admin.name || 'Admin',
+          to_email: admin.email, to_name: admin.name || 'Admin',
           requester_name: userData.name || user.email,
           dept_name: departments[userData.dept]?.name || userData.dept,
           items_list: orderItems.map(i => `${i.productName} ×${i.quantity}`).join('\n'),
