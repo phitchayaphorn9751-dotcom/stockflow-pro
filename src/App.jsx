@@ -621,12 +621,15 @@ const App = () => {
       // แจ้ง admin
       // แจ้ง admin ทุกคนที่มี dept === 'pr'
       const adminUsers = allUsers.filter(u => u.dept === 'pr' && (u.email || u.uid));
-      // ถ้าไม่มี admin ใน list ให้ใช้ email ของ user ปัจจุบัน (fallback)
+      console.log('DEBUG adminUsers:', adminUsers);
+      console.log('DEBUG allUsers:', allUsers.map(u => ({ dept: u.dept, email: u.email, name: u.name })));
       const emailTargets = adminUsers.length > 0
         ? adminUsers.filter(u => u.email)
         : [{ email: user.email, name: 'Admin' }];
+      console.log('DEBUG emailTargets:', emailTargets);
       for (const admin of emailTargets) {
         if (!admin.email) continue;
+        console.log('DEBUG sending to:', admin.email);
         await sendEmail(EMAILJS_TEMPLATE_ADMIN, {
           to_email: admin.email, to_name: admin.name || 'Admin',
           requester_name: userData.name || user.email,
