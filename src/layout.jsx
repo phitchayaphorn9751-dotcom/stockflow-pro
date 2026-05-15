@@ -217,13 +217,15 @@ export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, re
 
   return (
     <>
-      {/* Mobile bottom sheet — fixed เหนือ bottom nav */}
+      {/* Mobile bottom sheet — bottom = ความสูง bottom nav อัตโนมัติ */}
       {isCartOpen && (
         <div className="sm:hidden fixed inset-0 z-50">
           <div className="absolute inset-0 bg-slate-900/40" onClick={() => setIsCartOpen(false)} />
-          {/* sheet วางจาก bottom-16 (= 64px = ความสูง bottom nav) ขึ้นไป */}
-          <div className="absolute left-0 right-0 bottom-16 bg-white rounded-t-[24px] shadow-2xl flex flex-col"
-            style={{ maxHeight: 'calc(85vh - 64px)' }}>
+          <div className="absolute left-0 right-0 bg-white rounded-t-[24px] shadow-2xl flex flex-col"
+            style={{
+              bottom: 'var(--bottom-nav-h)',
+              maxHeight: 'calc(85vh - var(--bottom-nav-h))'
+            }}>
             <div className="flex justify-center pt-3 pb-1 shrink-0">
               <div className="w-10 h-1 bg-slate-200 rounded-full" />
             </div>
