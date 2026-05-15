@@ -708,10 +708,7 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
 
           return (
             <div key={req.id} onClick={() => setViewOrderDetails(req)}
-              className={`bg-white rounded-[20px] shadow-sm hover:shadow-md transition-all cursor-pointer overflow-hidden border ${border}`}>
-
-              {/* Top color bar */}
-              <div className={`h-1.5 w-full ${topBar}`} />
+              className={`bg-white rounded-[20px] shadow-sm hover:shadow-md transition-all cursor-pointer border ${border}`}>
 
               <div className="p-4 sm:p-5">
 
