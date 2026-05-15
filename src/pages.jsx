@@ -10,8 +10,9 @@ import { BarChart } from './components';
 // ============================================
 // AdminDashboard
 // ============================================
-export const AdminDashboard = ({ data, products, departments, requests, allUsers, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport }) => {
+export const AdminDashboard = ({ data, products, departments, requests, allUsers, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, onExport }) => {
 
+  // helper: เปลี่ยน tab + ปิด cart + ปิด sidebar
   const goTo = (tab, filter = 'all') => {
     setActiveTab(tab);
     setIsSidebarOpen(false);
@@ -98,10 +99,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
             {data.pendingRequests.length === 0 ? (
               <div className="h-full flex items-center justify-center text-[10px] font-black text-slate-300 uppercase tracking-widest">{t.noNoPending}</div>
             ) : data.pendingRequests.map(o => (
-              <div key={o.id} onClick={() => {
-                goTo('requests', 'pending');
-                if (setPendingOrderToOpen) setPendingOrderToOpen(o);
-              }} className="flex justify-between items-center p-3 rounded-[16px] bg-slate-50 hover:bg-orange-50 cursor-pointer transition-all group">
+              <div key={o.id} onClick={() => { goTo('requests', 'pending'); setViewOrderDetails(o); }} className="flex justify-between items-center p-3 rounded-[16px] bg-slate-50 hover:bg-orange-50 cursor-pointer transition-all group">
                 <div className="flex gap-3 items-center overflow-hidden">
                   <div className="w-10 h-10 rounded-[10px] bg-white flex items-center justify-center shrink-0 shadow-sm text-[#f56522]"><ClipboardList size={18} /></div>
                   <div className="overflow-hidden">
@@ -371,11 +369,11 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
   const baseList = isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid);
 
   const getStatusMeta = (status) => {
-    if (status === 'pending')    return { label: lang === 'th' ? 'รออนุมัติ'   : 'PENDING',    barColor: 'bg-[#f56522]',  badgeCls: 'bg-orange-50 text-orange-600',    avatarCls: 'bg-orange-100 text-[#f56522]' };
-    if (status === 'APPROVED')   return { label: lang === 'th' ? 'อนุมัติแล้ว' : 'APPROVED',   barColor: 'bg-emerald-500', badgeCls: 'bg-emerald-50 text-emerald-700',  avatarCls: 'bg-emerald-100 text-emerald-600' };
-    if (status === 'DISPATCHED') return { label: lang === 'th' ? 'รับของแล้ว'  : 'DISPATCHED', barColor: 'bg-blue-500',    badgeCls: 'bg-blue-50 text-blue-600',        avatarCls: 'bg-blue-100 text-blue-600' };
-    if (status === 'canceled')   return { label: lang === 'th' ? 'ยกเลิก'      : 'CANCELED',   barColor: 'bg-slate-300',   badgeCls: 'bg-slate-100 text-slate-400',     avatarCls: 'bg-slate-100 text-slate-400' };
-    return                              { label: lang === 'th' ? 'ปฏิเสธ'      : 'REJECTED',   barColor: 'bg-slate-300',   badgeCls: 'bg-slate-100 text-slate-400',     avatarCls: 'bg-slate-100 text-slate-400' };
+    if (status === 'pending')    return { label: lang === 'th' ? 'รออนุมัติ'   : 'PENDING',    barColor: 'bg-[#f56522]',  badgeCls: 'bg-orange-50 text-orange-600',  avatarCls: 'bg-orange-100 text-[#f56522]' };
+    if (status === 'APPROVED')   return { label: lang === 'th' ? 'อนุมัติแล้ว' : 'APPROVED',   barColor: 'bg-emerald-500', badgeCls: 'bg-emerald-50 text-emerald-600', avatarCls: 'bg-emerald-100 text-emerald-600' };
+    if (status === 'DISPATCHED') return { label: lang === 'th' ? 'จ่ายของแล้ว' : 'DISPATCHED', barColor: 'bg-blue-500',    badgeCls: 'bg-blue-50 text-blue-600',       avatarCls: 'bg-blue-100 text-blue-600' };
+    if (status === 'canceled')   return { label: lang === 'th' ? 'ยกเลิก'      : 'CANCELED',   barColor: 'bg-slate-300',   badgeCls: 'bg-slate-100 text-slate-400',    avatarCls: 'bg-slate-100 text-slate-400' };
+    return                              { label: lang === 'th' ? 'ปฏิเสธ'      : 'REJECTED',   barColor: 'bg-slate-300',   badgeCls: 'bg-slate-100 text-slate-400',    avatarCls: 'bg-slate-100 text-slate-400' };
   };
 
   const filtered = React.useMemo(() => {
@@ -472,20 +470,13 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
           const isApproved   = req.status === 'APPROVED';
           const totalQty     = items.reduce((s, i) => s + (i.quantity || 0), 0);
 
-          // สีตามสถานะ
-          const topBar = isDone ? 'bg-slate-200' : isDispatched ? 'bg-blue-500' : isApproved ? 'bg-emerald-500' : 'bg-[#f56522]';
-          const border  = isDone ? 'border-slate-100 opacity-60' : isDispatched ? 'border-blue-100' : isApproved ? 'border-emerald-100' : 'border-orange-100';
-          const deptColor = isDone ? 'text-slate-400' : isDispatched ? 'text-blue-500' : isApproved ? 'text-emerald-600' : 'text-[#f56522]';
-          const approvedColor = isDispatched ? 'text-blue-500' : 'text-emerald-600';
-          const qtyColor = isDone ? 'text-slate-400' : isDispatched ? 'text-blue-600' : isApproved ? 'text-emerald-600' : 'text-[#f56522]';
-          const totalColor = isDone ? 'text-slate-300' : isDispatched ? 'text-blue-600' : isApproved ? 'text-emerald-600' : 'text-[#f56522]';
-
           return (
             <div key={req.id} onClick={() => setViewOrderDetails(req)}
-              className={`bg-white rounded-[20px] shadow-sm hover:shadow-md transition-all cursor-pointer overflow-hidden border ${border}`}>
+              className={`bg-white rounded-[20px] shadow-sm hover:shadow-md transition-all cursor-pointer overflow-hidden border
+                ${isDone ? 'border-slate-100 opacity-60' : 'border-orange-100 hover:border-orange-200'}`}>
 
-              {/* Top color bar */}
-              <div className={`h-1.5 w-full ${topBar}`} />
+              {/* Top color bar — ส้มทุกสถานะ ยกเว้น done */}
+              <div className={`h-1.5 w-full ${isDone ? 'bg-slate-200' : 'bg-[#f56522]'}`} />
 
               <div className="p-4 sm:p-5">
 
@@ -504,55 +495,62 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
 
                 {/* แผนก + ชื่อ */}
                 <div className="mb-1">
-                  <p className={`text-[11px] font-bold uppercase tracking-wide ${deptColor}`}>
+                  <p className="text-[11px] font-bold text-[#f56522] uppercase tracking-wide">
                     {departments[req.dept]?.name || req.dept}
                   </p>
                   <p className="text-[15px] font-black text-slate-800 leading-snug">{req.requesterName}</p>
                 </div>
 
                 {/* ผู้อนุมัติ */}
-                {req.approvedBy ? (
-                  <p className={`text-[11px] font-semibold mb-3 ${approvedColor}`}>
-                    {isDispatched ? '📦 ' : '✓ '}
-                    {isDispatched ? (lang === 'th' ? 'จ่ายโดย ' : 'by ') : (lang === 'th' ? 'อนุมัติโดย ' : 'by ')}
+                {req.approvedBy && (
+                  <p className={`text-[11px] font-semibold mb-3
+                    ${isDispatched ? 'text-blue-500' : 'text-[#f56522]'}`}>
+                    {isDispatched ? (lang === 'th' ? '📦 จ่ายโดย ' : '📦 by ') : (lang === 'th' ? '✓ อนุมัติโดย ' : '✓ by ')}
                     {req.approvedBy}
                   </p>
-                ) : <div className="mb-3" />}
+                )}
+                {!req.approvedBy && <div className="mb-3" />}
 
                 {/* Divider */}
-                <div className="border-t border-slate-100 mb-3" />
+                <div className="border-t border-orange-50 mb-3" />
 
                 {/* Items — แนวตั้ง จำนวนขวาสุด */}
-                <div className="space-y-2 mb-3">
+                <div className="space-y-2 mb-4">
                   {items.map((item, idx) => (
                     <div key={idx} className="flex items-center gap-2.5">
-                      <div className={`w-6 h-6 rounded-md overflow-hidden flex items-center justify-center shrink-0 border bg-slate-50 border-slate-100`}>
+                      <div className={`w-6 h-6 rounded-md overflow-hidden flex items-center justify-center shrink-0 border
+                        ${isDone ? 'bg-slate-50 border-slate-100' : 'bg-orange-50 border-orange-100'}`}>
                         {item.imageUrl
                           ? <img src={item.imageUrl} className="w-full h-full object-cover" />
-                          : <Package size={10} className="text-slate-300" />}
+                          : <Package size={10} className={isDone ? 'text-slate-300' : 'text-[#f56522]'} />}
                       </div>
-                      <span className={`flex-1 text-[13px] font-semibold truncate ${isDone ? 'text-slate-400' : 'text-slate-700'}`}>
+                      <span className={`flex-1 text-[13px] font-semibold truncate
+                        ${isDone ? 'text-slate-400' : 'text-slate-700'}`}>
                         {item.productName}
                       </span>
-                      <span className={`shrink-0 font-black text-[12px] font-mono min-w-[36px] text-right ${qtyColor}`}>
+                      <span className={`shrink-0 font-black text-[12px] font-mono min-w-[36px] text-right
+                        ${isDone        ? 'text-slate-400'
+                          : isDispatched ? 'text-blue-600'
+                          : 'text-[#f56522]'}`}>
                         ×{item.quantity}
                       </span>
                     </div>
                   ))}
                 </div>
 
-                {/* Footer — ไม่มีกรอบสี เอาแค่เส้น border-t */}
-                <div className="flex justify-between items-center pt-2.5 border-t border-slate-100">
-                  {/* ราคา — ซ้าย เล็ก */}
+                {/* Footer — เน้นจำนวน ราคาตัวเล็ก */}
+                <div className={`rounded-[14px] px-4 py-3 flex justify-between items-center
+                  ${isDone ? 'bg-slate-50' : 'bg-orange-50'}`}>
+                  {/* จำนวนรวม — ใหญ่ */}
+                  <div className={`flex items-baseline gap-1 ${isDone ? 'opacity-40' : ''}`}>
+                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">{lang === 'th' ? 'รวม' : 'Total'}</span>
+                    <span className={`text-[28px] font-black font-mono leading-none ${isDone ? 'text-slate-400' : 'text-[#f56522]'}`}>{totalQty}</span>
+                    <span className="text-[12px] font-bold text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+                  </div>
+                  {/* ราคา — เล็ก */}
                   <p className={`text-[12px] font-semibold font-mono ${isDone ? 'text-slate-300' : 'text-slate-400'}`}>
                     ฿{(req.totalPrice || 0).toLocaleString()}
                   </p>
-                  {/* จำนวนรวม — ขวา ใหญ่ */}
-                  <div className={`flex items-baseline gap-1 ${isDone ? 'opacity-40' : ''}`}>
-                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">{lang === 'th' ? 'รวม' : 'Total'}</span>
-                    <span className={`text-[28px] font-black font-mono leading-none ${totalColor}`}>{totalQty}</span>
-                    <span className="text-[12px] font-bold text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
-                  </div>
                 </div>
 
               </div>
