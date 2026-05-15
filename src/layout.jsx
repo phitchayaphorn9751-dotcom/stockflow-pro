@@ -222,7 +222,7 @@ export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, re
         <div className="sm:hidden fixed inset-0 z-50">
           <div className="absolute inset-0 bg-slate-900/40" onClick={() => setIsCartOpen(false)} />
           <div className="absolute left-0 right-0 bottom-16 bg-white rounded-t-[24px] shadow-2xl flex flex-col"
-            style={{ maxHeight: 'calc(85vh - 64px)' }}>
+            style={{ maxHeight: 'calc(100vh - 128px)' }}>
             {/* Handle */}
             <div className="flex justify-center pt-3 pb-1 shrink-0">
               <div className="w-10 h-1 bg-slate-200 rounded-full" />

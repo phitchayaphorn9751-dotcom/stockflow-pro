@@ -766,7 +766,8 @@ const App = () => {
           </div>
         </div>
 
-        <CartSidebar cart={cart} products={products} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} remainingBudgetAfterCart={remainingBudgetAfterCart} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} updateCartQty={updateCartQty} removeCartItem={removeCartItem} setShowSummaryModal={setShowSummaryModal} t={t} lang={lang} />
+        {/* CartSidebar แสดงเฉพาะหน้า catalog เท่านั้น */}
+        {activeTab === 'catalog' && <CartSidebar cart={cart} products={products} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} remainingBudgetAfterCart={remainingBudgetAfterCart} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} updateCartQty={updateCartQty} removeCartItem={removeCartItem} setShowSummaryModal={setShowSummaryModal} t={t} lang={lang} />}
       </main>
 
       {/* Modals */}
