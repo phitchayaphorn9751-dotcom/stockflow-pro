@@ -29,23 +29,17 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
 
   if (!data) return null;
 
-  // ---- local state ----
   const [deptFilter, setDeptFilter] = React.useState('all');
   const [monthFilter, setMonthFilter] = React.useState('all');
 
-  const currentYear = new Date().getFullYear();
-
-  // months options (12 เดือนย้อนหลัง)
   const monthOptions = Array.from({ length: 12 }).map((_, i) => {
     const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i);
     return {
       value: `${d.getFullYear()}-${d.getMonth()}`,
       label: d.toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { month: 'long', year: 'numeric' }),
-      year: d.getFullYear(), month: d.getMonth(),
     };
   });
 
-  // กรอง requests ตาม dept + month
   const filteredRequests = React.useMemo(() => {
     return requests.filter(r => {
       if (r.status !== 'APPROVED' && r.status !== 'DISPATCHED') return false;
@@ -60,19 +54,17 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
     });
   }, [requests, deptFilter, monthFilter]);
 
-  // สินค้ายอดฮิต (จาก filteredRequests)
   const topItems = React.useMemo(() => {
     const map = {};
     filteredRequests.forEach(r => {
       (r.items || []).forEach(item => {
-        if (!map[item.productId]) map[item.productId] = { name: item.productName, count: 0, imageUrl: item.imageUrl || '' };
+        if (!map[item.productId]) map[item.productId] = { name: item.productName, count: 0 };
         map[item.productId].count += item.quantity;
       });
     });
     return Object.values(map).sort((a, b) => b.count - a.count).slice(0, 6);
   }, [filteredRequests]);
 
-  // กราฟสินค้าที่เบิกตามแผนกที่เลือก
   const deptItemChart = React.useMemo(() => {
     if (deptFilter === 'all') return [];
     const map = {};
@@ -82,22 +74,18 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         map[item.productName] += item.quantity;
       });
     });
-    return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, count]) => ({ name, count }));
+    return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 8)
+      .map(([name, count]) => ({ name, count }));
   }, [filteredRequests, deptFilter]);
 
   const deptItemMax = Math.max(...deptItemChart.map(i => i.count), 1);
 
-  // เปรียบเทียบแผนก 12 เดือน (สำหรับ chart เปรียบเทียบ)
   const deptCompare = React.useMemo(() => {
-    const deptList = Object.entries(departments);
-    return deptList.map(([id, d]) => {
+    return Object.entries(departments).map(([id, d]) => {
       const spent = requests.filter(r =>
         r.dept === id && (r.status === 'APPROVED' || r.status === 'DISPATCHED')
       ).reduce((s, r) => s + (r.totalPrice || 0), 0);
-      const qty = requests.filter(r =>
-        r.dept === id && (r.status === 'APPROVED' || r.status === 'DISPATCHED')
-      ).reduce((s, r) => s + (r.totalItems || 0), 0);
-      return { id, name: (d.name || id).replace('ฝ่าย', ''), spent, qty };
+      return { id, name: (d.name || id).replace('ฝ่าย', ''), spent };
     }).sort((a, b) => b.spent - a.spent);
   }, [requests, departments]);
 
@@ -109,7 +97,9 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between md:items-end gap-4">
         <div>
-          <h3 className="text-xl sm:text-2xl font-black text-slate-800 uppercase flex items-center gap-3"><Layers className="text-[#f56522]" size={28} /> {t.controlCenter}</h3>
+          <h3 className="text-xl sm:text-2xl font-black text-slate-800 uppercase flex items-center gap-3">
+            <Layers className="text-[#f56522]" size={28} /> {t.controlCenter}
+          </h3>
           <p className="text-[12px] font-bold text-slate-400 mt-1">{t.realtimeOverview}</p>
         </div>
         <button onClick={onExport} className="bg-white border border-slate-200 text-slate-600 hover:text-slate-900 px-5 py-3.5 rounded-[16px] font-black text-[11px] uppercase tracking-widest shadow-sm flex items-center gap-2 transition-all active:scale-95 shrink-0">
@@ -117,82 +107,138 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </button>
       </div>
 
-      {/* Action cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {/* ── ข้อ 3: ใบเบิกรออนุมัติ + รายการ อยู่ด้วยกัน ── */}
+      <div className="bg-white border border-slate-100 rounded-[24px] shadow-sm overflow-hidden">
+        {/* ส่วนบน: action card สีส้ม */}
         <div onClick={goToPending}
-          className={`rounded-[20px] p-5 cursor-pointer transition-all active:scale-95 flex items-center gap-4 ${data.pendingCount > 0 ? 'bg-[#f56522] text-white shadow-lg shadow-orange-200' : 'bg-white border border-slate-100 text-slate-400'}`}>
-          <div className={`w-14 h-14 rounded-[14px] flex items-center justify-center shrink-0 ${data.pendingCount > 0 ? 'bg-white/20' : 'bg-slate-50'}`}>
+          className={`p-5 cursor-pointer transition-all active:scale-95 flex items-center gap-4
+            ${data.pendingCount > 0 ? 'bg-[#f56522]' : 'bg-slate-50'}`}>
+          <div className={`w-14 h-14 rounded-[14px] flex items-center justify-center shrink-0
+            ${data.pendingCount > 0 ? 'bg-white/20' : 'bg-slate-100'}`}>
             <ClipboardList size={24} className={data.pendingCount > 0 ? 'text-white' : 'text-slate-300'} />
           </div>
           <div>
-            <p className={`text-[10px] font-bold uppercase tracking-wide mb-1 ${data.pendingCount > 0 ? 'text-white/80' : 'text-slate-400'}`}>{lang === 'th' ? '⚡ ต้องดำเนินการ' : '⚡ ACTION REQUIRED'}</p>
-            <p className={`text-2xl font-black font-mono ${data.pendingCount > 0 ? 'text-white' : 'text-slate-300'}`}>{data.pendingCount} {lang === 'th' ? 'ใบเบิกรออนุมัติ' : 'Orders Pending'}</p>
-            <p className={`text-[11px] font-medium mt-1 ${data.pendingCount > 0 ? 'text-white/70' : 'text-slate-300'}`}>{lang === 'th' ? 'คลิกเพื่อไปอนุมัติ →' : 'Click to approve →'}</p>
+            <p className={`text-[10px] font-bold uppercase tracking-wide mb-1
+              ${data.pendingCount > 0 ? 'text-white/80' : 'text-slate-400'}`}>
+              {lang === 'th' ? '⚡ ต้องดำเนินการ' : '⚡ ACTION REQUIRED'}
+            </p>
+            <p className={`text-2xl font-black font-mono
+              ${data.pendingCount > 0 ? 'text-white' : 'text-slate-300'}`}>
+              {data.pendingCount} {lang === 'th' ? 'ใบเบิกรออนุมัติ' : 'Orders Pending'}
+            </p>
+            <p className={`text-[11px] font-medium mt-1
+              ${data.pendingCount > 0 ? 'text-white/70' : 'text-slate-300'}`}>
+              {lang === 'th' ? 'คลิกเพื่อไปอนุมัติ →' : 'Click to approve →'}
+            </p>
           </div>
         </div>
-
-        {/* สินค้าคงคลัง — เฉพาะที่มีสต็อก */}
-        <div onClick={() => goTo('inventory')} className="rounded-[20px] p-5 cursor-pointer bg-white border border-slate-100 hover:border-orange-200 hover:shadow-md transition-all">
-          <div className="flex justify-between items-center mb-3">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400 flex items-center gap-2"><Package size={13} className="text-[#f56522]" />{lang === 'th' ? 'สินค้าคงคลัง' : 'Inventory'}</p>
-            <span className="text-[10px] font-semibold text-[#f56522]">{lang === 'th' ? 'ดูทั้งหมด →' : 'View all →'}</span>
-          </div>
-          <div className="space-y-2 max-h-36 overflow-y-auto custom-scrollbar pr-1">
-            {products.filter(p => p.stock > 0).map(p => (
-              <div key={p.id} className="flex justify-between items-center">
-                <div className="flex items-center gap-2 overflow-hidden">
-                  <div className="w-6 h-6 rounded-md bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0 overflow-hidden">
-                    {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <Package size={10} className="text-slate-300" />}
+        {/* ส่วนล่าง: รายการรออนุมัติ */}
+        {data.pendingRequests.length > 0 && (
+          <div className="divide-y divide-slate-50 max-h-52 overflow-y-auto custom-scrollbar">
+            {data.pendingRequests.map(o => (
+              <div key={o.id}
+                onClick={() => { goToPending(); if (setPendingOrderToOpen) setPendingOrderToOpen(o); }}
+                className="flex justify-between items-center px-5 py-3 hover:bg-orange-50 cursor-pointer transition-all group">
+                <div className="flex gap-3 items-center overflow-hidden">
+                  <div className="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center shrink-0 text-[#f56522]">
+                    <ClipboardList size={15} />
                   </div>
-                  <span className="text-[12px] font-medium text-slate-700 truncate">{p.name}</span>
+                  <div className="overflow-hidden">
+                    <p className="text-[12px] font-black text-slate-800 line-clamp-1">
+                      {departments[o.dept]?.name || o.dept}
+                      <span className="text-slate-400 font-semibold ml-1.5 text-[11px]">({o.requesterName})</span>
+                    </p>
+                    <p className="text-[10px] text-slate-400 font-bold">
+                      {o.totalItems} {lang === 'th' ? 'ชิ้น' : 'pcs'} · ฿{o.totalPrice?.toLocaleString()}
+                    </p>
+                  </div>
                 </div>
-                <span className="text-[11px] font-black px-2 py-0.5 rounded-md shrink-0 ml-2 font-mono bg-slate-50 text-slate-700">
-                  {p.stock} {p.unit}
-                </span>
+                <ArrowUpRight size={16} className="text-slate-300 group-hover:text-[#f56522] shrink-0 ml-2 transition-colors" />
               </div>
             ))}
-            {products.filter(p => p.stock > 0).length === 0 && (
-              <p className="text-[11px] text-slate-300 text-center py-2">{lang === 'th' ? 'ไม่มีสินค้าในคลัง' : 'No stock'}</p>
-            )}
           </div>
-        </div>
-      </div>
-
-      {/* ── Filter bar ── */}
-      <div className="flex flex-wrap gap-2 items-center bg-white border border-slate-100 rounded-[16px] px-4 py-3 shadow-sm">
-        <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{lang === 'th' ? 'กรองข้อมูล:' : 'Filter:'}</span>
-        {/* Dept filter */}
-        <select value={deptFilter} onChange={e => setDeptFilter(e.target.value)}
-          className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-2 outline-none focus:border-[#f56522] cursor-pointer">
-          <option value="all">{lang === 'th' ? 'ทุกแผนก' : 'All Depts'}</option>
-          {Object.entries(departments).map(([id, d]) => (
-            <option key={id} value={id}>{d.name || id}</option>
-          ))}
-        </select>
-        {/* Month filter */}
-        <select value={monthFilter} onChange={e => setMonthFilter(e.target.value)}
-          className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-2 outline-none focus:border-[#f56522] cursor-pointer">
-          <option value="all">{lang === 'th' ? 'ทุกช่วงเวลา' : 'All Time'}</option>
-          {monthOptions.map(m => (
-            <option key={m.value} value={m.value}>{m.label}</option>
-          ))}
-        </select>
-        {/* Reset */}
-        {(deptFilter !== 'all' || monthFilter !== 'all') && (
-          <button onClick={() => { setDeptFilter('all'); setMonthFilter('all'); }}
-            className="text-[11px] font-bold text-[#f56522] hover:underline">
-            {lang === 'th' ? 'รีเซ็ต' : 'Reset'}
-          </button>
         )}
       </div>
 
-      {/* ── ข้อ 4: สินค้ายอดฮิต ── */}
+      {/* สินค้าคงคลัง */}
+      <div onClick={() => goTo('inventory')} className="rounded-[20px] p-5 cursor-pointer bg-white border border-slate-100 hover:border-orange-200 hover:shadow-md transition-all">
+        <div className="flex justify-between items-center mb-3">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400 flex items-center gap-2">
+            <Package size={13} className="text-[#f56522]" />{lang === 'th' ? 'สินค้าคงคลัง' : 'Inventory'}
+          </p>
+          <span className="text-[10px] font-semibold text-[#f56522]">{lang === 'th' ? 'ดูทั้งหมด →' : 'View all →'}</span>
+        </div>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-2 max-h-36 overflow-y-auto custom-scrollbar">
+          {products.filter(p => p.stock > 0).map(p => (
+            <div key={p.id} className="flex justify-between items-center">
+              <div className="flex items-center gap-2 overflow-hidden">
+                <div className="w-5 h-5 rounded-md bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0 overflow-hidden">
+                  {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <Package size={9} className="text-slate-300" />}
+                </div>
+                <span className="text-[11px] font-medium text-slate-700 truncate">{p.name}</span>
+              </div>
+              <span className="text-[11px] font-black px-2 py-0.5 rounded-md shrink-0 ml-2 font-mono bg-slate-50 text-slate-700">
+                {p.stock} {p.unit}
+              </span>
+            </div>
+          ))}
+          {products.filter(p => p.stock > 0).length === 0 && (
+            <p className="text-[11px] text-slate-300 col-span-2 text-center py-2">{lang === 'th' ? 'ไม่มีสินค้าในคลัง' : 'No stock'}</p>
+          )}
+        </div>
+      </div>
+
+      {/* เปรียบเทียบแผนก (ไม่มี filter) */}
       <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
         <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 mb-4">
           <BarChart2 size={16} className="text-[#f56522]" />
-          {lang === 'th' ? '🔥 พัสดุยอดฮิต' : '🔥 Top Items'}
-          {deptFilter !== 'all' && <span className="text-[#f56522] ml-1">— {departments[deptFilter]?.name}</span>}
+          {lang === 'th' ? 'เปรียบเทียบยอดเบิกรายแผนก' : 'Dept Spending Comparison'}
         </h4>
+        <div className="space-y-3">
+          {deptCompare.map(d => (
+            <div key={d.id} className="flex items-center gap-3">
+              <span className="text-[11px] font-bold text-slate-600 w-20 truncate shrink-0">{d.name}</span>
+              <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
+                <div className="h-full rounded-full bg-[#f56522]/70 transition-all"
+                  style={{ width: `${(d.spent / deptMax) * 100}%` }} />
+              </div>
+              <span className="text-[11px] font-black font-mono text-[#f56522] w-14 text-right shrink-0">
+                ฿{d.spent >= 1000 ? `${(d.spent/1000).toFixed(1)}k` : d.spent}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── พัสดุยอดฮิต + filter อยู่ในกรอบเดียว ── */}
+      <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+          <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
+            <BarChart2 size={16} className="text-[#f56522]" />
+            {lang === 'th' ? '🔥 พัสดุยอดฮิต' : '🔥 Top Items'}
+          </h4>
+          {/* Filter อยู่ใน card */}
+          <div className="flex gap-2 flex-wrap items-center">
+            <select value={deptFilter} onChange={e => setDeptFilter(e.target.value)}
+              className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer">
+              <option value="all">{lang === 'th' ? 'ทุกแผนก' : 'All Depts'}</option>
+              {Object.entries(departments).map(([id, d]) => (
+                <option key={id} value={id}>{d.name || id}</option>
+              ))}
+            </select>
+            <select value={monthFilter} onChange={e => setMonthFilter(e.target.value)}
+              className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer">
+              <option value="all">{lang === 'th' ? 'ทุกเดือน' : 'All Time'}</option>
+              {monthOptions.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+            </select>
+            {(deptFilter !== 'all' || monthFilter !== 'all') && (
+              <button onClick={() => { setDeptFilter('all'); setMonthFilter('all'); }}
+                className="text-[11px] font-bold text-[#f56522] hover:underline">
+                {lang === 'th' ? 'รีเซ็ต' : 'Reset'}
+              </button>
+            )}
+          </div>
+        </div>
         {topItems.length === 0 ? (
           <p className="text-[11px] text-slate-300 text-center py-4">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
         ) : (
@@ -202,7 +248,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
                 <span className="w-6 h-6 shrink-0 bg-slate-50 text-slate-400 rounded-full flex items-center justify-center text-[10px] font-black">{i + 1}</span>
                 <div className="flex-1">
                   <div className="flex justify-between text-[11px] font-black text-slate-600 mb-1 leading-none">
-                    <span className="truncate pr-4 uppercase">{item.name}</span>
+                    <span className="truncate pr-4">{item.name}</span>
                     <span className="shrink-0 text-[#f56522]">{item.count} {lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
                   </div>
                   <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -215,109 +261,62 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         )}
       </div>
 
-      {/* ── ข้อ 2: ยอดเบิกรายแผนก + กราฟสินค้า ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* เปรียบเทียบแผนก */}
-        <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
-          <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 mb-4">
-            <BarChart2 size={16} className="text-[#f56522]" />
-            {lang === 'th' ? 'ข้อ 3: เบิกเปรียบเทียบแผนก' : 'Dept Comparison'}
-          </h4>
-          <div className="space-y-3">
-            {deptCompare.map(d => (
-              <div key={d.id} className="flex items-center gap-3 cursor-pointer group"
-                onClick={() => setDeptFilter(d.id === deptFilter ? 'all' : d.id)}>
-                <span className={`text-[11px] font-bold w-20 truncate shrink-0 ${d.id === deptFilter ? 'text-[#f56522]' : 'text-slate-600'}`}>
-                  {d.name}
-                </span>
-                <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
-                  <div className={`h-full rounded-full transition-all ${d.id === deptFilter ? 'bg-[#f56522]' : 'bg-[#f56522]/50'}`}
-                    style={{ width: `${(d.spent / deptMax) * 100}%` }} />
-                </div>
-                <span className="text-[11px] font-black font-mono text-[#f56522] w-12 text-right shrink-0">
-                  ฿{d.spent >= 1000 ? `${(d.spent/1000).toFixed(1)}k` : d.spent}
-                </span>
-              </div>
-            ))}
-          </div>
-          <p className="text-[10px] text-slate-300 mt-3">{lang === 'th' ? '* คลิกแผนกเพื่อกรองข้อมูล' : '* Click dept to filter'}</p>
-        </div>
-
-        {/* กราฟสินค้าของแผนกที่เลือก */}
-        <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
-          <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 mb-4">
+      {/* สินค้าที่เบิกรายแผนก — filter อยู่ใน card */}
+      <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+          <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
             <Package size={16} className="text-[#f56522]" />
             {deptFilter !== 'all'
-              ? (lang === 'th' ? `สินค้าที่เบิก — ${departments[deptFilter]?.name}` : `Items — ${departments[deptFilter]?.name}`)
-              : (lang === 'th' ? 'เลือกแผนกเพื่อดูสินค้า' : 'Select dept to view items')}
+              ? (lang === 'th' ? `สินค้าที่เบิก — ${departments[deptFilter]?.name || ''}` : `Items — ${departments[deptFilter]?.name || ''}`)
+              : (lang === 'th' ? 'สินค้าที่เบิกรายแผนก' : 'Items by Dept')}
           </h4>
-          {deptFilter === 'all' ? (
-            <div className="flex flex-col items-center justify-center h-32 text-slate-300">
-              <BarChart2 size={32} className="mb-2 opacity-30" />
-              <p className="text-[11px] font-semibold">{lang === 'th' ? 'เลือกแผนกจาก filter หรือคลิกกราฟซ้าย' : 'Select a dept from filter'}</p>
-            </div>
-          ) : deptItemChart.length === 0 ? (
-            <p className="text-[11px] text-slate-300 text-center py-8">{lang === 'th' ? 'ไม่มีข้อมูลการเบิก' : 'No data'}</p>
-          ) : (
-            <div className="space-y-2.5">
-              {deptItemChart.map((item, i) => (
-                <div key={i} className="flex items-center gap-3">
-                  <span className="text-[11px] font-bold text-slate-600 w-24 truncate shrink-0">{item.name}</span>
-                  <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${(item.count / deptItemMax) * 100}%` }} />
-                  </div>
-                  <span className="text-[11px] font-black font-mono text-emerald-600 w-10 text-right shrink-0">{item.count}</span>
-                </div>
-              ))}
-              <div className="border-t border-slate-100 pt-2 mt-2 flex justify-between text-[11px]">
-                <span className="font-bold text-slate-400">{lang === 'th' ? 'รวมทั้งหมด' : 'Total'}</span>
-                <span className="font-black text-slate-700">{deptItemChart.reduce((s, i) => s + i.count, 0)} {lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
-              </div>
-            </div>
-          )}
+          <select value={deptFilter} onChange={e => setDeptFilter(e.target.value)}
+            className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer">
+            <option value="all">{lang === 'th' ? 'เลือกแผนก' : 'Select Dept'}</option>
+            {Object.entries(departments).map(([id, d]) => (
+              <option key={id} value={id}>{d.name || id}</option>
+            ))}
+          </select>
         </div>
-      </div>
-
-      {/* ── Pending list ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6">
-        <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm flex flex-col h-[360px]">
-          <div className="flex justify-between items-center mb-4 shrink-0 border-b border-slate-50 pb-3">
-            <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2"><Clock size={16} className="text-[#f56522]" /> {t.pendingList} ({data.pendingCount})</h4>
-            <button onClick={goToPending} className="text-[10px] font-black text-slate-400 hover:text-[#f56522] uppercase tracking-widest">{t.viewAll}</button>
+        {deptFilter === 'all' ? (
+          <div className="flex flex-col items-center justify-center h-24 text-slate-300">
+            <BarChart2 size={28} className="mb-2 opacity-30" />
+            <p className="text-[11px] font-semibold">{lang === 'th' ? 'เลือกแผนกเพื่อดูสินค้า' : 'Select a dept to view items'}</p>
           </div>
-          <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 space-y-2">
-            {data.pendingRequests.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-[10px] font-black text-slate-300 uppercase tracking-widest">{t.noNoPending}</div>
-            ) : data.pendingRequests.map(o => (
-              <div key={o.id} onClick={() => { goToPending(); if (setPendingOrderToOpen) setPendingOrderToOpen(o); }}
-                className="flex justify-between items-center p-3 rounded-[16px] bg-slate-50 hover:bg-orange-50 cursor-pointer transition-all group">
-                <div className="flex gap-3 items-center overflow-hidden">
-                  <div className="w-10 h-10 rounded-[10px] bg-white flex items-center justify-center shrink-0 shadow-sm text-[#f56522]"><ClipboardList size={18} /></div>
-                  <div className="overflow-hidden">
-                    <p className="text-[11px] font-black text-slate-800 uppercase tracking-widest line-clamp-1">{(departments[o.dept]?.name || o.dept).replace(lang === 'th' ? 'ฝ่าย' : 'Department', '')} <span className="text-slate-500 font-bold ml-1">({o.requesterName})</span></p>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase mt-0.5 tracking-widest">{o.totalItems} Items • ฿{o.totalPrice?.toLocaleString()}</p>
-                  </div>
+        ) : deptItemChart.length === 0 ? (
+          <p className="text-[11px] text-slate-300 text-center py-6">{lang === 'th' ? 'ไม่มีข้อมูลการเบิก' : 'No data'}</p>
+        ) : (
+          <div className="space-y-2.5">
+            {deptItemChart.map((item, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <span className="text-[11px] font-bold text-slate-600 w-28 truncate shrink-0">{item.name}</span>
+                <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
+                  <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${(item.count / deptItemMax) * 100}%` }} />
                 </div>
-                <div className="shrink-0 pl-2 text-slate-300 group-hover:text-[#f56522] transition-colors"><ArrowUpRight size={18} /></div>
+                <span className="text-[11px] font-black font-mono text-emerald-600 w-10 text-right shrink-0">{item.count}</span>
               </div>
             ))}
+            <div className="border-t border-slate-100 pt-2 mt-2 flex justify-between text-[11px]">
+              <span className="font-bold text-slate-400">{lang === 'th' ? 'รวม' : 'Total'}</span>
+              <span className="font-black text-slate-700">{deptItemChart.reduce((s, i) => s + i.count, 0)} {lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+            </div>
           </div>
-        </div>
+        )}
+      </div>
 
-        {/* 12-month chart */}
-        <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm flex flex-col h-[360px]">
-          <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 mb-4 shrink-0">
-            <TrendingUp size={16} className="text-[#f56522]" /> {lang === 'th' ? 'ยอดเบิกรายเดือน 12 เดือนย้อนหลัง' : 'Monthly (12 months)'}
-          </h4>
-          <div className="flex-1">
-            <BarChart data={data.monthlyData} height={250} lang={lang} />
-          </div>
-          <div className="flex justify-between mt-1 text-[10px] font-semibold text-slate-400 shrink-0">
-            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-[#f56522] inline-block" />{lang === 'th' ? 'เดือนปัจจุบัน' : 'Current month'}</span>
-            <span>{lang === 'th' ? 'ชี้เพื่อดูยอด' : 'Hover for amount'}</span>
-          </div>
+      {/* 12-month chart */}
+      <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
+        <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 mb-5">
+          <TrendingUp size={16} className="text-[#f56522]" />
+          {lang === 'th' ? 'ยอดเบิกรายเดือน 12 เดือนย้อนหลัง' : 'Monthly Requisitions (12 months)'}
+        </h4>
+        <BarChart data={data.monthlyData} height={180} lang={lang} />
+        <div className="flex justify-between mt-1 text-[10px] font-semibold text-slate-400">
+          <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-[#f56522] inline-block" />{lang === 'th' ? 'เดือนปัจจุบัน' : 'Current month'}</span>
+          <span>{lang === 'th' ? 'ชี้เพื่อดูยอด' : 'Hover for amount'}</span>
         </div>
       </div>
+
     </div>
   )
 };
