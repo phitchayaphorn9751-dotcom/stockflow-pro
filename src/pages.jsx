@@ -58,42 +58,86 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
             <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400 flex items-center gap-2"><Package size={13} className="text-[#f56522]" />{lang === 'th' ? 'สินค้าคงคลัง' : 'Inventory'}</p>
             <span className="text-[10px] font-semibold text-[#f56522]">{lang === 'th' ? 'ดูทั้งหมด →' : 'View all →'}</span>
           </div>
-          <div className="space-y-2 max-h-28 overflow-hidden">
-            {data.sortedInventory.slice(0, 4).map(p => {
-              const stockColor = p.stock < 10 ? 'text-rose-500 bg-rose-50' : p.stock <= 30 ? 'text-amber-500 bg-amber-50' : 'text-emerald-600 bg-emerald-50';
-              return (
-                <div key={p.id} className="flex justify-between items-center">
-                  <div className="flex items-center gap-2 overflow-hidden">
-                    <div className="w-6 h-6 rounded-md bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0 overflow-hidden">
-                      {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <Package size={10} className="text-slate-300" />}
-                    </div>
-                    <span className="text-[12px] font-medium text-slate-700 truncate">{p.name}</span>
+          <div className="space-y-2 overflow-y-auto max-h-36 custom-scrollbar pr-1">
+            {products.map(p => (
+              <div key={p.id} className="flex justify-between items-center">
+                <div className="flex items-center gap-2 overflow-hidden">
+                  <div className="w-6 h-6 rounded-md bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0 overflow-hidden">
+                    {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <Package size={10} className="text-slate-300" />}
                   </div>
-                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md shrink-0 ml-2 font-mono ${stockColor}`}>{p.stock}</span>
+                  <span className="text-[12px] font-medium text-slate-700 truncate">{p.name}</span>
+                </div>
+                <span className={`text-[11px] font-black px-2 py-0.5 rounded-md shrink-0 ml-2 font-mono
+                  ${p.stock === 0 ? 'bg-rose-50 text-rose-400' : 'bg-slate-50 text-slate-700'}`}>
+                  {p.stock} {p.unit}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Stats cards */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
+        {/* ยอดเบิกรายแผนกปีนี้ */}
+        <div className="col-span-2 bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">
+            {lang === 'th' ? '📊 ยอดเบิกรายแผนกปีนี้' : 'Dept Spending This Year'}
+          </p>
+          <div className="space-y-2">
+            {Object.entries(departments).map(([id, d]) => {
+              const spent = requests.filter(r =>
+                r.dept === id &&
+                (r.status === 'APPROVED' || r.status === 'DISPATCHED') &&
+                r.timestamp?.seconds &&
+                new Date(r.timestamp.seconds * 1000).getFullYear() === new Date().getFullYear()
+              ).reduce((s, r) => s + (r.totalPrice || 0), 0);
+              const quota = Object.values(yearlyQuotas || {}).find(q => q.deptId === id && String(q.yearKey) === currentYearKey)?.quota || 0;
+              const pct = quota > 0 ? Math.min(100, (spent / quota) * 100) : 0;
+              return (
+                <div key={id} className="flex items-center gap-3">
+                  <span className="text-[11px] font-bold text-slate-600 w-24 truncate shrink-0">
+                    {(d.name || id).replace('ฝ่าย', '')}
+                  </span>
+                  <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-[#f56522] rounded-full" style={{ width: `${pct || (spent > 0 ? 10 : 0)}%` }} />
+                  </div>
+                  <span className="text-[12px] font-black font-mono text-[#f56522] shrink-0 w-16 text-right">
+                    ฿{spent >= 1000 ? `${(spent/1000).toFixed(1)}k` : spent.toLocaleString()}
+                  </span>
                 </div>
               );
             })}
           </div>
-          {data.sortedInventory.filter(p => p.stock < 10).length > 0 && (
-            <p className="text-[10px] font-semibold text-rose-500 mt-2">⚠ {data.sortedInventory.filter(p => p.stock < 10).length} {lang === 'th' ? 'รายการใกล้หมด' : 'items low stock'}</p>
-          )}
         </div>
-      </div>
 
-      {/* Numbers */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
-        {[
-          { label: lang === 'th' ? 'มูลค่าคลัง' : 'Inventory Value', value: `฿${(data.totalInvValue/1000).toFixed(0)}k`, sub: `${products.length} ${lang === 'th' ? 'รายการ' : 'items'}` },
-          { label: lang === 'th' ? 'ยอดเบิกปีนี้' : 'Total Spent (Year)', value: `฿${(data.totalSpentMonth/1000).toFixed(0)}k`, sub: lang === 'th' ? 'ทุกแผนก' : 'All depts' },
-          { label: lang === 'th' ? 'แผนกในระบบ' : 'Departments', value: Object.keys(departments).length, sub: lang === 'th' ? 'แผนก' : 'depts' },
-          { label: lang === 'th' ? 'ผู้ใช้งานทั้งหมด' : 'Total Users', value: allUsers.length, sub: lang === 'th' ? 'คน' : 'users' },
-        ].map((card, i) => (
-          <div key={i} className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">{card.label}</p>
-            <p className="text-2xl font-black font-mono text-slate-800">{card.value}</p>
-            <p className="text-[10px] font-bold text-slate-400 mt-1">{card.sub}</p>
-          </div>
-        ))}
+        {/* ใบเบิกทั้งหมดปีนี้ */}
+        <div className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
+            {lang === 'th' ? 'ใบเบิกปีนี้' : 'Orders This Year'}
+          </p>
+          <p className="text-2xl font-black font-mono text-slate-800">
+            {requests.filter(r => r.timestamp?.seconds && new Date(r.timestamp.seconds * 1000).getFullYear() === new Date().getFullYear()).length}
+          </p>
+          <p className="text-[10px] font-bold text-slate-400 mt-1">
+            {lang === 'th' ? `จ่ายแล้ว ${requests.filter(r => r.status === 'DISPATCHED' && r.timestamp?.seconds && new Date(r.timestamp.seconds * 1000).getFullYear() === new Date().getFullYear()).length} ใบ` : 'dispatched'}
+          </p>
+        </div>
+
+        {/* แผนก + ผู้ใช้ รวมกัน */}
+        <div className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
+            {lang === 'th' ? 'แผนก / ผู้ใช้' : 'Depts / Users'}
+          </p>
+          <p className="text-2xl font-black font-mono text-slate-800">
+            {Object.keys(departments).length}
+            <span className="text-slate-300 mx-1">/</span>
+            {allUsers.length}
+          </p>
+          <p className="text-[10px] font-bold text-slate-400 mt-1">
+            {lang === 'th' ? 'แผนก / คน' : 'depts / users'}
+          </p>
+        </div>
       </div>
 
       {/* Analytics */}
