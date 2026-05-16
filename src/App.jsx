@@ -79,6 +79,7 @@ const App = () => {
 
   // POS / Cart state
   const [cart, setCart] = useState({});
+  const [proxyUser, setProxyUser] = useState(null); // admin เบิกแทนคนอื่น
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [posSearch, setPosSearch] = useState('');
   const [posItemModal, setPosItemModal] = useState({ isOpen: false, product: null, qty: 1 });
@@ -609,31 +610,35 @@ const App = () => {
           stockReserved: (p.stockReserved || 0) + qty,  // track ว่าเป็น reserved
         });
       }
+      // ใช้ข้อมูลผู้เบิกจริง (proxyUser ถ้า admin เบิกแทน)
+      const requester = proxyUser || {
+        dept: userData.dept,
+        name: userData.name || user.email.split('@')[0],
+        email: user.email,
+        uid: user.uid,
+      };
       await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'requests'), {
         items: orderItems, totalItems: cartItemCount, totalPrice: cartTotalAmount,
-        dept: userData.dept,
-        requesterName: userData.name || user.email.split('@')[0],
-        requesterEmail: user.email,
-        requesterId: user.uid,
+        dept: requester.dept,
+        requesterName: requester.name,
+        requesterEmail: requester.email || '',
+        requesterId: requester.uid || user.uid,
+        orderedByAdmin: proxyUser ? (userData.name || user.email) : null,
         status: 'pending',
         timestamp: serverTimestamp(),
       });
       // แจ้ง admin
       // แจ้ง admin ทุกคนที่มี dept === 'pr'
       const adminUsers = allUsers.filter(u => u.dept === 'pr' && (u.email || u.uid));
-      console.log('DEBUG adminUsers:', adminUsers);
-      console.log('DEBUG allUsers:', allUsers.map(u => ({ dept: u.dept, email: u.email, name: u.name })));
       const emailTargets = adminUsers.length > 0
         ? adminUsers.filter(u => u.email)
         : [{ email: user.email, name: 'Admin' }];
-      console.log('DEBUG emailTargets:', emailTargets);
       for (const admin of emailTargets) {
         if (!admin.email) continue;
-        console.log('DEBUG sending to:', admin.email);
         await sendEmail(EMAILJS_TEMPLATE_ADMIN, {
           to_email: admin.email, to_name: admin.name || 'Admin',
-          requester_name: userData.name || user.email,
-          dept_name: departments[userData.dept]?.name || userData.dept,
+          requester_name: requester.name,
+          dept_name: departments[requester.dept]?.name || requester.dept,
           items_list: orderItems.map(i => `${i.productName} ×${i.quantity}`).join('\n'),
           items_rows: buildItemsRows(orderItems),
           total_qty: orderItems.reduce((s, i) => s + (i.quantity || 0), 0).toString(),
@@ -643,6 +648,7 @@ const App = () => {
         });
       }
       setCart({}); setShowSummaryModal(false); setIsCartOpen(false); setActiveTab('requests');
+      setProxyUser(null); // reset หลัง submit
       showToast(lang === 'th' ? 'ส่งใบเบิกพัสดุสำเร็จ! รอการอนุมัติ' : 'Requisition submitted!', 'success');
     } catch (e) { showToast(e.message, 'error'); }
     finally { setProcessing(false); }
@@ -784,7 +790,7 @@ const App = () => {
           <div className="flex-1 overflow-y-auto px-4 lg:px-12 py-4 lg:py-6 pb-20 lg:pb-6 custom-scrollbar">
             {activeTab === 'dashboard' && isAdmin && <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} onExport={() => setShowExportModal(true)} />}
             {(activeTab === 'dashboard' && !isAdmin || activeTab === 'mybudget') && <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} onDownload={handleDownloadReport} user={user} />}
-            {activeTab === 'catalog' && <Catalog products={products} cart={cart} posSearch={posSearch} setPosSearch={setPosSearch} remainingBudgetAfterCart={remainingBudgetAfterCart} openPosModal={openPosModal} lang={lang} t={t} />}
+            {activeTab === 'catalog' && <Catalog products={products} cart={cart} posSearch={posSearch} setPosSearch={setPosSearch} remainingBudgetAfterCart={remainingBudgetAfterCart} openPosModal={openPosModal} lang={lang} t={t} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} user={user} />}
             {(activeTab === 'requests' || activeTab === 'myrequests') && <Requests requests={activeTab === 'myrequests' ? requests.filter(r => r.requesterId === user?.uid) : (isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid))} stats={activeTab === 'myrequests' ? myStats : stats} isAdmin={isAdmin && activeTab === 'requests'} user={user} departments={departments} requestFilter={requestFilter} setRequestFilter={setRequestFilter} setViewOrderDetails={setViewOrderDetails} lang={lang} t={t} />}
             {activeTab === 'inventory' && isAdmin && <Inventory products={products} archivedProducts={archivedProducts} requests={requests} t={t} lang={lang} onAdd={() => setModalOpen(true)} onDelete={handleDeleteProduct} />}
             {activeTab === 'settings' && isAdmin && <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} />}
