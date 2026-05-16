@@ -308,18 +308,8 @@ export const OrderDetailModal = ({
             {/* PENDING + Admin: แก้ไข + อนุมัติ | ปฏิเสธ */}
             {isPending && isAdmin && order.requesterId !== user?.uid && (
               <div className="space-y-2.5">
-                {/* ถ้ากำลัง edit ให้แสดงปุ่มบันทึกก่อน */}
-                {isEditingDispatch && (
-                  <button onClick={async () => {
-                    // บันทึกการแก้ไขจำนวน + หมายเหตุลง Firestore
-                    await onSavePendingEdit(order, dispatchItems, dispatchNote);
-                  }}
-                    className="w-full py-3.5 rounded-[14px] font-bold text-white bg-slate-700 hover:bg-slate-800 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
-                    <Save size={16} /> {lang === 'th' ? 'บันทึกการแก้ไข' : 'Save Changes'}
-                  </button>
-                )}
                 <div className="flex gap-2.5">
-                <button onClick={() => onApprove(order)}
+                <button onClick={() => onApprove({...order, items: dispatchItems || order.items, _editedItems: dispatchItems, dispatchNote})}
                   className="flex-1 py-4 rounded-[14px] font-black text-white bg-emerald-500 hover:bg-emerald-600 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95 shadow-lg shadow-emerald-100">
                   <CheckCircle2 size={18} /> {lang === 'th' ? 'อนุมัติ' : 'Approve'}
                 </button>

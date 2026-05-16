@@ -374,11 +374,21 @@ const App = () => {
 
   const handleApprove = async (order) => {
     try {
-      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id), {
+      // ถ้ามีการแก้ไขจำนวน ให้บันทึกด้วย
+      const finalItems = order.items || [];
+      const updateData = {
         status: 'APPROVED',
         approvedBy: userData?.name || 'Admin',
         approvedAt: serverTimestamp(),
-      });
+        ...(order.dispatchNote ? { adminNote: order.dispatchNote } : {}),
+      };
+      // ถ้า items ถูกแก้ไข บันทึกด้วย
+      if (order._editedItems) {
+        updateData.items = order._editedItems;
+        updateData.totalItems = order._editedItems.reduce((s, i) => s + i.quantity, 0);
+        updateData.totalPrice = order._editedItems.reduce((s, i) => s + (i.totalPrice || 0), 0);
+      }
+      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id), updateData);
       // ปิด modal + แสดง toast ทันที ไม่รอ email
       setViewOrderDetails(null);
       showToast(lang === 'th' ? 'อนุมัติแล้ว!' : 'Approved!', 'success');
