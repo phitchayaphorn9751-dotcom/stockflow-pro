@@ -338,6 +338,40 @@ const App = () => {
         `<td style="padding:12px 16px;font-size:15px;font-weight:800;color:#f56522;text-align:right;font-family:monospace;white-space:nowrap;">×${item.quantity}</td>` +
       `</tr>`
     ).join('\n');
+  // Admin แก้ไขจำนวนใน pending + บันทึก + ส่งเมลหมายเหตุ
+  const handleSavePendingEdit = async (order, editedItems, note) => {
+    try {
+      const finalItems = editedItems || order.items;
+      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id), {
+        items: finalItems,
+        totalItems: finalItems.reduce((s, i) => s + i.quantity, 0),
+        totalPrice: finalItems.reduce((s, i) => s + (i.totalPrice || 0), 0),
+        adminNote: note || '',
+        editedBy: userData?.name || 'Admin',
+      });
+      // แจ้ง user ถ้ามีหมายเหตุ
+      const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
+      if (requesterEmail && note) {
+        sendEmail(EMAILJS_TEMPLATE_USER, {
+          to_email: requesterEmail, to_name: order.requesterName,
+          requester_name: order.requesterName,
+          dept_name: departments[order.dept]?.name || order.dept,
+          items_list: finalItems.map(i => `${i.productName} ×${i.quantity}`).join('\n'),
+          items_rows: buildItemsRows(finalItems),
+          total_qty: finalItems.reduce((s, i) => s + (i.quantity || 0), 0).toString(),
+          total_price: finalItems.reduce((s, i) => s + (i.totalPrice || 0), 0).toLocaleString(),
+          request_date: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' }),
+          approved_by: userData?.name || 'Admin',
+          status_text: `Admin แก้ไขจำนวนสินค้า 📝${note ? ` — หมายเหตุ: ${note}` : ''}`,
+          status_icon: '📝',
+          app_url: window.location.href,
+        });
+      }
+      setViewOrderDetails(null);
+      showToast(lang === 'th' ? 'บันทึกการแก้ไขเรียบร้อย' : 'Saved!', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+  };
+
   const handleApprove = async (order) => {
     try {
       await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id), {
@@ -803,7 +837,7 @@ const App = () => {
       </main>
 
       {/* Modals */}
-      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} isAdmin={isAdmin} user={user} departments={departments} products={products} lang={lang} />
+      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onSavePendingEdit={handleSavePendingEdit} isAdmin={isAdmin} user={user} departments={departments} products={products} lang={lang} />
       <RejectModal rejectModal={rejectModal} rejectReason={rejectReason} setRejectReason={setRejectReason} onClose={() => setRejectModal({ open: false, orderId: null })} onConfirm={() => doRejectOrCancel(rejectModal.orderId, 'rejected', rejectReason)} processing={processing} lang={lang} />
       <CartSummaryModal show={showSummaryModal} cart={cart} products={products} cartTotalAmount={cartTotalAmount} userData={userData} departments={departments} processing={processing} onClose={() => setShowSummaryModal(false)} onSubmit={submitCartToAdmin} t={t} lang={lang} />
       <PosItemModal posItemModal={posItemModal} onClose={closePosModal} onUpdateQty={(d) => setPosItemModal(prev => { let q = (prev.qty || 1) + d; if (q < 1) q = 1; if (q > prev.product.stock) q = prev.product.stock; return { ...prev, qty: q }; })} onSetQty={(v) => setPosItemModal(prev => ({ ...prev, qty: v }))} onConfirm={confirmPosModal} lang={lang} />

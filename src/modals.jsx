@@ -158,14 +158,14 @@ export const OrderDetailModal = ({
                   <span className="ml-2 text-[#f56522]">{displayItems.length} {lang === 'th' ? 'รายการ' : 'items'}</span>
                 </p>
 
-                {/* Edit button — APPROVED only (ไม่แสดงตอน pending หรือ DISPATCHED) */}
-                {isAdmin && isApproved && !isEditingDispatch && (
+                {/* Edit button — APPROVED หรือ PENDING (admin แก้ไขได้) */}
+                {isAdmin && (isApproved || isPending) && !isEditingDispatch && (
                   <button onClick={startDispatchEdit}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-orange-50 text-[#f56522] hover:bg-orange-100 text-[11px] font-bold transition-all">
                     <Pencil size={12} /> {lang === 'th' ? 'แก้ไขรายการ' : 'Edit Items'}
                   </button>
                 )}
-                {isAdmin && isApproved && isEditingDispatch && (
+                {isAdmin && (isApproved || isPending) && isEditingDispatch && (
                   <button onClick={() => setDispatchItems(null)}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-slate-100 text-slate-500 hover:bg-slate-200 text-[11px] font-bold transition-all">
                     <X size={12} /> {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
@@ -266,7 +266,7 @@ export const OrderDetailModal = ({
                     value={dispatchNote}
                     onChange={e => setDispatchNote(e.target.value)}
                     rows={2}
-                    placeholder={lang === 'th' ? 'หมายเหตุ (ถ้ามี)...' : 'Note (optional)...'}
+                    placeholder={lang === 'th' ? 'หมายเหตุ/เหตุผลที่แก้ไข (ส่งในเมลด้วย)...' : 'Note (will be sent in email)...'}
                     className="w-full bg-slate-50 border border-slate-200 rounded-[12px] px-3 py-2.5 text-[12px] outline-none focus:border-[#f56522] transition-all resize-none"
                   />
                 </div>
@@ -305,9 +305,20 @@ export const OrderDetailModal = ({
         {!isDispatched && !isDone && (
           <div className="shrink-0 px-5 pb-6 pt-3 border-t border-slate-100 space-y-2.5 bg-white">
 
-            {/* PENDING + Admin: อนุมัติ | ปฏิเสธ (ไม่มี edit) */}
+            {/* PENDING + Admin: แก้ไข + อนุมัติ | ปฏิเสธ */}
             {isPending && isAdmin && order.requesterId !== user?.uid && (
-              <div className="flex gap-2.5">
+              <div className="space-y-2.5">
+                {/* ถ้ากำลัง edit ให้แสดงปุ่มบันทึกก่อน */}
+                {isEditingDispatch && (
+                  <button onClick={async () => {
+                    // บันทึกการแก้ไขจำนวน + หมายเหตุลง Firestore
+                    await onSavePendingEdit(order, dispatchItems, dispatchNote);
+                  }}
+                    className="w-full py-3.5 rounded-[14px] font-bold text-white bg-slate-700 hover:bg-slate-800 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
+                    <Save size={16} /> {lang === 'th' ? 'บันทึกการแก้ไข' : 'Save Changes'}
+                  </button>
+                )}
+                <div className="flex gap-2.5">
                 <button onClick={() => onApprove(order)}
                   className="flex-1 py-4 rounded-[14px] font-black text-white bg-emerald-500 hover:bg-emerald-600 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95 shadow-lg shadow-emerald-100">
                   <CheckCircle2 size={18} /> {lang === 'th' ? 'อนุมัติ' : 'Approve'}
@@ -316,6 +327,7 @@ export const OrderDetailModal = ({
                   className="px-5 py-4 rounded-[14px] font-bold text-rose-500 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
                   <XCircle size={18} /> {lang === 'th' ? 'ปฏิเสธ' : 'Reject'}
                 </button>
+              </div>
               </div>
             )}
 

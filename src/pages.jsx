@@ -615,43 +615,46 @@ export const Catalog = ({ products, cart, posSearch, setPosSearch, remainingBudg
 
       {/* Admin: เบิกแทนผู้อื่น */}
       {isAdmin && (
-        <div className={`rounded-[16px] border p-4 transition-all ${proxyUser ? 'bg-orange-50 border-orange-200' : 'bg-white border-slate-200'}`}>
+        <div className="bg-white border border-slate-200 rounded-[16px] p-4">
           <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
             <User2 size={13} className="text-[#f56522]" />
-            {lang === 'th' ? 'เบิกแทนผู้อื่น' : 'Order on behalf'}
+            {lang === 'th' ? 'เบิกแทนผู้อื่น (ถ้ามี)' : 'Order on behalf (optional)'}
           </p>
-          <div className="flex flex-wrap gap-2 items-center">
-            {/* เลือกแผนก */}
+          <div className="flex flex-col gap-2">
+            {/* แผนก */}
             <select value={deptSelect} onChange={e => { setDeptSelect(e.target.value); setProxyUser(null); }}
-              className="text-[13px] font-bold bg-white border border-slate-200 rounded-[10px] px-3 py-2.5 outline-none focus:border-[#f56522] cursor-pointer min-w-[140px]">
-              <option value="">{lang === 'th' ? 'เลือกแผนก' : 'Select dept'}</option>
+              className="text-[13px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-2.5 outline-none focus:border-[#f56522] cursor-pointer w-full">
+              <option value="">{lang === 'th' ? '— เลือกแผนก —' : '— Select dept —'}</option>
               {Object.entries(departments || {}).filter(([id]) => id !== 'pr').map(([id, d]) => (
                 <option key={id} value={id}>{d.name || id}</option>
               ))}
             </select>
 
-            {/* เลือกชื่อคน */}
+            {/* ชื่อคน */}
             {deptSelect && (
               <select value={proxyUser?.uid || ''} onChange={e => {
                 const u = usersInDept.find(u => u.uid === e.target.value);
                 handleSelectUser(u || null);
               }}
-                className="text-[13px] font-bold bg-white border border-slate-200 rounded-[10px] px-3 py-2.5 outline-none focus:border-[#f56522] cursor-pointer min-w-[160px]">
-                <option value="">{lang === 'th' ? 'เลือกชื่อคน' : 'Select person'}</option>
+                className="text-[13px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-2.5 outline-none focus:border-[#f56522] cursor-pointer w-full">
+                <option value="">{lang === 'th' ? '— เลือกชื่อคน —' : '— Select person —'}</option>
                 {usersInDept.map(u => (
                   <option key={u.uid} value={u.uid}>{u.name || u.email}</option>
                 ))}
               </select>
             )}
 
-            {/* แสดงคนที่เลือก */}
+            {/* สรุปคนที่เลือก — ไม่ใช้สีส้ม */}
             {proxyUser && (
-              <div className="flex items-center gap-2 bg-[#f56522] text-white px-3 py-2 rounded-[10px] text-[12px] font-bold">
-                <User2 size={13} />
-                {proxyUser.name} — {departments[proxyUser.dept]?.name || proxyUser.dept}
+              <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <User2 size={13} className="text-slate-400" />
+                  <span className="text-[13px] font-bold text-slate-700">{proxyUser.name}</span>
+                  <span className="text-[11px] text-slate-400">— {departments[proxyUser.dept]?.name || proxyUser.dept}</span>
+                </div>
                 <button onClick={() => { setProxyUser(null); setDeptSelect(''); }}
-                  className="ml-1 hover:opacity-70 transition-opacity">
-                  <X size={13} />
+                  className="text-slate-400 hover:text-rose-500 transition-colors">
+                  <X size={14} />
                 </button>
               </div>
             )}
