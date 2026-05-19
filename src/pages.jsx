@@ -10,7 +10,7 @@ import { BarChart } from './components';
 // ============================================
 // AdminDashboard
 // ============================================
-export const AdminDashboard = ({ data, products, departments, requests, allUsers, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport }) => {
+export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport }) => {
 
   const goTo = (tab, filter = 'all') => {
     setActiveTab(tab);
@@ -359,13 +359,88 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </div>
       </div>
 
+      {/* ── สรุปการขาย vs เบิก (PR budget) ── */}
+      {(() => {
+        const totalSalesAmt = (sales || []).reduce((s, sale) => s + (sale.totalAmount || 0), 0);
+        const totalReqAmt = requests.filter(r =>
+          r.dept === 'pr' && (r.status === 'APPROVED' || r.status === 'DISPATCHED')
+        ).reduce((s, r) => s + (r.totalPrice || 0), 0);
+        const prQuota = Object.values(yearlyQuotas || {}).find(q => q.deptId === 'pr' && String(q.yearKey) === currentYearKey)?.quota || 0;
+        const totalUsed = totalSalesAmt + totalReqAmt;
+        const pctReq = totalUsed > 0 ? (totalReqAmt / totalUsed) * 100 : 0;
+        const pctSales = totalUsed > 0 ? (totalSalesAmt / totalUsed) * 100 : 0;
+
+        return (
+          <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
+            <div className="flex justify-between items-center mb-5">
+              <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
+                <BarChart2 size={16} className="text-[#f56522]" />
+                {lang === 'th' ? 'งบ PR — เบิกใช้ vs ขาย' : 'PR Budget — Requisitions vs Sales'}
+              </h4>
+              <button onClick={() => { setActiveTab('sales'); setIsSidebarOpen(false); }}
+                className="text-[10px] font-black text-slate-400 hover:text-[#f56522] uppercase tracking-widest">
+                {lang === 'th' ? 'ดูรายการขาย →' : 'View Sales →'}
+              </button>
+            </div>
+
+            {/* Summary numbers */}
+            <div className="grid grid-cols-2 gap-4 mb-4">
+              <div className="p-3 bg-orange-50 rounded-[12px]">
+                <p className="text-[10px] font-black text-[#f56522] uppercase mb-1">🔶 {lang === 'th' ? 'เบิกใช้' : 'Requisitions'}</p>
+                <p className="text-[18px] font-black font-mono text-[#f56522]">฿{totalReqAmt.toLocaleString()}</p>
+              </div>
+              <div className="p-3 bg-blue-50 rounded-[12px]">
+                <p className="text-[10px] font-black text-blue-500 uppercase mb-1">🔷 {lang === 'th' ? 'ขาย' : 'Sales'}</p>
+                <p className="text-[18px] font-black font-mono text-blue-600">฿{totalSalesAmt.toLocaleString()}</p>
+              </div>
+            </div>
+
+            {/* Stacked bar */}
+            <div className="mb-4">
+              <div className="h-4 bg-slate-100 rounded-full overflow-hidden flex">
+                <div className="h-full bg-[#f56522] transition-all" style={{ width: `${pctReq}%` }} />
+                <div className="h-full bg-blue-400 transition-all" style={{ width: `${pctSales}%` }} />
+              </div>
+              <div className="flex justify-between text-[10px] text-slate-400 mt-1">
+                <span>{lang === 'th' ? 'รวมใช้ไป' : 'Total'}: ฿{totalUsed.toLocaleString()}</span>
+                {prQuota > 0 && <span>{lang === 'th' ? 'โควต้า PR' : 'PR Quota'}: ฿{prQuota.toLocaleString()}</span>}
+              </div>
+            </div>
+
+            {/* ประวัติการขายล่าสุด */}
+            {(sales || []).length > 0 && (
+              <div>
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
+                  {lang === 'th' ? 'การขายล่าสุด' : 'Recent Sales'}
+                </p>
+                <div className="space-y-2">
+                  {[...(sales || [])].sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0)).slice(0, 4).map(sale => (
+                    <div key={sale.id} className="flex justify-between items-center p-3 bg-blue-50 rounded-[12px]">
+                      <div className="overflow-hidden flex-1 min-w-0">
+                        <p className="text-[12px] font-bold text-slate-800 truncate">{sale.buyerName}</p>
+                        {sale.note && <p className="text-[10px] text-blue-500 font-semibold truncate">📋 {sale.note}</p>}
+                        <p className="text-[10px] text-slate-400 truncate">
+                          {(sale.items || []).map(i => `${i.productName} ×${i.quantity}`).join(', ')}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0 ml-3">
+                        <p className="text-[13px] font-black font-mono text-blue-600">฿{sale.totalAmount?.toLocaleString()}</p>
+                        <p className="text-[10px] text-slate-400">
+                          {sale.timestamp?.seconds ? new Date(sale.timestamp.seconds*1000).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : '-'}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
     </div>
   )
 };
-
-// ============================================
-// UserDashboard (also used for MyBudget admin tab)
-// ============================================
 export const UserDashboard = ({ data, stats, requests, userData, departments, lang, t, isMyBudget, setActiveTab, setIsSidebarOpen, setViewOrderDetails, onDownload, user }) => {
   if (!data) return null;
 

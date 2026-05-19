@@ -27,6 +27,7 @@ export const SalesPage = ({ products, sales, departments, lang, onSaveSale }) =>
   const handleSave = async () => {
     const newErrors = {};
     if (!buyerName.trim()) newErrors.buyerName = lang === 'th' ? 'กรุณาระบุชื่อผู้ซื้อ' : 'Buyer name is required';
+    if (!note.trim()) newErrors.note = lang === 'th' ? 'กรุณาระบุหมายเหตุ/วัตถุประสงค์' : 'Note is required';
     if (totalQty === 0) newErrors.cart = lang === 'th' ? 'กรุณาเลือกสินค้าอย่างน้อย 1 รายการ' : 'Please select at least 1 item';
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
     setErrors({});
@@ -180,14 +181,16 @@ export const SalesPage = ({ products, sales, departments, lang, onSaveSale }) =>
                 {errors.buyerName && <p className="text-[11px] text-rose-500 mt-1">{errors.buyerName}</p>}
               </div>
 
-              {/* หมายเหตุ */}
+              {/* หมายเหตุ — บังคับกรอก */}
               <div className="mb-4">
                 <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-1.5">
-                  {lang === 'th' ? 'หมายเหตุ' : 'Note'}
+                  {lang === 'th' ? 'หมายเหตุ/วัตถุประสงค์' : 'Note / Purpose'} <span className="text-rose-500">*</span>
                 </label>
-                <input type="text" value={note} onChange={e => setNote(e.target.value)}
-                  placeholder={lang === 'th' ? 'เช่น งานอบรม, โครงการ xxx' : 'e.g. Training event'}
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-[12px] text-[13px] font-semibold outline-none focus:border-[#f56522] transition-all" />
+                <input type="text" value={note} onChange={e => { setNote(e.target.value); setErrors(p => ({ ...p, note: '' })); }}
+                  placeholder={lang === 'th' ? 'เช่น งานอบรม, โครงการ xxx...' : 'e.g. Training event, Project xxx'}
+                  className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-semibold outline-none transition-all
+                    ${errors.note ? 'border-rose-400 bg-rose-50 focus:border-rose-500' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`} />
+                {errors.note && <p className="text-[11px] text-rose-500 mt-1">{errors.note}</p>}
               </div>
 
               {/* สินค้าที่เลือก */}
