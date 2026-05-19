@@ -83,6 +83,8 @@ export const RequestPage = ({
   React.useEffect(() => {
     if (registerReview) registerReview(() => handleReview);
   }, [mode, category, eventName, buyerName, proxyUser, cartItemCount]);
+
+  const filtered = products.filter(p => !search || p.name.toLowerCase().includes(search.toLowerCase()));
   const inStock  = filtered.filter(p => p.stock > 0);
   const outStock = filtered.filter(p => p.stock === 0);
 
