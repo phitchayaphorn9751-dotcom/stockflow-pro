@@ -105,88 +105,46 @@ export const OnboardingScreen = ({ toasts, removeToast, t, processing, onSubmit,
 };
 
 // ============================================
-// Auth Screen (Login / Register / Forgot)
+// Auth Screen — Google Login เท่านั้น
 // ============================================
-export const AuthScreen = ({ toasts, removeToast, t, authMode, setAuthMode, processing, onSubmit, onGoogleLogin, onResetPassword, Toast }) => (
+export const AuthScreen = ({ toasts, removeToast, t, processing, onGoogleLogin, Toast }) => (
   <div className="h-screen w-full bg-[#fdfdfd] flex items-center justify-center p-4 antialiased leading-none font-sans overflow-hidden">
     <Toast toasts={toasts} removeToast={removeToast} />
     <div className="w-full max-w-[400px] bg-white border border-slate-100 rounded-[32px] p-10 shadow-2xl relative overflow-hidden">
       <div className="absolute top-0 left-0 w-full h-2 bg-[#f56522]"></div>
+
+      {/* Logo */}
       <div className="flex flex-col items-center mb-10 mt-4">
         <div className="w-16 h-16 bg-[#f56522] rounded-[18px] flex items-center justify-center text-white mb-6 shadow-lg shadow-orange-200">
           <Package size={32} />
         </div>
-        <h2 className="text-[28px] font-black text-slate-900 tracking-tighter uppercase mb-2">
+        <h2 className="text-[28px] font-black text-slate-900 tracking-tighter uppercase mb-1">
           StockFlow <span className="text-[#f56522]">Pro</span>
         </h2>
-        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">
-          {authMode === 'forgot' ? t.forgot : authMode === 'register' ? t.register : t.login}
-        </p>
+        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">ระบบจัดการพัสดุ</p>
       </div>
 
-      {authMode === 'forgot' ? (
-        <form onSubmit={onResetPassword} className="space-y-5">
-          <input name="email" type="email" required placeholder={t.email} className="w-full bg-slate-50 border border-slate-200 rounded-[16px] px-5 py-4 text-sm font-bold text-slate-900 placeholder-slate-400 outline-none focus:ring-2 focus:ring-[#f56522]/50 focus:border-[#f56522] transition-all" />
-          <button type="submit" className="w-full bg-[#f56522] py-4 rounded-[16px] font-black text-white text-[13px] uppercase tracking-widest hover:bg-orange-600 active:scale-95 transition-all shadow-md">{t.sendReset}</button>
-          <button type="button" onClick={() => setAuthMode('login')} className="w-full text-center mt-2 text-[10px] font-black text-slate-400 uppercase tracking-widest hover:text-[#f56522] transition-all">{t.backToLogin}</button>
-        </form>
-      ) : (
-        <form onSubmit={onSubmit} className="space-y-5">
-          {authMode === 'register' && (
-            <>
-              <input name="name" required placeholder={t.fullname} className="w-full bg-slate-50 border border-slate-200 rounded-[16px] px-5 py-4 text-sm font-bold text-slate-900 placeholder-slate-400 outline-none focus:ring-2 focus:ring-[#f56522]/50 focus:border-[#f56522] transition-all" />
-              <div className="relative">
-                <select name="dept" required defaultValue="" className="w-full bg-slate-50 border border-slate-200 rounded-[16px] px-5 py-4 text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-[#f56522]/50 focus:border-[#f56522] appearance-none cursor-pointer">
-                  <option value="" disabled>{t.selectDept}</option>
-                  <option value="pr">{t.prDept} (Admin)</option>
-                  <option value="it">{t.itDept}</option>
-                  <option value="hr">{t.hrDept}</option>
-                  <option value="finance">{t.fiDept}</option>
-                </select>
-                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={18} />
-              </div>
-            </>
-          )}
-          <input name="email" type="email" required placeholder={t.email} className="w-full bg-slate-50 border border-slate-200 rounded-[16px] px-5 py-4 text-sm font-bold text-slate-900 placeholder-slate-400 outline-none focus:ring-2 focus:ring-[#f56522]/50 focus:border-[#f56522] transition-all" />
-          <div className="space-y-2">
-            <input name="password" type="password" required placeholder={t.password} className="w-full bg-slate-50 border border-slate-200 rounded-[16px] px-5 py-4 text-sm font-bold text-slate-900 placeholder-slate-400 outline-none focus:ring-2 focus:ring-[#f56522]/50 focus:border-[#f56522] transition-all" />
-            {authMode === 'login' && (
-              <div className="flex justify-end">
-                <button type="button" onClick={() => setAuthMode('forgot')} className="text-[10px] font-bold text-slate-400 hover:text-[#f56522] transition-colors mt-2">{t.forgot}</button>
-              </div>
-            )}
-          </div>
-          <button type="submit" disabled={processing} className="w-full bg-[#f56522] py-4 rounded-[16px] font-black text-white text-[13px] uppercase tracking-[0.2em] hover:bg-orange-600 active:scale-95 transition-all mt-6 shadow-md flex justify-center items-center">
-            {processing ? <Loader2 className="animate-spin w-4 h-4" /> : authMode === 'login' ? t.login : t.register}
-          </button>
-        </form>
-      )}
+      {/* Google Login */}
+      <button onClick={onGoogleLogin} disabled={processing}
+        className="w-full bg-white border-2 border-slate-200 py-4 rounded-[16px] font-black text-slate-700 text-[13px] uppercase tracking-widest hover:bg-slate-50 hover:border-slate-300 active:scale-95 transition-all shadow-sm flex justify-center items-center gap-3">
+        {processing ? <Loader2 className="animate-spin w-5 h-5 text-slate-400" /> : (
+          <>
+            <svg className="w-5 h-5" viewBox="0 0 48 48">
+              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+            </svg>
+            เข้าสู่ระบบด้วย Google
+          </>
+        )}
+      </button>
 
-      {authMode !== 'forgot' && (
-        <div className="mt-6">
-          <div className="relative flex items-center py-4">
-            <div className="flex-grow border-t border-slate-100"></div>
-            <span className="flex-shrink-0 mx-4 text-slate-300 text-[9px] font-black tracking-widest uppercase">Or</span>
-            <div className="flex-grow border-t border-slate-100"></div>
-          </div>
-          <button onClick={onGoogleLogin} disabled={processing} className="w-full bg-white border border-slate-200 py-4 rounded-[16px] font-black text-slate-600 text-[12px] uppercase tracking-widest hover:bg-slate-50 active:scale-95 transition-all shadow-sm flex justify-center items-center gap-3">
-            {processing ? <Loader2 className="animate-spin w-4 h-4 text-slate-400" /> : (
-              <>
-                <svg className="w-4 h-4" viewBox="0 0 48 48">
-                  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-                  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-                  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-                </svg>
-                {t.signInGoogle}
-              </>
-            )}
-          </button>
-          <button onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')} className="w-full text-center mt-6 text-[10px] font-black text-slate-400 uppercase tracking-widest hover:text-[#f56522] transition-all">
-            {authMode === 'login' ? t.noAccount : t.hasAccount}
-          </button>
-        </div>
-      )}
+      <p className="text-center text-[10px] text-slate-300 font-semibold mt-6 leading-relaxed">
+        สำหรับบุคลากรที่ได้รับการลงทะเบียนแล้วเท่านั้น<br/>
+        ติดต่อผู้ดูแลระบบหากไม่สามารถเข้าใช้งานได้
+      </p>
     </div>
   </div>
 );
