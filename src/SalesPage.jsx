@@ -283,3 +283,4 @@ export const SalesPage = ({ products, sales, departments, lang, onSaveSale }) =>
 };
 
 export default SalesPage;
+ 
