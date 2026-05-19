@@ -131,9 +131,12 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </button>
       </div>
 
-      <h3 className="text-[15px] font-black text-slate-900 uppercase tracking-widest pt-2">
-        {lang === 'th' ? '1 — ต้องดำเนินการ' : '1 — Action Required'}
-      </h3>
+      <div className="flex items-center gap-3 pt-2">
+        <div className="w-[4px] h-6 bg-slate-900 rounded-full shrink-0" />
+        <h3 className="text-[15px] font-black text-slate-900 uppercase tracking-widest">
+          {lang === 'th' ? 'ส่วนที่ต้องดำเนินการ' : 'Action Required'}
+        </h3>
+      </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
         {/* ซ้าย: ใบเบิกรออนุมัติ + รายการ */}
@@ -205,9 +208,12 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </div>
       </div>
 
-      <h3 className="text-[15px] font-black text-slate-900 uppercase tracking-widest pt-2">
-        {lang === 'th' ? '2 — สินค้าคงคลัง' : '2 — Inventory'}
-      </h3>
+      <div className="flex items-center gap-3 pt-2">
+        <div className="w-[4px] h-6 bg-slate-900 rounded-full shrink-0" />
+        <h3 className="text-[15px] font-black text-slate-900 uppercase tracking-widest">
+          {lang === 'th' ? 'สินค้าคงคลัง' : 'Inventory'}
+        </h3>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* ข้อ 2: พัสดุยอดฮิต ไม่มี filter เรียงบนลงล่าง */}
@@ -236,9 +242,12 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           )}
         </div>
 
-      <h3 className="text-[15px] font-black text-slate-900 uppercase tracking-widest pt-2">
-        {lang === 'th' ? '3 — แผนก PR' : '3 — PR Department'}
-      </h3>
+      <div className="flex items-center gap-3 pt-2">
+        <div className="w-[4px] h-6 bg-slate-900 rounded-full shrink-0" />
+        <h3 className="text-[15px] font-black text-slate-900 uppercase tracking-widest">
+          {lang === 'th' ? 'แผนก PR' : 'PR Department'}
+        </h3>
+      </div>
 
       {/* ── สรุปตามโครงการ เบิก PR ── */}
       {(() => {
@@ -544,9 +553,12 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
       </div>
 
 
-      <h3 className="text-[15px] font-black text-slate-900 uppercase tracking-widest pt-2">
-        {lang === 'th' ? '4 — รายแผนก' : '4 — By Department'}
-      </h3>
+      <div className="flex items-center gap-3 pt-2">
+        <div className="w-[4px] h-6 bg-slate-900 rounded-full shrink-0" />
+        <h3 className="text-[15px] font-black text-slate-900 uppercase tracking-widest">
+          {lang === 'th' ? 'รายแผนก' : 'By Department'}
+        </h3>
+      </div>
 
       {/* ── ส่วน 3: รายแผนก — Top + filter เดือน + กราฟ ── */}
       {(() => {
