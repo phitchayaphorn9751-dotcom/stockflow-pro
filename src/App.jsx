@@ -358,9 +358,8 @@ const App = () => {
     ).join('\n');
   // Admin แก้ไขจำนวนใน pending + บันทึก + ส่งเมลหมายเหตุ
   // บันทึกการขาย — ตัดสต็อก + เก็บใน Firestore
-  const handleSaveSale = async ({ buyerName, items, totalAmount, totalQty, note }) => {
+  const handleSaveSale = async ({ buyerName, items, totalAmount, totalQty, note, category, soldBy }) => {
     try {
-      // ตัดสต็อกสินค้า
       for (const item of items) {
         const pRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', item.productId);
         const pSnap = await getDoc(pRef);
@@ -369,11 +368,12 @@ const App = () => {
           await updateDoc(pRef, { stock: Math.max(0, currentStock - item.quantity) });
         }
       }
-      // บันทึกการขาย
       await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'sales'), {
-        buyerName, items, totalAmount, totalQty, note,
-        soldBy: userData?.name || user?.email || 'Admin',
-        dept: 'pr', // หักงบ PR
+        buyerName, items, totalAmount, totalQty,
+        note: note || '',
+        category: category || 'other',
+        soldBy: soldBy || userData?.name || user?.email || 'Admin',
+        dept: 'pr',
         timestamp: serverTimestamp(),
         type: 'sale',
       });
