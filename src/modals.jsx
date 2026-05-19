@@ -576,7 +576,7 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang }) => {
 // ============================================
 // Create User Modal
 // ============================================
-export const CreateUserModal = ({ show, onClose, onSave, processing, t }) => {
+export const CreateUserModal = ({ show, onClose, onSave, processing, t, departments }) => {
   if (!show) return null;
   return (
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-[100] p-6 animate-in fade-in font-sans">
@@ -586,28 +586,31 @@ export const CreateUserModal = ({ show, onClose, onSave, processing, t }) => {
           <button onClick={onClose} className="p-2.5 hover:bg-slate-50 rounded-xl text-slate-400 transition-all"><X size={24} /></button>
         </div>
         <form onSubmit={onSave} className="space-y-5">
-          <div className="space-y-2.5">
-            <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest">{t.emailField}</label>
-            <input name="email" type="email" required placeholder={t.emailField} className="w-full bg-slate-50 border border-slate-100 rounded-xl p-4 text-sm font-bold outline-none focus:border-[#f56522] transition-all" />
+          {/* ชื่อ-นามสกุล */}
+          <div className="space-y-2">
+            <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest">ชื่อ-นามสกุล *</label>
+            <input name="name" required placeholder="Full Name"
+              className="w-full bg-slate-50 border border-slate-100 rounded-xl p-4 text-sm font-bold outline-none focus:border-[#f56522] transition-all" />
           </div>
-          <div className="space-y-2.5">
-            <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest">ชื่อ-นามสกุล</label>
-            <input name="name" required placeholder={t.nameField} className="w-full bg-slate-50 border border-slate-100 rounded-xl p-4 text-sm font-bold outline-none focus:border-[#f56522] transition-all" />
-          </div>
-          <div className="space-y-2.5">
-            <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest">{t.deptField}</label>
-            <select name="dept" required className="w-full bg-slate-50 border border-slate-100 rounded-xl p-4 text-sm font-bold outline-none focus:border-[#f56522] transition-all cursor-pointer">
-              <option value="it">{t.itDept}</option>
-              <option value="hr">{t.hrDept}</option>
-              <option value="finance">{t.fiDept}</option>
-              <option value="pr">{t.prDept} (Admin)</option>
+          {/* แผนก */}
+          <div className="space-y-2">
+            <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest">{t.deptField} *</label>
+            <select name="dept" required
+              className="w-full bg-slate-50 border border-slate-100 rounded-xl p-4 text-sm font-bold outline-none focus:border-[#f56522] transition-all cursor-pointer">
+              <option value="">-- เลือกแผนก --</option>
+              {Object.entries(departments || {}).map(([id, d]) => (
+                <option key={id} value={id}>{d.name || id}{id === 'pr' ? ' (Admin)' : ''}</option>
+              ))}
             </select>
           </div>
-          <div className="bg-orange-50 p-4 rounded-xl border border-orange-100">
-            <p className="text-[10px] font-black text-orange-800 leading-relaxed uppercase tracking-widest"><AlertTriangle size={12} className="inline mr-1 -mt-0.5" />{t.newUserWarning}</p>
+          <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
+            <p className="text-[11px] font-bold text-emerald-700 leading-relaxed">
+              ✅ พนักงาน Login Google แล้วเลือกชื่อตัวเองเพื่อเข้าระบบได้เลย ไม่ต้องมี password
+            </p>
           </div>
-          <button type="submit" disabled={processing} className="w-full bg-slate-900 hover:bg-black disabled:opacity-50 py-4 rounded-xl font-black text-white text-[12px] uppercase tracking-widest transition-all mt-4 shadow-xl active:scale-95 flex items-center justify-center gap-2">
-            {processing ? <Loader2 className="animate-spin" size={16} /> : t.createAccountBtn}
+          <button type="submit" disabled={processing}
+            className="w-full bg-slate-900 hover:bg-black disabled:opacity-50 py-4 rounded-xl font-black text-white text-[12px] uppercase tracking-widest transition-all shadow-xl active:scale-95 flex items-center justify-center gap-2">
+            {processing ? <Loader2 className="animate-spin" size={16} /> : '+ เพิ่มพนักงาน'}
           </button>
         </form>
       </div>

@@ -722,14 +722,14 @@ const App = () => {
   const handleCreateUser = async (e) => {
     e.preventDefault(); setProcessing(true);
     const fd = new FormData(e.target);
-    const email = fd.get('email')?.trim().toLowerCase();
     const name = fd.get('name')?.trim();
     const dept = fd.get('dept');
+    if (!name || !dept) { showToast(lang === 'th' ? 'กรุณากรอกชื่อและเลือกแผนก' : 'Please enter name and dept', 'error'); setProcessing(false); return; }
     try {
-      const duplicate = allUsers.find(u => u.email?.toLowerCase() === email);
-      if (duplicate) { showToast(lang === 'th' ? `อีเมล ${email} มีในระบบแล้ว` : `Email ${email} already exists`, 'error'); setProcessing(false); return; }
-      const docId = 'preset_' + email.replace(/[@.]/g, '_');
-      await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId), { uid: docId, email, name, dept, createdAt: serverTimestamp(), isPreset: true });
+      const docId = 'preset_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+      await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId), {
+        uid: docId, name, dept, createdAt: serverTimestamp(), isPreset: true
+      });
       showToast(lang === 'th' ? `เพิ่ม ${name} สำเร็จ!` : `Added ${name}!`, 'success');
       setNewUserModalOpen(false); e.target.reset();
     } catch (err) { showToast(err.message, 'error'); }
@@ -870,7 +870,7 @@ const App = () => {
       <CartSummaryModal show={showSummaryModal} cart={cart} products={products} cartTotalAmount={cartTotalAmount} userData={proxyUser || userData} departments={departments} processing={processing} onClose={() => setShowSummaryModal(false)} onSubmit={(projectName) => submitCartToAdmin(projectName)} t={t} lang={lang} />
       <PosItemModal posItemModal={posItemModal} onClose={closePosModal} onUpdateQty={(d) => setPosItemModal(prev => { let q = (prev.qty || 1) + d; if (q < 1) q = 1; if (q > prev.product.stock) q = prev.product.stock; return { ...prev, qty: q }; })} onSetQty={(v) => setPosItemModal(prev => ({ ...prev, qty: v }))} onConfirm={confirmPosModal} lang={lang} />
       <AddProductModal show={modalOpen} onClose={() => setModalOpen(false)} onSave={handleSaveProduct} t={t} lang={lang} />
-      <CreateUserModal show={newUserModalOpen} onClose={() => setNewUserModalOpen(false)} onSave={handleCreateUser} processing={processing} t={t} />
+      <CreateUserModal show={newUserModalOpen} onClose={() => setNewUserModalOpen(false)} onSave={handleCreateUser} processing={processing} t={t} departments={departments} />
       <ExportModal show={showExportModal} onClose={() => setShowExportModal(false)} departments={departments} requests={requests} onExport={doAdminExport} lang={lang} />
       <DeptModal show={deptModalOpen} editDept={editDept} onClose={() => { setDeptModalOpen(false); setEditDept(null); }} onSave={handleSaveDept} lang={lang} />
 
