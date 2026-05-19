@@ -230,6 +230,148 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           )}
         </div>
 
+      {/* ── สรุปตามโครงการ — filter ประเภท → ชื่อโครงการ, 2 กรอบแยก ── */}
+      {(() => {
+        const CATS = [
+          { id: 'training', th: 'อบรม', en: 'Training' },
+          { id: 'project',  th: 'โครงการ', en: 'Project' },
+          { id: 'roadtrip', th: 'Road Trip', en: 'Road Trip' },
+          { id: 'meeting',  th: 'ประชุม', en: 'Meeting' },
+          { id: 'other',    th: 'อื่นๆ', en: 'Other' },
+        ];
+        const [catFilter, setCatFilter] = React.useState('');
+        const [projFilter, setProjFilter] = React.useState('');
+
+        // รวม projects จาก requests PR + sales
+        const allProjReq = [...new Set(
+          requests.filter(r => r.dept === 'pr' && r.projectName && (r.status === 'APPROVED' || r.status === 'DISPATCHED')).map(r => r.projectName)
+        )];
+        const allProjSale = [...new Set(
+          (sales || []).filter(s => s.note).map(s => s.note.includes(' — ') ? s.note.split(' — ')[1] : s.note).filter(Boolean)
+        )];
+        const allProjects = [...new Set([...allProjReq, ...allProjSale])].sort();
+
+        // filter projects ตาม category
+        const filteredProjects = React.useMemo ? React.useMemo(() => {
+          if (!catFilter) return allProjects;
+          const catTh = CATS.find(c => c.id === catFilter)?.th || '';
+          const fromReq = requests.filter(r => r.dept === 'pr' && r.projectName && r.category === catFilter && (r.status === 'APPROVED' || r.status === 'DISPATCHED')).map(r => r.projectName);
+          const fromSale = (sales || []).filter(s => s.category === catFilter && s.note).map(s => s.note.includes(' — ') ? s.note.split(' — ')[1] : s.note).filter(Boolean);
+          return [...new Set([...fromReq, ...fromSale])].sort();
+        }, [catFilter, requests, sales]) : allProjects;
+
+        React.useEffect(() => { setProjFilter(''); }, [catFilter]);
+
+        const currentProj = projFilter || filteredProjects[0] || '';
+
+        // เบิก PR
+        const reqItems = React.useMemo ? React.useMemo(() => {
+          if (!currentProj) return [];
+          const map = {};
+          requests.filter(r => r.dept === 'pr' && r.projectName === currentProj && (r.status === 'APPROVED' || r.status === 'DISPATCHED')).forEach(r => {
+            (r.items || []).forEach(i => { if (!map[i.productName]) map[i.productName] = 0; map[i.productName] += i.quantity; });
+          });
+          return Object.entries(map).sort((a,b) => b[1]-a[1]).map(([name,qty]) => ({name,qty}));
+        }, [currentProj, requests]) : [];
+
+        // ขาย
+        const saleItems = React.useMemo ? React.useMemo(() => {
+          if (!currentProj) return [];
+          const map = {};
+          (sales || []).filter(s => {
+            const proj = s.note?.includes(' — ') ? s.note.split(' — ')[1] : s.note;
+            return proj === currentProj;
+          }).forEach(s => {
+            (s.items || []).forEach(i => { if (!map[i.productName]) map[i.productName] = 0; map[i.productName] += i.quantity; });
+          });
+          return Object.entries(map).sort((a,b) => b[1]-a[1]).map(([name,qty]) => ({name,qty}));
+        }, [currentProj, sales]) : [];
+
+        const reqMax = Math.max(...reqItems.map(i=>i.qty), 1);
+        const saleMax = Math.max(...saleItems.map(i=>i.qty), 1);
+        const reqTotal = reqItems.reduce((s,i) => s+i.qty, 0);
+        const saleTotal = saleItems.reduce((s,i) => s+i.qty, 0);
+
+        if (allProjects.length === 0) return null;
+
+        return (
+          <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm space-y-4">
+            {/* Header + Filters */}
+            <div className="flex flex-wrap justify-between items-center gap-3">
+              <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
+                <BarChart2 size={16} className="text-[#f56522]" />
+                {lang === 'th' ? '📋 สรุปตามโครงการ' : '📋 Project Summary'}
+              </h4>
+              <div className="flex gap-2 flex-wrap">
+                {/* filter ประเภท */}
+                <select value={catFilter} onChange={e => setCatFilter(e.target.value)}
+                  className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer">
+                  <option value="">{lang === 'th' ? 'ทุกประเภท' : 'All Types'}</option>
+                  {CATS.map(c => <option key={c.id} value={c.id}>{lang === 'th' ? c.th : c.en}</option>)}
+                </select>
+                {/* filter ชื่อโครงการ */}
+                {filteredProjects.length > 0 && (
+                  <select value={currentProj} onChange={e => setProjFilter(e.target.value)}
+                    className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer max-w-[180px]">
+                    {filteredProjects.map(p => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                )}
+              </div>
+            </div>
+
+            {/* 2 กรอบแยก */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* กรอบเบิก PR */}
+              <div className="bg-slate-50 border border-slate-100 rounded-[16px] p-4">
+                <p className="text-[11px] font-black text-[#f56522] uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                  🔶 {lang === 'th' ? `เบิก PR · ${reqTotal} ชิ้น` : `PR Req · ${reqTotal} pcs`}
+                </p>
+                {reqItems.length === 0 ? (
+                  <p className="text-[11px] text-slate-300 py-3 text-center">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
+                ) : (
+                  <div className="space-y-2">
+                    {reqItems.map((item, i) => (
+                      <div key={i} className="flex items-center gap-2">
+                        <span className="text-[12px] font-semibold text-slate-700 flex-1 truncate">{item.name}</span>
+                        <div className="w-20 h-2 bg-slate-200 rounded-full overflow-hidden shrink-0">
+                          <div className="h-full bg-[#f56522] rounded-full" style={{ width: `${(item.qty/reqMax)*100}%` }} />
+                        </div>
+                        <span className="text-[12px] font-black font-mono text-[#f56522] shrink-0 w-10 text-right">{item.qty}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* กรอบขาย */}
+              <div className="bg-slate-50 border border-slate-100 rounded-[16px] p-4">
+                <p className="text-[11px] font-black text-blue-600 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                  🔷 {lang === 'th' ? `ขาย · ${saleTotal} ชิ้น` : `Sales · ${saleTotal} pcs`}
+                </p>
+                {saleItems.length === 0 ? (
+                  <p className="text-[11px] text-slate-300 py-3 text-center">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
+                ) : (
+                  <div className="space-y-2">
+                    {saleItems.map((item, i) => (
+                      <div key={i} className="flex items-center gap-2">
+                        <span className="text-[12px] font-semibold text-slate-700 flex-1 truncate">{item.name}</span>
+                        <div className="w-20 h-2 bg-slate-200 rounded-full overflow-hidden shrink-0">
+                          <div className="h-full bg-blue-500 rounded-full" style={{ width: `${(item.qty/saleMax)*100}%` }} />
+                        </div>
+                        <span className="text-[12px] font-black font-mono text-blue-600 shrink-0 w-10 text-right">{item.qty}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+
+
+
         {/* สินค้าที่เบิกรายแผนก + เดือน (filter อยู่ใน card) */}
         <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
           <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
@@ -358,147 +500,6 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           ))}
         </div>
       </div>
-
-      {/* ── สรุปตามโครงการ — filter ประเภท → ชื่อโครงการ, 2 กรอบแยก ── */}
-      {(() => {
-        const CATS = [
-          { id: 'training', th: 'อบรม', en: 'Training' },
-          { id: 'project',  th: 'โครงการ', en: 'Project' },
-          { id: 'roadtrip', th: 'Road Trip', en: 'Road Trip' },
-          { id: 'meeting',  th: 'ประชุม', en: 'Meeting' },
-          { id: 'other',    th: 'อื่นๆ', en: 'Other' },
-        ];
-        const [catFilter, setCatFilter] = React.useState('');
-        const [projFilter, setProjFilter] = React.useState('');
-
-        // รวม projects จาก requests PR + sales
-        const allProjReq = [...new Set(
-          requests.filter(r => r.dept === 'pr' && r.projectName && (r.status === 'APPROVED' || r.status === 'DISPATCHED')).map(r => r.projectName)
-        )];
-        const allProjSale = [...new Set(
-          (sales || []).filter(s => s.note).map(s => s.note.includes(' — ') ? s.note.split(' — ')[1] : s.note).filter(Boolean)
-        )];
-        const allProjects = [...new Set([...allProjReq, ...allProjSale])].sort();
-
-        // filter projects ตาม category
-        const filteredProjects = React.useMemo ? React.useMemo(() => {
-          if (!catFilter) return allProjects;
-          const catTh = CATS.find(c => c.id === catFilter)?.th || '';
-          const fromReq = requests.filter(r => r.dept === 'pr' && r.projectName && r.category === catFilter && (r.status === 'APPROVED' || r.status === 'DISPATCHED')).map(r => r.projectName);
-          const fromSale = (sales || []).filter(s => s.category === catFilter && s.note).map(s => s.note.includes(' — ') ? s.note.split(' — ')[1] : s.note).filter(Boolean);
-          return [...new Set([...fromReq, ...fromSale])].sort();
-        }, [catFilter, requests, sales]) : allProjects;
-
-        React.useEffect(() => { setProjFilter(''); }, [catFilter]);
-
-        const currentProj = projFilter || filteredProjects[0] || '';
-
-        // เบิก PR
-        const reqItems = React.useMemo ? React.useMemo(() => {
-          if (!currentProj) return [];
-          const map = {};
-          requests.filter(r => r.dept === 'pr' && r.projectName === currentProj && (r.status === 'APPROVED' || r.status === 'DISPATCHED')).forEach(r => {
-            (r.items || []).forEach(i => { if (!map[i.productName]) map[i.productName] = 0; map[i.productName] += i.quantity; });
-          });
-          return Object.entries(map).sort((a,b) => b[1]-a[1]).map(([name,qty]) => ({name,qty}));
-        }, [currentProj, requests]) : [];
-
-        // ขาย
-        const saleItems = React.useMemo ? React.useMemo(() => {
-          if (!currentProj) return [];
-          const map = {};
-          (sales || []).filter(s => {
-            const proj = s.note?.includes(' — ') ? s.note.split(' — ')[1] : s.note;
-            return proj === currentProj;
-          }).forEach(s => {
-            (s.items || []).forEach(i => { if (!map[i.productName]) map[i.productName] = 0; map[i.productName] += i.quantity; });
-          });
-          return Object.entries(map).sort((a,b) => b[1]-a[1]).map(([name,qty]) => ({name,qty}));
-        }, [currentProj, sales]) : [];
-
-        const reqMax = Math.max(...reqItems.map(i=>i.qty), 1);
-        const saleMax = Math.max(...saleItems.map(i=>i.qty), 1);
-        const reqTotal = reqItems.reduce((s,i) => s+i.qty, 0);
-        const saleTotal = saleItems.reduce((s,i) => s+i.qty, 0);
-
-        if (allProjects.length === 0) return null;
-
-        return (
-          <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm space-y-4">
-            {/* Header + Filters */}
-            <div className="flex flex-wrap justify-between items-center gap-3">
-              <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
-                <BarChart2 size={16} className="text-[#f56522]" />
-                {lang === 'th' ? '📋 สรุปตามโครงการ' : '📋 Project Summary'}
-              </h4>
-              <div className="flex gap-2 flex-wrap">
-                {/* filter ประเภท */}
-                <select value={catFilter} onChange={e => setCatFilter(e.target.value)}
-                  className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer">
-                  <option value="">{lang === 'th' ? 'ทุกประเภท' : 'All Types'}</option>
-                  {CATS.map(c => <option key={c.id} value={c.id}>{lang === 'th' ? c.th : c.en}</option>)}
-                </select>
-                {/* filter ชื่อโครงการ */}
-                {filteredProjects.length > 0 && (
-                  <select value={currentProj} onChange={e => setProjFilter(e.target.value)}
-                    className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer max-w-[180px]">
-                    {filteredProjects.map(p => <option key={p} value={p}>{p}</option>)}
-                  </select>
-                )}
-              </div>
-            </div>
-
-            {/* 2 กรอบแยก */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* กรอบเบิก PR */}
-              <div className="bg-orange-50 border border-orange-100 rounded-[16px] p-4">
-                <p className="text-[11px] font-black text-[#f56522] uppercase tracking-widest mb-3 flex items-center gap-1.5">
-                  🔶 {lang === 'th' ? `เบิก PR · ${reqTotal} ชิ้น` : `PR Req · ${reqTotal} pcs`}
-                </p>
-                {reqItems.length === 0 ? (
-                  <p className="text-[11px] text-slate-300 py-3 text-center">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
-                ) : (
-                  <div className="space-y-2">
-                    {reqItems.map((item, i) => (
-                      <div key={i} className="flex items-center gap-2">
-                        <span className="text-[12px] font-semibold text-slate-700 flex-1 truncate">{item.name}</span>
-                        <div className="w-20 h-2 bg-orange-100 rounded-full overflow-hidden shrink-0">
-                          <div className="h-full bg-[#f56522] rounded-full" style={{ width: `${(item.qty/reqMax)*100}%` }} />
-                        </div>
-                        <span className="text-[12px] font-black font-mono text-[#f56522] shrink-0 w-10 text-right">{item.qty}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* กรอบขาย */}
-              <div className="bg-blue-50 border border-blue-100 rounded-[16px] p-4">
-                <p className="text-[11px] font-black text-blue-600 uppercase tracking-widest mb-3 flex items-center gap-1.5">
-                  🔷 {lang === 'th' ? `ขาย · ${saleTotal} ชิ้น` : `Sales · ${saleTotal} pcs`}
-                </p>
-                {saleItems.length === 0 ? (
-                  <p className="text-[11px] text-slate-300 py-3 text-center">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
-                ) : (
-                  <div className="space-y-2">
-                    {saleItems.map((item, i) => (
-                      <div key={i} className="flex items-center gap-2">
-                        <span className="text-[12px] font-semibold text-slate-700 flex-1 truncate">{item.name}</span>
-                        <div className="w-20 h-2 bg-blue-100 rounded-full overflow-hidden shrink-0">
-                          <div className="h-full bg-blue-500 rounded-full" style={{ width: `${(item.qty/saleMax)*100}%` }} />
-                        </div>
-                        <span className="text-[12px] font-black font-mono text-blue-600 shrink-0 w-10 text-right">{item.qty}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-
 
 
       {/* ── ข้อ 2: Top แผนกที่เบิกบ่อย (จำนวนชิ้น) ── */}
