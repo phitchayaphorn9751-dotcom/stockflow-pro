@@ -139,16 +139,16 @@ export const RequestPage = ({
   return (
     <div className="max-w-6xl mx-auto animate-in fade-in duration-500 pb-20 space-y-5">
 
-      {/* Sale Confirm Modal */}
+      {/* Sale Summary Modal — เหมือนสรุปใบเบิก */}
       {showSaleConfirm && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[120] p-6">
-          <div className="bg-white rounded-[24px] p-8 w-full max-w-lg shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
-            <div className="flex justify-between items-center mb-6 shrink-0">
-              <h3 className="text-[18px] font-black uppercase tracking-widest flex items-center gap-3">
-                <ShoppingCart size={22} className="text-blue-500" />
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[120] p-6 animate-in fade-in font-sans">
+          <div className="bg-white rounded-[24px] p-10 w-full max-w-xl shadow-2xl relative text-slate-800 flex flex-col max-h-[90vh] overflow-hidden">
+            <div className="flex justify-between items-center mb-8 shrink-0">
+              <h3 className="text-xl font-black uppercase tracking-widest flex items-center gap-3">
+                <ShoppingCart size={24} className="text-[#f56522]" />
                 {lang === 'th' ? 'สรุปใบขาย' : 'Sale Summary'}
               </h3>
-              <button onClick={() => setShowSaleConfirm(false)} className="p-2 hover:bg-slate-50 rounded-xl text-slate-400"><X size={20} /></button>
+              <button onClick={() => setShowSaleConfirm(false)} className="p-2.5 hover:bg-slate-50 rounded-xl text-slate-400 transition-all"><X size={24} /></button>
             </div>
 
             {/* ข้อมูลสรุป — ซ้าย: ผู้ซื้อ+ผู้ขาย บนล่าง | ขวา: ประเภท+ชื่องาน บนล่าง */}
@@ -180,36 +180,36 @@ export const RequestPage = ({
             </div>
 
             {/* รายการสินค้า */}
-            <div className="space-y-2 overflow-y-auto flex-1 min-h-[100px] mb-4">
+            <div className="space-y-2.5 overflow-y-auto custom-scrollbar pr-2 flex-1 min-h-[120px]">
               {Object.entries(cart).map(([id, qty]) => {
                 const p = products.find(p => p.id === id); if (!p) return null;
                 return (
-                  <div key={id} className="flex items-center gap-3 p-3 bg-slate-50 rounded-[12px]">
-                    <div className="w-9 h-9 rounded-lg overflow-hidden bg-white border border-slate-100 shrink-0 flex items-center justify-center">
+                  <div key={id} className="flex items-center gap-3 p-3.5 bg-slate-50 rounded-[14px]">
+                    <div className="w-10 h-10 rounded-[10px] bg-white overflow-hidden flex items-center justify-center border border-slate-200 shrink-0">
                       {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <Package size={14} className="text-slate-300" />}
                     </div>
-                    <span className="flex-1 text-[13px] font-bold text-slate-800 truncate">{p.name}</span>
-                    <span className="text-[22px] font-black font-mono text-[#f56522] shrink-0">{qty}</span>
-                    <span className="text-[11px] text-slate-400">{p.unit}</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[13px] font-bold text-slate-800 truncate">{p.name}</p>
+                      <p className="text-[11px] font-semibold text-slate-400 font-mono">฿{(p.price * qty).toLocaleString()}</p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'th' ? 'จำนวน' : 'Qty'}</p>
+                      <p className="text-[24px] font-black font-mono text-[#f56522] leading-none">{qty}</p>
+                      <p className="text-[10px] font-semibold text-slate-400">{p.unit}</p>
+                    </div>
                   </div>
                 );
               })}
             </div>
 
-            {/* ยอดรวม */}
-            <div className="flex justify-between items-center border-t border-slate-100 pt-3 mb-5 shrink-0">
-              <span className="text-[12px] font-black text-slate-400 uppercase tracking-widest">{lang === 'th' ? 'รวมทั้งหมด' : 'Total'}</span>
-              <div className="text-right">
-                <span className="text-[20px] font-black font-mono text-slate-800">{cartItemCount}</span>
-                <span className="text-[12px] text-slate-400 ml-1">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
-                <span className="text-[13px] font-bold text-slate-400 font-mono ml-3">฿{cartTotalAmount.toLocaleString()}</span>
-              </div>
+            <div className="flex justify-between items-center border-t border-slate-100 mt-4 pt-4 shrink-0">
+              <span className="text-[11px] font-black uppercase text-slate-400 tracking-widest">{lang === 'th' ? 'ราคาสุทธิรวมทั้งหมด' : 'Net Total'}</span>
+              <span className="text-[15px] font-bold font-mono text-slate-500">฿{cartTotalAmount.toLocaleString()}</span>
             </div>
 
-            {/* ปุ่ม */}
-            <div className="flex gap-3 shrink-0">
+            <div className="flex gap-4 mt-6 shrink-0">
               <button onClick={() => setShowSaleConfirm(false)}
-                className="flex-1 py-4 rounded-[14px] font-black text-slate-400 bg-slate-50 hover:bg-slate-100 text-[12px] uppercase tracking-widest transition-all">
+                className="flex-1 py-5 rounded-[16px] font-black text-slate-400 bg-slate-50 hover:bg-slate-100 text-[12px] uppercase tracking-widest transition-all">
                 {lang === 'th' ? 'กลับไปแก้ไข' : 'Back'}
               </button>
               <button onClick={async () => {
@@ -223,9 +223,9 @@ export const RequestPage = ({
                 setCart({}); setBuyerName(''); setCategory(''); setEventName('');
                 setSaving(false); setShowSaleConfirm(false);
               }} disabled={saving}
-                className="flex-[2] py-4 bg-slate-900 hover:bg-black disabled:opacity-50 rounded-[14px] font-black text-white text-[12px] uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-2">
-                {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
-                {lang === 'th' ? 'ยืนยันการขาย' : 'Confirm Sale'}
+                className="flex-[2] bg-slate-900 hover:bg-black disabled:opacity-50 py-5 rounded-[16px] font-black text-white text-[12px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3">
+                {saving ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />}
+                {lang === 'th' ? 'ยืนยันและส่งใบขาย' : 'Confirm Sale'}
               </button>
             </div>
           </div>
