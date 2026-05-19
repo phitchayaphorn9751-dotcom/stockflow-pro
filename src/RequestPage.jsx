@@ -151,25 +151,31 @@ export const RequestPage = ({
               <button onClick={() => setShowSaleConfirm(false)} className="p-2 hover:bg-slate-50 rounded-xl text-slate-400"><X size={20} /></button>
             </div>
 
-            {/* ข้อมูลสรุป */}
-            <div className="grid grid-cols-2 gap-3 mb-5 pb-5 border-b border-slate-100 shrink-0">
-              <div className="bg-slate-50 rounded-[12px] p-3">
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'ผู้ซื้อ' : 'Buyer'}</p>
-                <p className="text-[14px] font-black text-slate-800">{buyerName}</p>
+            {/* ข้อมูลสรุป — ซ้าย: ผู้ซื้อ+ผู้ขาย บนล่าง | ขวา: ประเภท+ชื่องาน บนล่าง */}
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3 mb-5 pb-5 border-b border-slate-100 shrink-0">
+              {/* ซ้าย */}
+              <div className="space-y-3">
+                <div className="bg-slate-50 rounded-[12px] p-3">
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'ผู้ซื้อ' : 'Buyer'}</p>
+                  <p className="text-[14px] font-black text-slate-800">{buyerName}</p>
+                </div>
+                <div className="bg-slate-50 rounded-[12px] p-3">
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'ผู้ขาย' : 'Sold by'}</p>
+                  <p className="text-[14px] font-black text-slate-800">{userData?.name || user?.email}</p>
+                </div>
               </div>
-              <div className="bg-slate-50 rounded-[12px] p-3">
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'ผู้ขาย' : 'Sold by'}</p>
-                <p className="text-[14px] font-black text-slate-800">{userData?.name || user?.email}</p>
-              </div>
-              <div className="bg-blue-50 rounded-[12px] p-3">
-                <p className="text-[10px] font-black text-blue-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'ประเภท' : 'Category'}</p>
-                <p className="text-[13px] font-black text-blue-700">
-                  {CATEGORIES.find(c => c.id === category)?.[lang === 'th' ? 'th' : 'en'] || category}
-                </p>
-              </div>
-              <div className="bg-blue-50 rounded-[12px] p-3">
-                <p className="text-[10px] font-black text-blue-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'ชื่องาน/โครงการ' : 'Event/Project'}</p>
-                <p className="text-[13px] font-black text-blue-700">{eventName}</p>
+              {/* ขวา */}
+              <div className="space-y-3">
+                <div className="bg-blue-50 rounded-[12px] p-3">
+                  <p className="text-[10px] font-black text-blue-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'ประเภท' : 'Category'}</p>
+                  <p className="text-[14px] font-black text-blue-700">
+                    {CATEGORIES.find(c => c.id === category)?.[lang === 'th' ? 'th' : 'en'] || category}
+                  </p>
+                </div>
+                <div className="bg-blue-50 rounded-[12px] p-3">
+                  <p className="text-[10px] font-black text-blue-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'ชื่องาน/โครงการ' : 'Event/Project'}</p>
+                  <p className="text-[14px] font-black text-blue-700">{eventName}</p>
+                </div>
               </div>
             </div>
 
@@ -424,24 +430,6 @@ export const RequestPage = ({
         </div>
       )}
 
-      {/* ปุ่มยืนยันการขาย → เปิด summary modal */}
-      {mode === 'sale' && cartItemCount > 0 && (
-        <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-40 w-full max-w-sm px-4">
-          <button onClick={() => {
-            const newErrors = {};
-            if (!buyerName.trim()) newErrors.buyerName = lang === 'th' ? 'กรุณาระบุชื่อผู้ซื้อ' : 'Buyer name required';
-            if (!category) newErrors.category = lang === 'th' ? 'กรุณาเลือกประเภท' : 'Select category';
-            if (!eventName.trim()) newErrors.eventName = lang === 'th' ? 'กรุณาระบุชื่องาน' : 'Event name required';
-            if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
-            setErrors({});
-            setShowSaleConfirm(true);
-          }}
-            className="w-full px-6 py-4 bg-slate-900 hover:bg-black text-white font-black rounded-full text-[13px] uppercase tracking-widest transition-all active:scale-95 shadow-xl flex items-center justify-center gap-2">
-            <Save size={16} />
-            {lang === 'th' ? `วจสอบและส่งใบเบิก` : `Review & Confirm`}
-          </button>
-        </div>
-      )}
     </div>
   );
 };
