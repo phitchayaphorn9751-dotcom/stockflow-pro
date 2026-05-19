@@ -29,6 +29,7 @@ export const RequestPage = ({
   const [eventName, setEventName] = React.useState('');
   const [errors, setErrors] = React.useState({});
   const [saving, setSaving] = React.useState(false);
+  const [showSaleConfirm, setShowSaleConfirm] = React.useState(false);
   // POS popup
   const [posModal, setPosModal] = React.useState({ open: false, product: null, qty: 1 });
 
@@ -138,7 +139,92 @@ export const RequestPage = ({
   return (
     <div className="max-w-6xl mx-auto animate-in fade-in duration-500 pb-20 space-y-5">
 
-      {/* POS Popup Modal */}
+      {/* Sale Confirm Modal */}
+      {showSaleConfirm && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[120] p-6">
+          <div className="bg-white rounded-[24px] p-8 w-full max-w-lg shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
+            <div className="flex justify-between items-center mb-6 shrink-0">
+              <h3 className="text-[18px] font-black uppercase tracking-widest flex items-center gap-3">
+                <ShoppingCart size={22} className="text-blue-500" />
+                {lang === 'th' ? 'สรุปใบขาย' : 'Sale Summary'}
+              </h3>
+              <button onClick={() => setShowSaleConfirm(false)} className="p-2 hover:bg-slate-50 rounded-xl text-slate-400"><X size={20} /></button>
+            </div>
+
+            {/* ข้อมูลสรุป */}
+            <div className="grid grid-cols-2 gap-3 mb-5 pb-5 border-b border-slate-100 shrink-0">
+              <div className="bg-slate-50 rounded-[12px] p-3">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'ผู้ซื้อ' : 'Buyer'}</p>
+                <p className="text-[14px] font-black text-slate-800">{buyerName}</p>
+              </div>
+              <div className="bg-slate-50 rounded-[12px] p-3">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'ผู้ขาย' : 'Sold by'}</p>
+                <p className="text-[14px] font-black text-slate-800">{userData?.name || user?.email}</p>
+              </div>
+              <div className="bg-blue-50 rounded-[12px] p-3">
+                <p className="text-[10px] font-black text-blue-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'ประเภท' : 'Category'}</p>
+                <p className="text-[13px] font-black text-blue-700">
+                  {CATEGORIES.find(c => c.id === category)?.[lang === 'th' ? 'th' : 'en'] || category}
+                </p>
+              </div>
+              <div className="bg-blue-50 rounded-[12px] p-3">
+                <p className="text-[10px] font-black text-blue-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'ชื่องาน/โครงการ' : 'Event/Project'}</p>
+                <p className="text-[13px] font-black text-blue-700">{eventName}</p>
+              </div>
+            </div>
+
+            {/* รายการสินค้า */}
+            <div className="space-y-2 overflow-y-auto flex-1 min-h-[100px] mb-4">
+              {Object.entries(cart).map(([id, qty]) => {
+                const p = products.find(p => p.id === id); if (!p) return null;
+                return (
+                  <div key={id} className="flex items-center gap-3 p-3 bg-slate-50 rounded-[12px]">
+                    <div className="w-9 h-9 rounded-lg overflow-hidden bg-white border border-slate-100 shrink-0 flex items-center justify-center">
+                      {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <Package size={14} className="text-slate-300" />}
+                    </div>
+                    <span className="flex-1 text-[13px] font-bold text-slate-800 truncate">{p.name}</span>
+                    <span className="text-[22px] font-black font-mono text-[#f56522] shrink-0">{qty}</span>
+                    <span className="text-[11px] text-slate-400">{p.unit}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* ยอดรวม */}
+            <div className="flex justify-between items-center border-t border-slate-100 pt-3 mb-5 shrink-0">
+              <span className="text-[12px] font-black text-slate-400 uppercase tracking-widest">{lang === 'th' ? 'รวมทั้งหมด' : 'Total'}</span>
+              <div className="text-right">
+                <span className="text-[20px] font-black font-mono text-slate-800">{cartItemCount}</span>
+                <span className="text-[12px] text-slate-400 ml-1">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+                <span className="text-[13px] font-bold text-slate-400 font-mono ml-3">฿{cartTotalAmount.toLocaleString()}</span>
+              </div>
+            </div>
+
+            {/* ปุ่ม */}
+            <div className="flex gap-3 shrink-0">
+              <button onClick={() => setShowSaleConfirm(false)}
+                className="flex-1 py-4 rounded-[14px] font-black text-slate-400 bg-slate-50 hover:bg-slate-100 text-[12px] uppercase tracking-widest transition-all">
+                {lang === 'th' ? 'กลับไปแก้ไข' : 'Back'}
+              </button>
+              <button onClick={async () => {
+                setSaving(true);
+                const note = [CATEGORIES.find(c => c.id === category)?.[lang === 'th' ? 'th' : 'en'], eventName].filter(Boolean).join(' — ');
+                const items = Object.entries(cart).map(([id, qty]) => {
+                  const p = products.find(p => p.id === id);
+                  return { productId: id, productName: p.name, quantity: qty, price: p.price, totalPrice: p.price * qty, unit: p.unit };
+                });
+                await onSaveSale({ buyerName, items, totalAmount: cartTotalAmount, totalQty: cartItemCount, note, category, soldBy: userData?.name || user?.email || 'Admin' });
+                setCart({}); setBuyerName(''); setCategory(''); setEventName('');
+                setSaving(false); setShowSaleConfirm(false);
+              }} disabled={saving}
+                className="flex-[2] py-4 bg-slate-900 hover:bg-black disabled:opacity-50 rounded-[14px] font-black text-white text-[12px] uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-2">
+                {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                {lang === 'th' ? 'ยืนยันการขาย' : 'Confirm Sale'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {posModal.open && posModal.product && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[120] p-6">
           <div className="bg-white rounded-[28px] p-8 w-full max-w-sm shadow-2xl relative text-slate-800">
@@ -338,13 +424,21 @@ export const RequestPage = ({
         </div>
       )}
 
-      {/* ปุ่มยืนยันการขาย */}
+      {/* ปุ่มยืนยันการขาย → เปิด summary modal */}
       {mode === 'sale' && cartItemCount > 0 && (
         <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-40 w-full max-w-sm px-4">
-          <button onClick={handleSaveSale} disabled={saving}
-            className="w-full px-6 py-4 bg-slate-900 hover:bg-black disabled:opacity-40 text-white font-black rounded-full text-[13px] uppercase tracking-widest transition-all active:scale-95 shadow-xl flex items-center justify-center gap-2">
-            {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-            {lang === 'th' ? `บันทึกการขาย · ${cartItemCount} ชิ้น · ฿${cartTotalAmount.toLocaleString()}` : `Save · ${cartItemCount} pcs`}
+          <button onClick={() => {
+            const newErrors = {};
+            if (!buyerName.trim()) newErrors.buyerName = lang === 'th' ? 'กรุณาระบุชื่อผู้ซื้อ' : 'Buyer name required';
+            if (!category) newErrors.category = lang === 'th' ? 'กรุณาเลือกประเภท' : 'Select category';
+            if (!eventName.trim()) newErrors.eventName = lang === 'th' ? 'กรุณาระบุชื่องาน' : 'Event name required';
+            if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
+            setErrors({});
+            setShowSaleConfirm(true);
+          }}
+            className="w-full px-6 py-4 bg-slate-900 hover:bg-black text-white font-black rounded-full text-[13px] uppercase tracking-widest transition-all active:scale-95 shadow-xl flex items-center justify-center gap-2">
+            <Save size={16} />
+            {lang === 'th' ? `วจสอบและส่งใบเบิก` : `Review & Confirm`}
           </button>
         </div>
       )}

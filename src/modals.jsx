@@ -388,13 +388,14 @@ export const RejectModal = ({ rejectModal, rejectReason, setRejectReason, onClos
 // ============================================
 // Cart Summary Modal
 // ============================================
-export const CartSummaryModal = ({ show, cart, products, cartTotalAmount, userData, departments, processing, onClose, onSubmit, t, lang }) => {
+export const CartSummaryModal = ({ show, cart, products, cartTotalAmount, userData, departments, processing, onClose, onSubmit, t, lang, saleMode, saleData }) => {
   const [projectName, setProjectName] = React.useState('');
   const [error, setError] = React.useState('');
 
   if (!show) return null;
 
   const handleSubmit = () => {
+    if (saleMode) { onSubmit(projectName); return; }
     if (!projectName.trim()) {
       setError(lang === 'th' ? 'กรุณาระบุเหตุผล/ชื่อโครงการ' : 'Please enter a reason/project name');
       return;
@@ -403,35 +404,73 @@ export const CartSummaryModal = ({ show, cart, products, cartTotalAmount, userDa
     onSubmit(projectName.trim());
   };
 
+  const CATEGORIES = {
+    training: 'อบรม', project: 'โครงการ', roadtrip: 'Road Trip', meeting: 'ประชุม', other: 'อื่นๆ'
+  };
+
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[120] p-6 animate-in fade-in font-sans">
-      <div className="bg-white rounded-[24px] p-10 w-full max-w-xl shadow-2xl relative text-slate-800 flex flex-col max-h-[90vh] overflow-hidden">
-        <div className="flex justify-between items-center mb-8 shrink-0">
-          <h3 className="text-xl font-black uppercase tracking-widest flex items-center gap-3"><ClipboardList size={24} className="text-[#f56522]" /> {t.summaryTitle}</h3>
+      <div className="bg-white rounded-[24px] p-8 w-full max-w-xl shadow-2xl relative text-slate-800 flex flex-col max-h-[90vh] overflow-hidden">
+        <div className="flex justify-between items-center mb-6 shrink-0">
+          <h3 className="text-xl font-black uppercase tracking-widest flex items-center gap-3">
+            <ClipboardList size={24} className={saleMode ? 'text-blue-500' : 'text-[#f56522]'} />
+            {saleMode ? (lang === 'th' ? 'สรุปใบขาย' : 'Sale Summary') : t.summaryTitle}
+          </h3>
           <button onClick={onClose} className="p-2.5 hover:bg-slate-50 rounded-xl text-slate-400 transition-all"><X size={24} /></button>
         </div>
-        <div className="flex gap-6 mb-6 border-b border-slate-100 pb-6 shrink-0">
-          <div className="space-y-1"><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t.fullname}</p><p className="text-sm font-black uppercase">{userData?.name}</p></div>
-          <div className="space-y-1 border-l border-slate-100 pl-6"><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t.dept}</p><p className="text-sm font-black text-[#f56522] uppercase">{departments[userData?.dept]?.name || userData?.dept}</p></div>
-        </div>
 
-        {/* ช่องบังคับกรอกเหตุผล/โครงการ */}
-        <div className="mb-4 shrink-0">
-          <label className="block text-[11px] font-black text-slate-700 uppercase tracking-widest mb-2 flex items-center gap-1">
-            {lang === 'th' ? '📋 เหตุผล / ชื่อโครงการ' : '📋 Reason / Project Name'}
-            <span className="text-rose-500 ml-1">*</span>
-          </label>
-          <input
-            type="text"
-            value={projectName}
-            onChange={e => { setProjectName(e.target.value); setError(''); }}
-            placeholder={lang === 'th' ? 'เช่น งาน Road Trip รร.XXX / ประชุมประจำเดือน...' : 'e.g. Road Trip Event / Monthly Meeting...'}
-            className={`w-full px-4 py-3 rounded-[12px] border text-[13px] font-semibold outline-none transition-all
-              ${error ? 'border-rose-400 bg-rose-50 focus:border-rose-500' : 'border-slate-200 bg-slate-50 focus:border-[#f56522] focus:ring-2 focus:ring-orange-100'}`}
-          />
-          {error && <p className="text-[11px] text-rose-500 font-semibold mt-1">{error}</p>}
-        </div>
+        {/* ถ้าเป็น sale mode แสดงข้อมูลสรุปล้วน */}
+        {saleMode && saleData ? (
+          <div className="shrink-0 mb-4">
+            {/* ผู้ซื้อ + ผู้ขาย */}
+            <div className="grid grid-cols-2 gap-3 mb-4 pb-4 border-b border-slate-100">
+              <div>
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">ผู้ซื้อ</p>
+                <p className="text-[15px] font-black text-slate-800">{saleData.buyerName}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">ผู้ขาย</p>
+                <p className="text-[15px] font-black text-slate-800">{saleData.soldBy}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">ประเภท</p>
+                <p className="text-[13px] font-bold text-blue-600">{CATEGORIES[saleData.category] || saleData.category}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">ชื่องาน/โครงการ</p>
+                <p className="text-[13px] font-bold text-slate-700">{saleData.eventName}</p>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* เบิกปกติ — แสดงชื่อ + แผนก */}
+            <div className="flex gap-6 mb-4 border-b border-slate-100 pb-4 shrink-0">
+              <div className="space-y-1">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t.fullname}</p>
+                <p className="text-sm font-black uppercase">{userData?.name}</p>
+              </div>
+              <div className="space-y-1 border-l border-slate-100 pl-6">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t.dept}</p>
+                <p className="text-sm font-black text-[#f56522] uppercase">{departments[userData?.dept]?.name || userData?.dept}</p>
+              </div>
+            </div>
+            {/* ช่องกรอกเหตุผล */}
+            <div className="mb-4 shrink-0">
+              <label className="block text-[11px] font-black text-slate-700 uppercase tracking-widest mb-2 flex items-center gap-1">
+                {lang === 'th' ? '📋 เหตุผล / ชื่อโครงการ' : '📋 Reason / Project Name'}
+                <span className="text-rose-500 ml-1">*</span>
+              </label>
+              <input type="text" value={projectName} onChange={e => { setProjectName(e.target.value); setError(''); }}
+                placeholder={lang === 'th' ? 'เช่น งาน Road Trip รร.XXX / ประชุมประจำเดือน...' : 'e.g. Road Trip Event / Monthly Meeting...'}
+                className={`w-full px-4 py-3 rounded-[12px] border text-[13px] font-semibold outline-none transition-all
+                  ${error ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522] focus:ring-2 focus:ring-orange-100'}`} />
+              {error && <p className="text-[11px] text-rose-500 font-semibold mt-1">{error}</p>}
+            </div>
+          </>
+        )}
 
+        {/* รายการสินค้า */}
         <div className="space-y-2.5 overflow-y-auto custom-scrollbar pr-2 flex-1 min-h-[120px]">
           {Object.keys(cart).map(id => {
             const p = products.find(prod => prod.id === id); if (!p) return null;
@@ -454,6 +493,7 @@ export const CartSummaryModal = ({ show, cart, products, cartTotalAmount, userDa
             );
           })}
         </div>
+
         <div className="flex justify-between items-center border-t border-slate-100 mt-4 pt-4 shrink-0">
           <span className="text-[11px] font-black uppercase text-slate-400 tracking-widest">{t.netSummary}</span>
           <span className="text-[15px] font-bold font-mono text-slate-500">฿{cartTotalAmount.toLocaleString()}</span>
