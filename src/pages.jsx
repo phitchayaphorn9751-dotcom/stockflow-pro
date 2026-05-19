@@ -361,77 +361,131 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
 
       {/* ── สรุปการขาย vs เบิก (PR budget) ── */}
       {(() => {
-        const totalSalesAmt = (sales || []).reduce((s, sale) => s + (sale.totalAmount || 0), 0);
+        const [saleFilter, setSaleFilter] = React.useState('all');
+
+        const CATEGORIES = [
+          { id: 'all', th: 'ทั้งหมด', en: 'All' },
+          { id: 'training', th: 'อบรม', en: 'Training' },
+          { id: 'project', th: 'โครงการ', en: 'Project' },
+          { id: 'roadtrip', th: 'Road Trip', en: 'Road Trip' },
+          { id: 'meeting', th: 'ประชุม', en: 'Meeting' },
+          { id: 'other', th: 'อื่นๆ', en: 'Other' },
+        ];
+
+        const filteredSales = (sales || []).filter(s => saleFilter === 'all' || s.category === saleFilter);
+        const totalSalesAmt = filteredSales.reduce((s, sale) => s + (sale.totalAmount || 0), 0);
+        const totalSalesQty = filteredSales.reduce((s, sale) => s + (sale.totalQty || 0), 0);
         const totalReqAmt = requests.filter(r =>
           r.dept === 'pr' && (r.status === 'APPROVED' || r.status === 'DISPATCHED')
         ).reduce((s, r) => s + (r.totalPrice || 0), 0);
-        const prQuota = Object.values(yearlyQuotas || {}).find(q => q.deptId === 'pr' && String(q.yearKey) === currentYearKey)?.quota || 0;
         const totalUsed = totalSalesAmt + totalReqAmt;
         const pctReq = totalUsed > 0 ? (totalReqAmt / totalUsed) * 100 : 0;
         const pctSales = totalUsed > 0 ? (totalSalesAmt / totalUsed) * 100 : 0;
+        const prQuota = Object.values(yearlyQuotas || {}).find(q => q.deptId === 'pr' && String(q.yearKey) === currentYearKey)?.quota || 0;
+
+        // สรุปตามประเภท
+        const catSummary = CATEGORIES.slice(1).map(c => ({
+          ...c,
+          qty: (sales || []).filter(s => s.category === c.id).reduce((s, sale) => s + (sale.totalQty || 0), 0),
+          amt: (sales || []).filter(s => s.category === c.id).reduce((s, sale) => s + (sale.totalAmount || 0), 0),
+        })).filter(c => c.qty > 0);
 
         return (
-          <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
-            <div className="flex justify-between items-center mb-5">
+          <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm space-y-5">
+            {/* Header */}
+            <div className="flex justify-between items-center">
               <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
                 <BarChart2 size={16} className="text-[#f56522]" />
-                {lang === 'th' ? 'งบ PR — เบิกใช้ vs ขาย' : 'PR Budget — Requisitions vs Sales'}
+                {lang === 'th' ? 'งบ PR — เบิก vs ขาย' : 'PR Budget — Req vs Sales'}
               </h4>
-              <button onClick={() => { setActiveTab('sales'); setIsSidebarOpen(false); }}
+              <button onClick={() => { setActiveTab('catalog'); setIsSidebarOpen(false); }}
                 className="text-[10px] font-black text-slate-400 hover:text-[#f56522] uppercase tracking-widest">
-                {lang === 'th' ? 'ดูรายการขาย →' : 'View Sales →'}
+                {lang === 'th' ? 'บันทึกการขาย →' : 'Record Sale →'}
               </button>
             </div>
 
-            {/* Summary numbers */}
-            <div className="grid grid-cols-2 gap-4 mb-4">
+            {/* Stats */}
+            <div className="grid grid-cols-3 gap-3">
               <div className="p-3 bg-orange-50 rounded-[12px]">
-                <p className="text-[10px] font-black text-[#f56522] uppercase mb-1">🔶 {lang === 'th' ? 'เบิกใช้' : 'Requisitions'}</p>
-                <p className="text-[18px] font-black font-mono text-[#f56522]">฿{totalReqAmt.toLocaleString()}</p>
+                <p className="text-[9px] font-black text-[#f56522] uppercase mb-1">🔶 {lang === 'th' ? 'เบิกใช้' : 'Requisitions'}</p>
+                <p className="text-[16px] font-black font-mono text-[#f56522]">฿{totalReqAmt.toLocaleString()}</p>
               </div>
               <div className="p-3 bg-blue-50 rounded-[12px]">
-                <p className="text-[10px] font-black text-blue-500 uppercase mb-1">🔷 {lang === 'th' ? 'ขาย' : 'Sales'}</p>
-                <p className="text-[18px] font-black font-mono text-blue-600">฿{totalSalesAmt.toLocaleString()}</p>
+                <p className="text-[9px] font-black text-blue-500 uppercase mb-1">🔷 {lang === 'th' ? 'ขาย' : 'Sales'}</p>
+                <p className="text-[16px] font-black font-mono text-blue-600">฿{(sales || []).reduce((s, sale) => s + (sale.totalAmount || 0), 0).toLocaleString()}</p>
               </div>
+              {prQuota > 0 && (
+                <div className="p-3 bg-slate-50 rounded-[12px]">
+                  <p className="text-[9px] font-black text-slate-400 uppercase mb-1">{lang === 'th' ? 'คงเหลือ' : 'Remaining'}</p>
+                  <p className={`text-[16px] font-black font-mono ${prQuota - totalUsed < 0 ? 'text-rose-500' : 'text-emerald-600'}`}>
+                    ฿{(prQuota - totalUsed).toLocaleString()}
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Stacked bar */}
-            <div className="mb-4">
-              <div className="h-4 bg-slate-100 rounded-full overflow-hidden flex">
+            <div>
+              <div className="h-3 bg-slate-100 rounded-full overflow-hidden flex">
                 <div className="h-full bg-[#f56522] transition-all" style={{ width: `${pctReq}%` }} />
                 <div className="h-full bg-blue-400 transition-all" style={{ width: `${pctSales}%` }} />
               </div>
-              <div className="flex justify-between text-[10px] text-slate-400 mt-1">
-                <span>{lang === 'th' ? 'รวมใช้ไป' : 'Total'}: ฿{totalUsed.toLocaleString()}</span>
-                {prQuota > 0 && <span>{lang === 'th' ? 'โควต้า PR' : 'PR Quota'}: ฿{prQuota.toLocaleString()}</span>}
+              <div className="flex gap-4 mt-1.5">
+                <span className="text-[10px] text-slate-400 flex items-center gap-1"><span className="w-2 h-2 bg-[#f56522] rounded-sm inline-block" />{lang === 'th' ? 'เบิกใช้' : 'Req'}</span>
+                <span className="text-[10px] text-slate-400 flex items-center gap-1"><span className="w-2 h-2 bg-blue-400 rounded-sm inline-block" />{lang === 'th' ? 'ขาย' : 'Sales'}</span>
               </div>
             </div>
 
-            {/* ประวัติการขายล่าสุด */}
+            {/* สรุปตามประเภท */}
+            {catSummary.length > 0 && (
+              <div>
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">{lang === 'th' ? 'ยอดขายตามประเภท' : 'Sales by Category'}</p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {catSummary.map(c => (
+                    <div key={c.id} className="p-3 bg-blue-50 rounded-[12px] border border-blue-100">
+                      <p className="text-[10px] font-black text-blue-600 uppercase mb-1">{lang === 'th' ? c.th : c.en}</p>
+                      <p className="text-[15px] font-black font-mono text-slate-800">{c.qty} <span className="text-[11px] text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span></p>
+                      <p className="text-[11px] font-bold font-mono text-blue-500">฿{c.amt.toLocaleString()}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Filter + ประวัติการขาย */}
             {(sales || []).length > 0 && (
               <div>
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
-                  {lang === 'th' ? 'การขายล่าสุด' : 'Recent Sales'}
-                </p>
-                <div className="space-y-2">
-                  {[...(sales || [])].sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0)).slice(0, 4).map(sale => (
-                    <div key={sale.id} className="flex justify-between items-center p-3 bg-blue-50 rounded-[12px]">
+                <div className="flex justify-between items-center mb-2">
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{lang === 'th' ? 'ประวัติการขาย' : 'Sales History'}</p>
+                  <select value={saleFilter} onChange={e => setSaleFilter(e.target.value)}
+                    className="text-[11px] font-bold bg-slate-50 border border-slate-200 rounded-[8px] px-2 py-1.5 outline-none focus:border-[#f56522] cursor-pointer">
+                    {CATEGORIES.map(c => <option key={c.id} value={c.id}>{lang === 'th' ? c.th : c.en}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-2 max-h-48 overflow-y-auto custom-scrollbar">
+                  {filteredSales.length === 0 ? (
+                    <p className="text-[11px] text-slate-300 text-center py-4">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
+                  ) : [...filteredSales].sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0)).map(sale => (
+                    <div key={sale.id} className="flex justify-between items-start p-3 bg-blue-50 rounded-[12px]">
                       <div className="overflow-hidden flex-1 min-w-0">
                         <p className="text-[12px] font-bold text-slate-800 truncate">{sale.buyerName}</p>
-                        {sale.note && <p className="text-[10px] text-blue-500 font-semibold truncate">📋 {sale.note}</p>}
-                        <p className="text-[10px] text-slate-400 truncate">
-                          {(sale.items || []).map(i => `${i.productName} ×${i.quantity}`).join(', ')}
-                        </p>
+                        <p className="text-[10px] text-blue-500 font-semibold truncate">📋 {sale.note}</p>
+                        <p className="text-[10px] text-slate-400 truncate">{(sale.items || []).map(i => `${i.productName} ×${i.quantity}`).join(', ')}</p>
+                        {sale.soldBy && <p className="text-[9px] text-slate-300 font-semibold mt-0.5">ผู้ขาย: {sale.soldBy}</p>}
                       </div>
                       <div className="text-right shrink-0 ml-3">
                         <p className="text-[13px] font-black font-mono text-blue-600">฿{sale.totalAmount?.toLocaleString()}</p>
-                        <p className="text-[10px] text-slate-400">
-                          {sale.timestamp?.seconds ? new Date(sale.timestamp.seconds*1000).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : '-'}
-                        </p>
+                        <p className="text-[9px] text-slate-400">{sale.timestamp?.seconds ? new Date(sale.timestamp.seconds*1000).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : '-'}</p>
                       </div>
                     </div>
                   ))}
                 </div>
+                {filteredSales.length > 0 && (
+                  <div className="flex justify-between items-center mt-2 pt-2 border-t border-slate-100 text-[11px] font-bold text-slate-500">
+                    <span>{filteredSales.length} {lang === 'th' ? 'รายการ' : 'transactions'}</span>
+                    <span>{totalSalesQty} {lang === 'th' ? 'ชิ้น' : 'pcs'} · ฿{totalSalesAmt.toLocaleString()}</span>
+                  </div>
+                )}
               </div>
             )}
           </div>

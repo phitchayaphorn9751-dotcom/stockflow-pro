@@ -61,7 +61,9 @@ export const RequestPage = ({
   };
 
   const confirmPosModal = () => {
-    const { product: p, qty } = posModal;
+    const { product: p } = posModal;
+    const qty = parseInt(posModal.qty) || 1;
+    if (qty < 1 || qty > p.stock) return;
     setCart(prev => ({ ...prev, [p.id]: qty }));
     setIsCartOpen(true);
     setPosModal({ open: false, product: null, qty: 1 });
@@ -164,12 +166,17 @@ export const RequestPage = ({
                 className="w-12 h-12 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 transition-all active:scale-95">
                 <Minus size={18} />
               </button>
-              <input type="number" value={posModal.qty} min={1} max={posModal.product.stock}
+              <input type="number" value={posModal.qty}
                 onChange={e => {
-                  let v = parseInt(e.target.value) || 1;
-                  if (v < 1) v = 1;
+                  const val = e.target.value;
+                  if (val === '' || val === '0') { setPosModal(p => ({ ...p, qty: '' })); return; }
+                  let v = parseInt(val);
+                  if (isNaN(v) || v < 1) v = 1;
                   if (v > posModal.product.stock) v = posModal.product.stock;
                   setPosModal(p => ({ ...p, qty: v }));
+                }}
+                onBlur={e => {
+                  if (!posModal.qty || posModal.qty < 1) setPosModal(p => ({ ...p, qty: 1 }));
                 }}
                 className="w-20 text-center text-[28px] font-black font-mono text-slate-800 border-b-2 border-[#f56522] outline-none bg-transparent" />
               <button onClick={() => setPosModal(p => ({ ...p, qty: Math.min(p.product.stock, p.qty + 1) }))}
