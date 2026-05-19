@@ -121,6 +121,10 @@ export const useAppData = (db, user, userData, fbFunctions) => {
       collection(db, 'artifacts', APP_ID, 'public', 'data', 'archivedProducts'),
       (s) => setArchivedProducts(s.docs.map(d => ({ id: d.id, ...d.data() })))
     );
+    const unsubBudgetHistory = onSnapshot(
+      collection(db, 'artifacts', APP_ID, 'public', 'data', 'budgetHistory'),
+      (s) => setBudgetHistory(s.docs.map(d => ({ id: d.id, ...d.data() })))
+    );
     const unsubSales = onSnapshot(
       collection(db, 'artifacts', APP_ID, 'public', 'data', 'sales'),
       (s) => setSales(s.docs.map(d => ({ id: d.id, ...d.data() })))

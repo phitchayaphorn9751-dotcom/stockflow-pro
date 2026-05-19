@@ -79,7 +79,6 @@ const App = () => {
   const [rejectReason, setRejectReason] = useState('');
 
   // POS / Cart state
-  const [sales, setSales] = useState([]);
   const [proxyUser, setProxyUser] = useState(null); // admin เบิกแทนคนอื่น
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [posSearch, setPosSearch] = useState('');
