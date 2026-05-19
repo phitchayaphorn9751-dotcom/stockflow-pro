@@ -125,7 +125,6 @@ export const useAppData = (db, user, userData, fbFunctions) => {
       collection(db, 'artifacts', APP_ID, 'public', 'data', 'sales'),
       (s) => setSales(s.docs.map(d => ({ id: d.id, ...d.data() })))
     );
-  
 
     let unsubUsers = () => {};
     if (userData?.dept === 'pr') {
@@ -142,3 +141,4 @@ export const useAppData = (db, user, userData, fbFunctions) => {
   }, [user, db, userData, fbFunctions]);
 
   return { products, requests, departments, allUsers, yearlyQuotas, archivedProducts, budgetHistory, sales };
+};
