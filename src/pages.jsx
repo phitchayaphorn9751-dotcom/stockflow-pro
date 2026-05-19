@@ -230,7 +230,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           )}
         </div>
 
-      {/* ── สรุปตามโครงการ — filter ประเภท → ชื่อโครงการ, 2 กรอบแยก ── */}
+      {/* ── สรุปตามโครงการ เบิก PR ── */}
       {(() => {
         const CATS = [
           { id: 'training', th: 'อบรม', en: 'Training' },
@@ -242,29 +242,16 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         const [catFilter, setCatFilter] = React.useState('');
         const [projFilter, setProjFilter] = React.useState('');
 
-        // รวม projects จาก requests PR + sales
         const allProjReq = [...new Set(
           requests.filter(r => r.dept === 'pr' && r.projectName && (r.status === 'APPROVED' || r.status === 'DISPATCHED')).map(r => r.projectName)
-        )];
-        const allProjSale = [...new Set(
-          (sales || []).filter(s => s.note).map(s => s.note.includes(' — ') ? s.note.split(' — ')[1] : s.note).filter(Boolean)
-        )];
-        const allProjects = [...new Set([...allProjReq, ...allProjSale])].sort();
+        )].sort();
 
-        // filter projects ตาม category
-        const filteredProjects = React.useMemo ? React.useMemo(() => {
-          if (!catFilter) return allProjects;
-          const catTh = CATS.find(c => c.id === catFilter)?.th || '';
-          const fromReq = requests.filter(r => r.dept === 'pr' && r.projectName && r.category === catFilter && (r.status === 'APPROVED' || r.status === 'DISPATCHED')).map(r => r.projectName);
-          const fromSale = (sales || []).filter(s => s.category === catFilter && s.note).map(s => s.note.includes(' — ') ? s.note.split(' — ')[1] : s.note).filter(Boolean);
-          return [...new Set([...fromReq, ...fromSale])].sort();
-        }, [catFilter, requests, sales]) : allProjects;
-
-        React.useEffect(() => { setProjFilter(''); }, [catFilter]);
+        const filteredProjects = !catFilter ? allProjReq : [...new Set(
+          requests.filter(r => r.dept === 'pr' && r.projectName && r.category === catFilter && (r.status === 'APPROVED' || r.status === 'DISPATCHED')).map(r => r.projectName)
+        )].sort();
 
         const currentProj = projFilter || filteredProjects[0] || '';
 
-        // เบิก PR
         const reqItems = React.useMemo ? React.useMemo(() => {
           if (!currentProj) return [];
           const map = {};
@@ -274,7 +261,81 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           return Object.entries(map).sort((a,b) => b[1]-a[1]).map(([name,qty]) => ({name,qty}));
         }, [currentProj, requests]) : [];
 
-        // ขาย
+        const reqMax = Math.max(...reqItems.map(i=>i.qty), 1);
+        const reqTotal = reqItems.reduce((s,i) => s+i.qty, 0);
+
+        if (allProjReq.length === 0) return null;
+
+        return (
+          <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
+            <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+              <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
+                <BarChart2 size={16} className="text-[#f56522]" />
+                {lang === 'th' ? '📋 สรุปตามโครงการ — เบิก PR' : '📋 Project Summary — Requisitions'}
+              </h4>
+              <div className="flex gap-2 flex-wrap">
+                <select value={catFilter} onChange={e => { setCatFilter(e.target.value); setProjFilter(''); }}
+                  className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer">
+                  <option value="">{lang === 'th' ? 'ทุกประเภท' : 'All Types'}</option>
+                  {CATS.map(c => <option key={c.id} value={c.id}>{lang === 'th' ? c.th : c.en}</option>)}
+                </select>
+                {filteredProjects.length > 0 && (
+                  <select value={currentProj} onChange={e => setProjFilter(e.target.value)}
+                    className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer max-w-[180px]">
+                    {filteredProjects.map(p => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                )}
+              </div>
+            </div>
+            {reqItems.length === 0 ? (
+              <p className="text-[11px] text-slate-300 text-center py-4">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
+            ) : (
+              <>
+                <div className="space-y-2.5 mb-3">
+                  {reqItems.map((item, i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <span className="text-[12px] font-semibold text-slate-700 flex-1 truncate">{item.name}</span>
+                      <div className="w-28 h-2.5 bg-slate-100 rounded-full overflow-hidden shrink-0">
+                        <div className="h-full bg-[#f56522] rounded-full" style={{ width: `${(item.qty/reqMax)*100}%` }} />
+                      </div>
+                      <span className="text-[13px] font-black font-mono text-[#f56522] w-14 text-right shrink-0">
+                        {item.qty} <span className="text-[10px] text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="border-t border-slate-100 pt-2 flex justify-between text-[11px] font-bold text-slate-500">
+                  <span>{lang === 'th' ? 'รวมทั้งหมด' : 'Total'}</span>
+                  <span className="text-[#f56522] font-black">{reqTotal} {lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+                </div>
+              </>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* ── สรุปตามโครงการ ขาย ── */}
+      {(() => {
+        const CATS = [
+          { id: 'training', th: 'อบรม', en: 'Training' },
+          { id: 'project',  th: 'โครงการ', en: 'Project' },
+          { id: 'roadtrip', th: 'Road Trip', en: 'Road Trip' },
+          { id: 'meeting',  th: 'ประชุม', en: 'Meeting' },
+          { id: 'other',    th: 'อื่นๆ', en: 'Other' },
+        ];
+        const [catFilter, setCatFilter] = React.useState('');
+        const [projFilter, setProjFilter] = React.useState('');
+
+        const allProjSale = [...new Set(
+          (sales || []).filter(s => s.note).map(s => s.note.includes(' — ') ? s.note.split(' — ')[1] : s.note).filter(Boolean)
+        )].sort();
+
+        const filteredProjects = !catFilter ? allProjSale : [...new Set(
+          (sales || []).filter(s => s.category === catFilter && s.note).map(s => s.note.includes(' — ') ? s.note.split(' — ')[1] : s.note).filter(Boolean)
+        )].sort();
+
+        const currentProj = projFilter || filteredProjects[0] || '';
+
         const saleItems = React.useMemo ? React.useMemo(() => {
           if (!currentProj) return [];
           const map = {};
@@ -287,29 +348,24 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           return Object.entries(map).sort((a,b) => b[1]-a[1]).map(([name,qty]) => ({name,qty}));
         }, [currentProj, sales]) : [];
 
-        const reqMax = Math.max(...reqItems.map(i=>i.qty), 1);
         const saleMax = Math.max(...saleItems.map(i=>i.qty), 1);
-        const reqTotal = reqItems.reduce((s,i) => s+i.qty, 0);
         const saleTotal = saleItems.reduce((s,i) => s+i.qty, 0);
 
-        if (allProjects.length === 0) return null;
+        if (allProjSale.length === 0) return null;
 
         return (
-          <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm space-y-4">
-            {/* Header + Filters */}
-            <div className="flex flex-wrap justify-between items-center gap-3">
+          <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
+            <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
               <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
-                <BarChart2 size={16} className="text-[#f56522]" />
-                {lang === 'th' ? '📋 สรุปตามโครงการ' : '📋 Project Summary'}
+                <BarChart2 size={16} className="text-blue-500" />
+                {lang === 'th' ? '📋 สรุปตามโครงการ — ขาย' : '📋 Project Summary — Sales'}
               </h4>
               <div className="flex gap-2 flex-wrap">
-                {/* filter ประเภท */}
-                <select value={catFilter} onChange={e => setCatFilter(e.target.value)}
+                <select value={catFilter} onChange={e => { setCatFilter(e.target.value); setProjFilter(''); }}
                   className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer">
                   <option value="">{lang === 'th' ? 'ทุกประเภท' : 'All Types'}</option>
                   {CATS.map(c => <option key={c.id} value={c.id}>{lang === 'th' ? c.th : c.en}</option>)}
                 </select>
-                {/* filter ชื่อโครงการ */}
                 {filteredProjects.length > 0 && (
                   <select value={currentProj} onChange={e => setProjFilter(e.target.value)}
                     className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer max-w-[180px]">
@@ -318,53 +374,29 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
                 )}
               </div>
             </div>
-
-            {/* 2 กรอบแยก */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* กรอบเบิก PR */}
-              <div className="bg-slate-50 border border-slate-100 rounded-[16px] p-4">
-                <p className="text-[11px] font-black text-[#f56522] uppercase tracking-widest mb-3 flex items-center gap-1.5">
-                  🔶 {lang === 'th' ? `เบิก PR · ${reqTotal} ชิ้น` : `PR Req · ${reqTotal} pcs`}
-                </p>
-                {reqItems.length === 0 ? (
-                  <p className="text-[11px] text-slate-300 py-3 text-center">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
-                ) : (
-                  <div className="space-y-2">
-                    {reqItems.map((item, i) => (
-                      <div key={i} className="flex items-center gap-2">
-                        <span className="text-[12px] font-semibold text-slate-700 flex-1 truncate">{item.name}</span>
-                        <div className="w-20 h-2 bg-slate-200 rounded-full overflow-hidden shrink-0">
-                          <div className="h-full bg-[#f56522] rounded-full" style={{ width: `${(item.qty/reqMax)*100}%` }} />
-                        </div>
-                        <span className="text-[12px] font-black font-mono text-[#f56522] shrink-0 w-10 text-right">{item.qty}</span>
+            {saleItems.length === 0 ? (
+              <p className="text-[11px] text-slate-300 text-center py-4">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
+            ) : (
+              <>
+                <div className="space-y-2.5 mb-3">
+                  {saleItems.map((item, i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <span className="text-[12px] font-semibold text-slate-700 flex-1 truncate">{item.name}</span>
+                      <div className="w-28 h-2.5 bg-slate-100 rounded-full overflow-hidden shrink-0">
+                        <div className="h-full bg-blue-500 rounded-full" style={{ width: `${(item.qty/saleMax)*100}%` }} />
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* กรอบขาย */}
-              <div className="bg-slate-50 border border-slate-100 rounded-[16px] p-4">
-                <p className="text-[11px] font-black text-blue-600 uppercase tracking-widest mb-3 flex items-center gap-1.5">
-                  🔷 {lang === 'th' ? `ขาย · ${saleTotal} ชิ้น` : `Sales · ${saleTotal} pcs`}
-                </p>
-                {saleItems.length === 0 ? (
-                  <p className="text-[11px] text-slate-300 py-3 text-center">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
-                ) : (
-                  <div className="space-y-2">
-                    {saleItems.map((item, i) => (
-                      <div key={i} className="flex items-center gap-2">
-                        <span className="text-[12px] font-semibold text-slate-700 flex-1 truncate">{item.name}</span>
-                        <div className="w-20 h-2 bg-slate-200 rounded-full overflow-hidden shrink-0">
-                          <div className="h-full bg-blue-500 rounded-full" style={{ width: `${(item.qty/saleMax)*100}%` }} />
-                        </div>
-                        <span className="text-[12px] font-black font-mono text-blue-600 shrink-0 w-10 text-right">{item.qty}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+                      <span className="text-[13px] font-black font-mono text-blue-600 w-14 text-right shrink-0">
+                        {item.qty} <span className="text-[10px] text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="border-t border-slate-100 pt-2 flex justify-between text-[11px] font-bold text-slate-500">
+                  <span>{lang === 'th' ? 'รวมทั้งหมด' : 'Total'}</span>
+                  <span className="text-blue-600 font-black">{saleTotal} {lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+                </div>
+              </>
+            )}
           </div>
         );
       })()}
@@ -502,47 +534,154 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
       </div>
 
 
-      {/* ── ข้อ 2: Top แผนกที่เบิกบ่อย (จำนวนชิ้น) ── */}
+      {/* ── ส่วน 3: รายแผนก — Top + filter เดือน + กราฟ ── */}
       {(() => {
-        const deptQty = Object.entries(departments).map(([id, d]) => {
-          const qty = requests
-            .filter(r => r.dept === id && (r.status === 'APPROVED' || r.status === 'DISPATCHED'))
-            .reduce((s, r) => s + (r.totalItems || (r.items || []).reduce((ss, i) => ss + i.quantity, 0)), 0);
-          const count = requests.filter(r => r.dept === id && (r.status === 'APPROVED' || r.status === 'DISPATCHED')).length;
-          return { id, name: (d.name || id).replace('ฝ่าย', ''), qty, count };
-        }).filter(d => d.qty > 0).sort((a, b) => b.qty - a.qty);
+        const now = new Date();
+        const monthOptions = Array.from({ length: 12 }).map((_, i) => {
+          const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          return {
+            value: `${d.getFullYear()}-${d.getMonth()}`,
+            label: d.toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { month: 'short', year: '2-digit' }),
+            year: d.getFullYear(), month: d.getMonth()
+          };
+        });
 
-        const deptMax = Math.max(...deptQty.map(d => d.qty), 1);
+        const [monthFilter, setMonthFilter] = React.useState('all');
         const colors = ['#f56522', '#3b82f6', '#10b981', '#8b5cf6', '#f59e0b'];
 
+        // filter requests ตามเดือน
+        const filteredReqs = React.useMemo ? React.useMemo(() => {
+          if (monthFilter === 'all') return requests.filter(r => r.status === 'APPROVED' || r.status === 'DISPATCHED');
+          const [yr, mo] = monthFilter.split('-').map(Number);
+          return requests.filter(r => {
+            if (r.status !== 'APPROVED' && r.status !== 'DISPATCHED') return false;
+            if (!r.timestamp?.seconds) return false;
+            const d = new Date(r.timestamp.seconds * 1000);
+            return d.getFullYear() === yr && d.getMonth() === mo;
+          });
+        }, [monthFilter, requests]) : requests;
+
+        // Top แผนก
+        const deptQty = Object.entries(departments).map(([id, d]) => {
+          const qty = filteredReqs.filter(r => r.dept === id)
+            .reduce((s, r) => s + (r.totalItems || (r.items || []).reduce((ss, i) => ss + i.quantity, 0)), 0);
+          const count = filteredReqs.filter(r => r.dept === id).length;
+          return { id, name: (d.name || id).replace('ฝ่าย', '').replace('งาน', ''), qty, count };
+        }).filter(d => d.qty > 0).sort((a, b) => b.qty - a.qty);
+        const deptMax = Math.max(...deptQty.map(d => d.qty), 1);
+
+        // กราฟ bar 6 เดือนย้อนหลัง แยกตามแผนก
+        const last6 = Array.from({ length: 6 }).map((_, i) => {
+          const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
+          return { year: d.getFullYear(), month: d.getMonth(), label: d.toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { month: 'short' }) };
+        });
+
+        const topDepts = deptQty.slice(0, 4);
+        const chartData = last6.map(m => {
+          const monthReqs = requests.filter(r => {
+            if (r.status !== 'APPROVED' && r.status !== 'DISPATCHED') return false;
+            if (!r.timestamp?.seconds) return false;
+            const d = new Date(r.timestamp.seconds * 1000);
+            return d.getFullYear() === m.year && d.getMonth() === m.month;
+          });
+          const deptTotals = {};
+          topDepts.forEach(d => {
+            deptTotals[d.id] = monthReqs.filter(r => r.dept === d.id)
+              .reduce((s, r) => s + (r.totalItems || (r.items || []).reduce((ss, i) => ss + i.quantity, 0)), 0);
+          });
+          return { label: m.label, ...deptTotals };
+        });
+        const chartMax = Math.max(...chartData.flatMap(m => topDepts.map(d => m[d.id] || 0)), 1);
+
         return (
-          <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
-            <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 mb-4">
-              <BarChart2 size={16} className="text-[#f56522]" />
-              {lang === 'th' ? '🏆 แผนกที่เบิกบ่อยสุด' : '🏆 Top Departments'}
-            </h4>
-            {deptQty.length === 0 ? (
-              <p className="text-[11px] text-slate-300 text-center py-6">{lang === 'th' ? 'ยังไม่มีข้อมูล' : 'No data'}</p>
-            ) : (
-              <div className="space-y-3">
-                {deptQty.map((d, i) => (
-                  <div key={d.id} className="flex items-center gap-3">
-                    <span className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black text-white shrink-0"
-                      style={{ background: colors[i % colors.length] }}>{i + 1}</span>
-                    <span className="text-[12px] font-bold text-slate-700 w-20 truncate shrink-0">{d.name}</span>
-                    <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
-                      <div className="h-full rounded-full transition-all"
-                        style={{ width: `${(d.qty / deptMax) * 100}%`, background: colors[i % colors.length] }} />
-                    </div>
-                    <div className="text-right shrink-0">
-                      <span className="text-[13px] font-black font-mono" style={{ color: colors[i % colors.length] }}>{d.qty}</span>
-                      <span className="text-[10px] text-slate-400 ml-1">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
-                      <span className="text-[9px] text-slate-300 block">{d.count} {lang === 'th' ? 'ใบ' : 'orders'}</span>
-                    </div>
-                  </div>
-                ))}
+          <div className="space-y-4">
+            {/* Top แผนก + filter เดือน */}
+            <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
+              <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+                <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
+                  <BarChart2 size={16} className="text-[#f56522]" />
+                  {lang === 'th' ? '🏆 แผนกที่เบิกบ่อยสุด' : '🏆 Top Departments'}
+                </h4>
+                <select value={monthFilter} onChange={e => setMonthFilter(e.target.value)}
+                  className="text-[12px] font-bold bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] cursor-pointer">
+                  <option value="all">{lang === 'th' ? 'ทุกเดือน' : 'All months'}</option>
+                  {monthOptions.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+                </select>
               </div>
-            )}
+              {deptQty.length === 0 ? (
+                <p className="text-[11px] text-slate-300 text-center py-6">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
+              ) : (
+                <div className="space-y-3">
+                  {deptQty.map((d, i) => (
+                    <div key={d.id} className="flex items-center gap-3">
+                      <span className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black text-white shrink-0"
+                        style={{ background: colors[i % colors.length] }}>{i + 1}</span>
+                      <span className="text-[12px] font-bold text-slate-700 w-20 truncate shrink-0">{d.name}</span>
+                      <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-full rounded-full transition-all"
+                          style={{ width: `${(d.qty / deptMax) * 100}%`, background: colors[i % colors.length] }} />
+                      </div>
+                      <div className="text-right shrink-0 w-16">
+                        <span className="text-[13px] font-black font-mono" style={{ color: colors[i % colors.length] }}>{d.qty}</span>
+                        <span className="text-[10px] text-slate-400 ml-1">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+                        <span className="text-[9px] text-slate-300 block">{d.count} {lang === 'th' ? 'ใบ' : 'orders'}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* กราฟ bar เปรียบเทียบแผนก 6 เดือน */}
+            <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
+              <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+                <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
+                  <BarChart2 size={16} className="text-[#f56522]" />
+                  {lang === 'th' ? 'เปรียบเทียบแผนก 6 เดือน' : '6-Month Dept Comparison'}
+                </h4>
+                {/* Legend */}
+                <div className="flex flex-wrap gap-3">
+                  {topDepts.map((d, i) => (
+                    <div key={d.id} className="flex items-center gap-1.5">
+                      <div className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: colors[i % colors.length] }} />
+                      <span className="text-[10px] font-semibold text-slate-500">{d.name}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              {topDepts.length === 0 ? (
+                <p className="text-[11px] text-slate-300 text-center py-6">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
+              ) : (
+                <div>
+                  {/* Bar chart */}
+                  <div className="flex items-end gap-2" style={{ height: '120px' }}>
+                    {chartData.map((m, mi) => (
+                      <div key={mi} className="flex-1 flex items-end gap-0.5 h-full">
+                        {topDepts.map((d, di) => {
+                          const val = m[d.id] || 0;
+                          const pct = chartMax > 0 ? (val / chartMax) * 100 : 0;
+                          return (
+                            <div key={d.id} className="flex-1 rounded-t-[4px] transition-all relative group"
+                              style={{ height: `${Math.max(pct, 2)}%`, background: colors[di % colors.length], opacity: 0.85 }}
+                              title={`${d.name}: ${val} ชิ้น`}>
+                              {val > 0 && (
+                                <span className="absolute -top-4 left-1/2 -translate-x-1/2 text-[9px] font-bold text-slate-500 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity">{val}</span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                  {/* X labels */}
+                  <div className="flex gap-2 mt-1.5">
+                    {chartData.map((m, mi) => (
+                      <div key={mi} className="flex-1 text-center text-[9px] text-slate-400 font-semibold truncate">{m.label}</div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         );
       })()}
