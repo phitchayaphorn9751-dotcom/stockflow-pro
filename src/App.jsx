@@ -22,6 +22,7 @@ import {
 
 // Pages
 import { AdminDashboard, UserDashboard, Catalog, Requests, Inventory } from './pages';
+import { SalesPage } from './SalesPage';
 
 // Auth screens
 import { LoadingScreen, OnboardingScreen, AuthScreen } from './auth';
@@ -78,7 +79,7 @@ const App = () => {
   const [rejectReason, setRejectReason] = useState('');
 
   // POS / Cart state
-  const [cart, setCart] = useState({});
+  const [sales, setSales] = useState([]);
   const [proxyUser, setProxyUser] = useState(null); // admin เบิกแทนคนอื่น
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [posSearch, setPosSearch] = useState('');
@@ -96,7 +97,7 @@ const App = () => {
   const isAdmin = userData?.dept === 'pr';
 
   // Firestore data
-  const { products, requests, departments, allUsers, yearlyQuotas, archivedProducts, budgetHistory } = useAppData(db, user, userData, fbFunctions);
+  const { products, requests, departments, allUsers, yearlyQuotas, archivedProducts, budgetHistory, sales } = useAppData(db, user, userData, fbFunctions);
 
   // ============================================
   // Auth effects
@@ -356,6 +357,30 @@ const App = () => {
       `</tr>`
     ).join('\n');
   // Admin แก้ไขจำนวนใน pending + บันทึก + ส่งเมลหมายเหตุ
+  // บันทึกการขาย — ตัดสต็อก + เก็บใน Firestore
+  const handleSaveSale = async ({ buyerName, items, totalAmount, totalQty, note }) => {
+    try {
+      // ตัดสต็อกสินค้า
+      for (const item of items) {
+        const pRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', item.productId);
+        const pSnap = await getDoc(pRef);
+        if (pSnap.exists()) {
+          const currentStock = pSnap.data().stock || 0;
+          await updateDoc(pRef, { stock: Math.max(0, currentStock - item.quantity) });
+        }
+      }
+      // บันทึกการขาย
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'sales'), {
+        buyerName, items, totalAmount, totalQty, note,
+        soldBy: userData?.name || user?.email || 'Admin',
+        dept: 'pr', // หักงบ PR
+        timestamp: serverTimestamp(),
+        type: 'sale',
+      });
+      showToast(lang === 'th' ? 'บันทึกการขายสำเร็จ!' : 'Sale saved!', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+  };
+
   const handleSavePendingEdit = async (order, editedItems, note) => {
     try {
       const finalItems = editedItems || order.items;
@@ -617,10 +642,6 @@ const App = () => {
 
   const confirmPosModal = () => {
     const p = posItemModal.product; const qty = posItemModal.qty;
-    const budgetDiff = (qty * p.price) - ((cart[p.id] || 0) * p.price);
-    if (remainingBudgetAfterCart - budgetDiff < 0) {
-      showToast(lang === 'th' ? `งบประมาณไม่เพียงพอสำหรับ ${qty} ชิ้น` : `Insufficient budget for ${qty} items`, 'error'); return;
-    }
     setCart(prev => ({ ...prev, [p.id]: qty }));
     setIsCartOpen(true); closePosModal();
   };
@@ -632,8 +653,6 @@ const App = () => {
       let newQty = (prev[productId] || 0) + delta;
       if (newQty < 0) newQty = 0;
       if (newQty > product.stock) newQty = product.stock;
-      const diff = (newQty * product.price) - ((prev[productId] || 0) * product.price);
-      if (remainingBudgetAfterCart - diff < 0 && delta > 0) { showToast('Insufficient budget', 'error'); return prev; }
       const newCart = { ...prev };
       if (newQty === 0) delete newCart[productId]; else newCart[productId] = newQty;
       return newCart;
@@ -644,14 +663,6 @@ const App = () => {
 
   const submitCartToAdmin = async (projectName = '') => {
     if (Object.keys(cart).length === 0) return;
-    if (remainingBudgetAfterCart < 0) {
-      const ok = await showConfirm(
-        lang === 'th' ? 'ยอดเบิกเกินงบประมาณ' : 'Over Budget',
-        lang === 'th' ? `งบเกินไป ฿${Math.abs(remainingBudgetAfterCart).toLocaleString()} ยืนยันส่งใบเบิกได้เลย` : `Over budget by ฿${Math.abs(remainingBudgetAfterCart).toLocaleString()}.`,
-        'warning'
-      );
-      if (!ok) return;
-    }
     setProcessing(true);
     try {
       const orderItems = [];
@@ -820,7 +831,7 @@ const App = () => {
   // ============================================
   if (loading) return <LoadingScreen />;
   if (onboardingUser) return <OnboardingScreen toasts={toasts} removeToast={removeToast} t={t} processing={processing} onSubmit={handleCompleteOnboarding} Toast={Toast} departments={departments} allUsers={allUsers} googleUser={onboardingUser} />;
-  if (!user) return <AuthScreen toasts={toasts} removeToast={removeToast} t={t} authMode={authMode} setAuthMode={setAuthMode} processing={processing} onSubmit={handleAuth} onGoogleLogin={handleGoogleLogin} onResetPassword={handleResetPassword} Toast={Toast} />;
+  if (!user) return <AuthScreen toasts={toasts} removeToast={removeToast} t={t} processing={processing} onGoogleLogin={handleGoogleLogin} Toast={Toast} />;
   if (!userData) return <LoadingScreen />;
 
   // ============================================
@@ -855,6 +866,7 @@ const App = () => {
             {activeTab === 'catalog' && <Catalog products={products} cart={cart} posSearch={posSearch} setPosSearch={setPosSearch} remainingBudgetAfterCart={remainingBudgetAfterCart} openPosModal={openPosModal} lang={lang} t={t} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} user={user} />}
             {(activeTab === 'requests' || activeTab === 'myrequests') && <Requests requests={activeTab === 'myrequests' ? requests.filter(r => r.requesterId === user?.uid) : (isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid))} stats={activeTab === 'myrequests' ? myStats : stats} isAdmin={isAdmin && activeTab === 'requests'} user={user} departments={departments} requestFilter={requestFilter} setRequestFilter={setRequestFilter} setViewOrderDetails={setViewOrderDetails} lang={lang} t={t} />}
             {activeTab === 'inventory' && isAdmin && <Inventory products={products} archivedProducts={archivedProducts} requests={requests} t={t} lang={lang} onAdd={() => setModalOpen(true)} onDelete={handleDeleteProduct} />}
+            {activeTab === 'sales' && isAdmin && <SalesPage products={products} sales={sales} departments={departments} lang={lang} onSaveSale={handleSaveSale} />}
             {activeTab === 'settings' && isAdmin && <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} />}
             {activeTab === 'historyreport' && isAdmin && <HistoryReportPage t={t} lang={lang} requests={requests} departments={departments} yearlyQuotas={yearlyQuotas} budgetHistory={budgetHistory} currentYear={currentYear} historyYearFilter={historyYearFilter} setHistoryYearFilter={setHistoryYearFilter} historyMonthFilter={historyMonthFilter} setHistoryMonthFilter={setHistoryMonthFilter} historyDeptFilter={historyDeptFilter} setHistoryDeptFilter={setHistoryDeptFilter} historyTab={historyTab} setViewOrderDetails={setViewOrderDetails} onPrint={(reqs) => printReport(reqs, departments, lang === 'th' ? 'รายงานการเบิกพัสดุ' : 'Requisition Report') || showToast(lang === 'th' ? 'ไม่มีข้อมูลที่จะพิมพ์' : 'No data to print', 'error')} />}
           </div>

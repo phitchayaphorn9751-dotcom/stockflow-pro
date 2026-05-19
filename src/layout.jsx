@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  LayoutDashboard, Package, ClipboardList, Wallet, History,
+  LayoutDashboard, Package, ClipboardList, Wallet, History, ShoppingBag,
   Settings, ShoppingCart, LogOut, Globe, BookOpen, X, Minus, Plus, CheckCircle2
 } from 'lucide-react';
 
@@ -39,6 +39,7 @@ export const Sidebar = ({ isAdmin, activeTab, setActiveTab, isSidebarOpen, setIs
               <p className="text-[8px] font-black text-slate-300 uppercase tracking-[0.2em] px-4 pt-2 pb-1">{t.adminSection}</p>
               <button onClick={() => nav('dashboard')} className={btnClass('dashboard')}><LayoutDashboard size={18} /> {t.overview}</button>
               <button onClick={() => nav('inventory')} className={btnClass('inventory')}><Package size={18} /> {t.manageInventory}</button>
+              <button onClick={() => nav('sales')} className={btnClass('sales')}><ShoppingBag size={18} /> {lang === 'th' ? 'การขาย' : 'Sales'}</button>
               <button onClick={() => nav('requests')} className={btnClass('requests')}><ClipboardList size={18} /> {t.approveOrders}</button>
               <button onClick={() => nav('historyreport')} className={btnClass('historyreport')}><BookOpen size={18} /> {lang === 'th' ? 'รายงานประวัติ' : 'History Report'}</button>
               <button onClick={() => { setActiveTab('settings'); setIsSidebarOpen(false); }} className={btnClass('settings')}><Settings size={18} /> {t.systemSettings}</button>

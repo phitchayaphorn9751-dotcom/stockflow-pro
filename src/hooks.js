@@ -95,6 +95,7 @@ export const useAppData = (db, user, userData, fbFunctions) => {
   const [yearlyQuotas, setYearlyQuotas] = useState({});
   const [archivedProducts, setArchivedProducts] = useState([]);
   const [budgetHistory, setBudgetHistory] = useState([]);
+  const [sales, setSales] = useState([]);
 
   useEffect(() => {
     if (!user || !db || !fbFunctions.collection) return;
@@ -120,10 +121,11 @@ export const useAppData = (db, user, userData, fbFunctions) => {
       collection(db, 'artifacts', APP_ID, 'public', 'data', 'archivedProducts'),
       (s) => setArchivedProducts(s.docs.map(d => ({ id: d.id, ...d.data() })))
     );
-    const unsubBudgetHistory = onSnapshot(
-      collection(db, 'artifacts', APP_ID, 'public', 'data', 'budgetHistory'),
-      (s) => setBudgetHistory(s.docs.map(d => ({ id: d.id, ...d.data() })))
+    const unsubSales = onSnapshot(
+      collection(db, 'artifacts', APP_ID, 'public', 'data', 'sales'),
+      (s) => setSales(s.docs.map(d => ({ id: d.id, ...d.data() })))
     );
+  
 
     let unsubUsers = () => {};
     if (userData?.dept === 'pr') {
@@ -135,9 +137,8 @@ export const useAppData = (db, user, userData, fbFunctions) => {
 
     return () => {
       unsubProducts(); unsubRequests(); unsubDepts();
-      unsubYearlyQuotas(); unsubArchived(); unsubBudgetHistory(); unsubUsers();
+      unsubYearlyQuotas(); unsubArchived(); unsubBudgetHistory(); unsubUsers(); unsubSales();
     };
   }, [user, db, userData, fbFunctions]);
 
-  return { products, requests, departments, allUsers, yearlyQuotas, archivedProducts, budgetHistory };
-};
+  return { products, requests, departments, allUsers, yearlyQuotas, archivedProducts, budgetHistory, sales };
