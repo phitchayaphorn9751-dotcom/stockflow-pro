@@ -359,40 +359,54 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </div>
       </div>
 
-      {/* ── ข้อ 1: สรุปตามโครงการ — เบิกอะไรจำนวนเท่าไหร่ ── */}
+      {/* ── สรุปตามโครงการ — เบิก PR + ขาย แยกกัน ── */}
       {(() => {
         const [projFilter, setProjFilter] = React.useState('');
+        const [viewTab, setViewTab] = React.useState('req'); // 'req' | 'sale'
 
-        // รวบรวม projectName ทั้งหมด
-        const allProjects = [...new Set(
-          requests
-            .filter(r => r.projectName && (r.status === 'APPROVED' || r.status === 'DISPATCHED'))
-            .map(r => r.projectName)
-        )].sort();
-
-        // สรุปสินค้าในโครงการที่เลือก
-        const projectItems = React.useMemo ? React.useMemo(() => {
-          const target = projFilter || (allProjects[0] || '');
-          if (!target) return [];
-          const map = {};
-          requests.filter(r =>
-            r.projectName === target &&
-            (r.status === 'APPROVED' || r.status === 'DISPATCHED')
-          ).forEach(r => {
-            (r.items || []).forEach(item => {
-              if (!map[item.productName]) map[item.productName] = 0;
-              map[item.productName] += item.quantity;
-            });
-          });
-          return Object.entries(map).sort((a, b) => b[1] - a[1]).map(([name, qty]) => ({ name, qty }));
-        }, [projFilter, requests]) : [];
-
-        const projMax = Math.max(...projectItems.map(i => i.qty), 1);
+        // รวม projectName จาก requests (PR dept) + eventName จาก sales
+        const allProjReq = [...new Set(
+          requests.filter(r => r.dept === 'pr' && r.projectName && (r.status === 'APPROVED' || r.status === 'DISPATCHED')).map(r => r.projectName)
+        )];
+        const allProjSale = [...new Set(
+          (sales || []).filter(s => s.note).map(s => s.note.includes(' — ') ? s.note.split(' — ')[1] : s.note)
+        )];
+        const allProjects = [...new Set([...allProjReq, ...allProjSale])].sort();
         const currentProj = projFilter || allProjects[0] || '';
-        const projTotalQty = projectItems.reduce((s, i) => s + i.qty, 0);
+
+        // สรุปสินค้าที่เบิก (PR) ในโครงการนี้
+        const reqItems = React.useMemo ? React.useMemo(() => {
+          if (!currentProj) return [];
+          const map = {};
+          requests.filter(r => r.dept === 'pr' && r.projectName === currentProj && (r.status === 'APPROVED' || r.status === 'DISPATCHED')).forEach(r => {
+            (r.items || []).forEach(i => { if (!map[i.productName]) map[i.productName] = 0; map[i.productName] += i.quantity; });
+          });
+          return Object.entries(map).sort((a,b) => b[1]-a[1]).map(([name,qty]) => ({name,qty}));
+        }, [currentProj, requests]) : [];
+
+        // สรุปสินค้าที่ขาย ในโครงการนี้
+        const saleItems = React.useMemo ? React.useMemo(() => {
+          if (!currentProj) return [];
+          const map = {};
+          (sales || []).filter(s => {
+            const proj = s.note?.includes(' — ') ? s.note.split(' — ')[1] : s.note;
+            return proj === currentProj;
+          }).forEach(s => {
+            (s.items || []).forEach(i => { if (!map[i.productName]) map[i.productName] = 0; map[i.productName] += i.quantity; });
+          });
+          return Object.entries(map).sort((a,b) => b[1]-a[1]).map(([name,qty]) => ({name,qty}));
+        }, [currentProj, sales]) : [];
+
+        const reqTotal = reqItems.reduce((s,i) => s+i.qty, 0);
+        const saleTotal = saleItems.reduce((s,i) => s+i.qty, 0);
+        const items = viewTab === 'req' ? reqItems : saleItems;
+        const total = viewTab === 'req' ? reqTotal : saleTotal;
+        const maxQty = Math.max(...items.map(i=>i.qty), 1);
+        const color = viewTab === 'req' ? '#f56522' : '#3b82f6';
 
         return (
           <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
+            {/* Header */}
             <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
               <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
                 <BarChart2 size={16} className="text-[#f56522]" />
@@ -408,27 +422,48 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
 
             {allProjects.length === 0 ? (
               <p className="text-[11px] text-slate-300 text-center py-6">{lang === 'th' ? 'ยังไม่มีข้อมูลโครงการ' : 'No project data yet'}</p>
-            ) : projectItems.length === 0 ? (
-              <p className="text-[11px] text-slate-300 text-center py-6">{lang === 'th' ? 'ไม่มีข้อมูล' : 'No data'}</p>
             ) : (
               <>
-                <div className="space-y-2.5 mb-3">
-                  {projectItems.map((item, i) => (
-                    <div key={i} className="flex items-center gap-3">
-                      <span className="text-[12px] font-semibold text-slate-700 flex-1 truncate">{item.name}</span>
-                      <div className="w-28 h-2.5 bg-slate-100 rounded-full overflow-hidden shrink-0">
-                        <div className="h-full bg-[#f56522] rounded-full" style={{ width: `${(item.qty / projMax) * 100}%` }} />
-                      </div>
-                      <span className="text-[13px] font-black font-mono text-[#f56522] w-14 text-right shrink-0">
-                        {item.qty} <span className="text-[10px] text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
-                      </span>
+                {/* Tab: เบิก vs ขาย */}
+                <div className="flex gap-2 mb-4">
+                  <button onClick={() => setViewTab('req')}
+                    className={`flex-1 py-2.5 rounded-[10px] text-[12px] font-bold transition-all flex items-center justify-center gap-1.5
+                      ${viewTab === 'req' ? 'bg-orange-50 text-[#f56522] border border-orange-200' : 'bg-slate-50 text-slate-400 hover:bg-slate-100'}`}>
+                    🔶 {lang === 'th' ? `เบิก PR (${reqTotal} ชิ้น)` : `PR Req (${reqTotal} pcs)`}
+                  </button>
+                  <button onClick={() => setViewTab('sale')}
+                    className={`flex-1 py-2.5 rounded-[10px] text-[12px] font-bold transition-all flex items-center justify-center gap-1.5
+                      ${viewTab === 'sale' ? 'bg-blue-50 text-blue-600 border border-blue-200' : 'bg-slate-50 text-slate-400 hover:bg-slate-100'}`}>
+                    🔷 {lang === 'th' ? `ขาย (${saleTotal} ชิ้น)` : `Sales (${saleTotal} pcs)`}
+                  </button>
+                </div>
+
+                {/* รายการสินค้า */}
+                {items.length === 0 ? (
+                  <p className="text-[11px] text-slate-300 text-center py-4">
+                    {viewTab === 'req' ? (lang === 'th' ? 'ไม่มีข้อมูลการเบิก' : 'No requisition data') : (lang === 'th' ? 'ไม่มีข้อมูลการขาย' : 'No sale data')}
+                  </p>
+                ) : (
+                  <>
+                    <div className="space-y-2.5 mb-3">
+                      {items.map((item, i) => (
+                        <div key={i} className="flex items-center gap-3">
+                          <span className="text-[12px] font-semibold text-slate-700 flex-1 truncate">{item.name}</span>
+                          <div className="w-28 h-2.5 bg-slate-100 rounded-full overflow-hidden shrink-0">
+                            <div className="h-full rounded-full" style={{ width: `${(item.qty/maxQty)*100}%`, background: color }} />
+                          </div>
+                          <span className="text-[13px] font-black font-mono w-14 text-right shrink-0" style={{ color }}>
+                            {item.qty} <span className="text-[10px] text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+                          </span>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-                <div className="border-t border-slate-100 pt-2 flex justify-between text-[11px] font-bold text-slate-500">
-                  <span>{lang === 'th' ? 'รวมทั้งหมด' : 'Total'}</span>
-                  <span className="text-[#f56522] font-black">{projTotalQty} {lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
-                </div>
+                    <div className="border-t border-slate-100 pt-2 flex justify-between text-[11px] font-bold text-slate-500">
+                      <span>{lang === 'th' ? 'รวมทั้งหมด' : 'Total'}</span>
+                      <span className="font-black" style={{ color }}>{total} {lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
