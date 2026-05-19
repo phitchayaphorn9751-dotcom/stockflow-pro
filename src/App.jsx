@@ -80,7 +80,9 @@ const App = () => {
 
   // POS / Cart state
   const [cart, setCart] = useState({});
-  const [proxyUser, setProxyUser] = useState(null); // admin เบิกแทนคนอื่น
+  const [proxyUser, setProxyUser] = useState(null);
+  const [requestMode, setRequestMode] = useState('self'); // track mode จาก RequestPage
+  const [saleConfirmOpen, setSaleConfirmOpen] = useState(false); // admin เบิกแทนคนอื่น
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [posSearch, setPosSearch] = useState('');
   const [posItemModal, setPosItemModal] = useState({ isOpen: false, product: null, qty: 1 });
@@ -863,7 +865,7 @@ const App = () => {
           <div className="flex-1 overflow-y-auto px-4 lg:px-12 py-4 lg:py-6 pb-20 lg:pb-6 custom-scrollbar">
             {activeTab === 'dashboard' && isAdmin && <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} sales={sales} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} onExport={() => setShowExportModal(true)} />}
             {(activeTab === 'dashboard' && !isAdmin || activeTab === 'mybudget') && <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} onDownload={handleDownloadReport} user={user} />}
-            {activeTab === 'catalog' && <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} />}
+            {activeTab === 'catalog' && <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} />}
             {(activeTab === 'requests' || activeTab === 'myrequests') && <Requests requests={activeTab === 'myrequests' ? requests.filter(r => r.requesterId === user?.uid) : (isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid))} stats={activeTab === 'myrequests' ? myStats : stats} isAdmin={isAdmin && activeTab === 'requests'} user={user} departments={departments} requestFilter={requestFilter} setRequestFilter={setRequestFilter} setViewOrderDetails={setViewOrderDetails} lang={lang} t={t} />}
             {activeTab === 'inventory' && isAdmin && <Inventory products={products} archivedProducts={archivedProducts} requests={requests} t={t} lang={lang} onAdd={() => setModalOpen(true)} onDelete={handleDeleteProduct} />}
             {activeTab === 'settings' && isAdmin && <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} />}
@@ -872,7 +874,7 @@ const App = () => {
         </div>
 
         {/* CartSidebar แสดงเฉพาะหน้า catalog เท่านั้น */}
-        {activeTab === 'catalog' && <CartSidebar cart={cart} products={products} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} remainingBudgetAfterCart={remainingBudgetAfterCart} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} updateCartQty={updateCartQty} removeCartItem={removeCartItem} setShowSummaryModal={setShowSummaryModal} t={t} lang={lang} />}
+        {activeTab === 'catalog' && <CartSidebar cart={cart} products={products} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} remainingBudgetAfterCart={remainingBudgetAfterCart} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} updateCartQty={updateCartQty} removeCartItem={removeCartItem} setShowSummaryModal={setShowSummaryModal} t={t} lang={lang} saleMode={requestMode === 'sale'} onSaleConfirm={() => { if (requestMode === 'sale') setSaleConfirmOpen(true); }} />}
       </main>
 
       {/* Modals */}

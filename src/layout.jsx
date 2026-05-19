@@ -162,7 +162,7 @@ export const MobileBottomNav = ({ isAdmin, activeTab, setActiveTab, setIsSidebar
 // ============================================
 // Cart Sidebar (desktop + mobile)
 // ============================================
-export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, remainingBudgetAfterCart, isCartOpen, setIsCartOpen, updateCartQty, removeCartItem, setShowSummaryModal, t, lang }) => {
+export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, remainingBudgetAfterCart, isCartOpen, setIsCartOpen, updateCartQty, removeCartItem, setShowSummaryModal, t, lang, saleMode, onSaleConfirm }) => {
 
   const CartItems = () => {
     if (Object.keys(cart).length === 0) return (
@@ -238,15 +238,22 @@ export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, re
         <span className="text-slate-500 font-medium text-[13px]">{t.netTotal}</span>
         <span className="font-bold font-mono text-[22px] text-[#f56522]">฿{cartTotalAmount.toLocaleString()}</span>
       </div>
-      {cartTotalAmount > 0 && (
+      {cartTotalAmount > 0 && !saleMode && (
         <p className={`text-right text-[11px] font-semibold mb-3 ${remainingBudgetAfterCart < 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
           {t.budgetAfterCart}: ฿{remainingBudgetAfterCart.toLocaleString()}
         </p>
       )}
-      <button onClick={() => setShowSummaryModal(true)} disabled={cartItemCount === 0}
-        className="w-full bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 py-4 rounded-[14px] font-bold text-white text-[13px] shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2">
-        <CheckCircle2 size={17} /> {t.confirmRequest}
-      </button>
+      {saleMode ? (
+        <button onClick={onSaleConfirm} disabled={cartItemCount === 0}
+          className="w-full bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 py-4 rounded-[14px] font-bold text-white text-[13px] shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2">
+          <CheckCircle2 size={17} /> {lang === 'th' ? 'วจสอบและส่งใบขาย' : 'Review Sale'}
+        </button>
+      ) : (
+        <button onClick={() => setShowSummaryModal(true)} disabled={cartItemCount === 0}
+          className="w-full bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 py-4 rounded-[14px] font-bold text-white text-[13px] shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2">
+          <CheckCircle2 size={17} /> {t.confirmRequest}
+        </button>
+      )}
     </div>
   );
 

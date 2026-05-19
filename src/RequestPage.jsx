@@ -19,7 +19,8 @@ export const RequestPage = ({
   updateCartQty, removeCartItem,
   cartItemCount, cartTotalAmount,
   lang, t, user, userData,
-  onSaveSale,
+  onSaveSale, onModeChange,
+  saleConfirmOpen, setSaleConfirmOpen,
 }) => {
   const [mode, setMode] = React.useState('self');
   const [search, setSearch] = React.useState('');
@@ -29,7 +30,6 @@ export const RequestPage = ({
   const [eventName, setEventName] = React.useState('');
   const [errors, setErrors] = React.useState({});
   const [saving, setSaving] = React.useState(false);
-  const [showSaleConfirm, setShowSaleConfirm] = React.useState(false);
   // POS popup
   const [posModal, setPosModal] = React.useState({ open: false, product: null, qty: 1 });
 
@@ -44,6 +44,7 @@ export const RequestPage = ({
 
   const handleModeChange = (m) => {
     setMode(m);
+    if (onModeChange) onModeChange(m);
     setProxyUser(null);
     setDeptSelect('');
     setBuyerName('');
@@ -139,8 +140,8 @@ export const RequestPage = ({
   return (
     <div className="max-w-6xl mx-auto animate-in fade-in duration-500 pb-20 space-y-5">
 
-      {/* Sale Summary Modal — เหมือนสรุปใบเบิก */}
-      {showSaleConfirm && (
+      {/* Sale Summary Modal */}
+      {saleConfirmOpen && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[120] p-6 animate-in fade-in font-sans">
           <div className="bg-white rounded-[24px] p-10 w-full max-w-xl shadow-2xl relative text-slate-800 flex flex-col max-h-[90vh] overflow-hidden">
             <div className="flex justify-between items-center mb-8 shrink-0">
@@ -148,7 +149,7 @@ export const RequestPage = ({
                 <ShoppingCart size={24} className="text-[#f56522]" />
                 {lang === 'th' ? 'สรุปใบขาย' : 'Sale Summary'}
               </h3>
-              <button onClick={() => setShowSaleConfirm(false)} className="p-2.5 hover:bg-slate-50 rounded-xl text-slate-400 transition-all"><X size={24} /></button>
+              <button onClick={() => setSaleConfirmOpen(false)} className="p-2.5 hover:bg-slate-50 rounded-xl text-slate-400 transition-all"><X size={24} /></button>
             </div>
 
             {/* ข้อมูลสรุป — ซ้าย: ผู้ซื้อ+ผู้ขาย บนล่าง | ขวา: ประเภท+ชื่องาน บนล่าง */}
@@ -208,7 +209,7 @@ export const RequestPage = ({
             </div>
 
             <div className="flex gap-4 mt-6 shrink-0">
-              <button onClick={() => setShowSaleConfirm(false)}
+              <button onClick={() => setSaleConfirmOpen(false)}
                 className="flex-1 py-5 rounded-[16px] font-black text-slate-400 bg-slate-50 hover:bg-slate-100 text-[12px] uppercase tracking-widest transition-all">
                 {lang === 'th' ? 'กลับไปแก้ไข' : 'Back'}
               </button>
@@ -221,7 +222,7 @@ export const RequestPage = ({
                 });
                 await onSaveSale({ buyerName, items, totalAmount: cartTotalAmount, totalQty: cartItemCount, note, category, soldBy: userData?.name || user?.email || 'Admin' });
                 setCart({}); setBuyerName(''); setCategory(''); setEventName('');
-                setSaving(false); setShowSaleConfirm(false);
+                setSaving(false); setSaleConfirmOpen(false);
               }} disabled={saving}
                 className="flex-[2] bg-slate-900 hover:bg-black disabled:opacity-50 py-5 rounded-[16px] font-black text-white text-[12px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3">
                 {saving ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />}
@@ -434,8 +435,4 @@ export const RequestPage = ({
   );
 };
 
-export default RequestPage; 
- 
- 
-t e s t  
- 
+export default RequestPage;
