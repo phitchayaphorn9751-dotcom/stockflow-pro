@@ -131,14 +131,9 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </button>
       </div>
 
-      {/* ─── ส่วน 1: ต้องดำเนินการ ─── */}
-      <div className="flex items-center gap-3 pt-2">
-        <div className="w-1 h-5 rounded-full bg-rose-500 shrink-0" />
-        <span className="text-[11px] font-black text-rose-500 uppercase tracking-widest">
-          {lang === 'th' ? 'ต้องดำเนินการ' : 'Action Required'}
-        </span>
-        <div className="flex-1 border-t border-rose-100" />
-      </div>
+      <h3 className="text-[15px] font-black text-slate-900 uppercase tracking-widest pt-2">
+        {lang === 'th' ? '1 — ต้องดำเนินการ' : '1 — Action Required'}
+      </h3>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
         {/* ซ้าย: ใบเบิกรออนุมัติ + รายการ */}
@@ -210,14 +205,9 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </div>
       </div>
 
-      {/* ─── ส่วน 2: สินค้าคงคลัง ─── */}
-      <div className="flex items-center gap-3 pt-2">
-        <div className="w-1 h-5 rounded-full bg-emerald-500 shrink-0" />
-        <span className="text-[11px] font-black text-emerald-600 uppercase tracking-widest">
-          {lang === 'th' ? 'สินค้าคงคลัง' : 'Inventory'}
-        </span>
-        <div className="flex-1 border-t border-emerald-100" />
-      </div>
+      <h3 className="text-[15px] font-black text-slate-900 uppercase tracking-widest pt-2">
+        {lang === 'th' ? '2 — สินค้าคงคลัง' : '2 — Inventory'}
+      </h3>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* ข้อ 2: พัสดุยอดฮิต ไม่มี filter เรียงบนลงล่าง */}
@@ -246,14 +236,9 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           )}
         </div>
 
-      {/* ─── ส่วน 4: แผนก PR (admin) ─── */}
-      <div className="flex items-center gap-3 pt-2">
-        <div className="w-1 h-5 rounded-full bg-purple-500 shrink-0" />
-        <span className="text-[11px] font-black text-purple-600 uppercase tracking-widest">
-          {lang === 'th' ? 'แผนก PR — admin' : 'PR Department'}
-        </span>
-        <div className="flex-1 border-t border-purple-100" />
-      </div>
+      <h3 className="text-[15px] font-black text-slate-900 uppercase tracking-widest pt-2">
+        {lang === 'th' ? '3 — แผนก PR' : '3 — PR Department'}
+      </h3>
 
       {/* ── สรุปตามโครงการ เบิก PR ── */}
       {(() => {
@@ -559,14 +544,9 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
       </div>
 
 
-      {/* ─── ส่วน 3: รายแผนก ─── */}
-      <div className="flex items-center gap-3 pt-2">
-        <div className="w-1 h-5 rounded-full bg-blue-500 shrink-0" />
-        <span className="text-[11px] font-black text-blue-600 uppercase tracking-widest">
-          {lang === 'th' ? 'รายแผนก' : 'By Department'}
-        </span>
-        <div className="flex-1 border-t border-blue-100" />
-      </div>
+      <h3 className="text-[15px] font-black text-slate-900 uppercase tracking-widest pt-2">
+        {lang === 'th' ? '4 — รายแผนก' : '4 — By Department'}
+      </h3>
 
       {/* ── ส่วน 3: รายแผนก — Top + filter เดือน + กราฟ ── */}
       {(() => {
@@ -713,90 +693,6 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
                       <div key={mi} className="flex-1 text-center text-[9px] text-slate-400 font-semibold truncate">{m.label}</div>
                     ))}
                   </div>
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* ── สรุปการขาย ── */}
-      {(() => {
-        const [saleFilter, setSaleFilter] = React.useState('all');
-
-        const CATEGORIES = [
-          { id: 'all', th: 'ทั้งหมด', en: 'All' },
-          { id: 'training', th: 'อบรม', en: 'Training' },
-          { id: 'project', th: 'โครงการ', en: 'Project' },
-          { id: 'roadtrip', th: 'Road Trip', en: 'Road Trip' },
-          { id: 'meeting', th: 'ประชุม', en: 'Meeting' },
-          { id: 'other', th: 'อื่นๆ', en: 'Other' },
-        ];
-
-        const filteredSales = (sales || []).filter(s => saleFilter === 'all' || s.category === saleFilter);
-        const totalSalesQty = filteredSales.reduce((s, sale) => s + (sale.totalQty || 0), 0);
-
-        const catSummary = CATEGORIES.slice(1).map(c => ({
-          ...c,
-          qty: (sales || []).filter(s => s.category === c.id).reduce((s, sale) => s + (sale.totalQty || 0), 0),
-        })).filter(c => c.qty > 0);
-
-        if ((sales || []).length === 0) return null;
-
-        return (
-          <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm space-y-4">
-            <div className="flex justify-between items-center">
-              <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
-                <BarChart2 size={16} className="text-blue-500" />
-                {lang === 'th' ? '🛒 สรุปการขาย' : '🛒 Sales Summary'}
-              </h4>
-              <button onClick={() => { setActiveTab('catalog'); setIsSidebarOpen(false); }}
-                className="text-[10px] font-black text-slate-400 hover:text-[#f56522] uppercase tracking-widest">
-                {lang === 'th' ? 'บันทึกการขาย →' : 'Record Sale →'}
-              </button>
-            </div>
-
-            {/* สรุปตามประเภท */}
-            {catSummary.length > 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {catSummary.map(c => (
-                  <div key={c.id} className="p-3 bg-blue-50 rounded-[12px] border border-blue-100">
-                    <p className="text-[10px] font-black text-blue-600 uppercase mb-1">{lang === 'th' ? c.th : c.en}</p>
-                    <p className="text-[18px] font-black font-mono text-slate-800">{c.qty} <span className="text-[11px] text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span></p>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* filter + รายการ */}
-            <div>
-              <div className="flex justify-between items-center mb-2">
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{lang === 'th' ? 'ประวัติการขาย' : 'Sales History'}</p>
-                <select value={saleFilter} onChange={e => setSaleFilter(e.target.value)}
-                  className="text-[11px] font-bold bg-slate-50 border border-slate-200 rounded-[8px] px-2 py-1.5 outline-none focus:border-[#f56522] cursor-pointer">
-                  {CATEGORIES.map(c => <option key={c.id} value={c.id}>{lang === 'th' ? c.th : c.en}</option>)}
-                </select>
-              </div>
-              <div className="space-y-2 max-h-52 overflow-y-auto custom-scrollbar">
-                {[...filteredSales].sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0)).map(sale => (
-                  <div key={sale.id} className="flex justify-between items-start p-3 bg-blue-50 rounded-[12px]">
-                    <div className="overflow-hidden flex-1 min-w-0">
-                      <p className="text-[12px] font-bold text-slate-800 truncate">{sale.buyerName}</p>
-                      <p className="text-[10px] text-blue-500 font-semibold truncate">📋 {sale.note}</p>
-                      <p className="text-[10px] text-slate-400 truncate">{(sale.items || []).map(i => `${i.productName} ×${i.quantity}`).join(', ')}</p>
-                      {sale.soldBy && <p className="text-[9px] text-slate-300 mt-0.5">{lang === 'th' ? 'ผู้ขาย' : 'By'}: {sale.soldBy}</p>}
-                    </div>
-                    <div className="text-right shrink-0 ml-3">
-                      <p className="text-[14px] font-black font-mono text-blue-600">{sale.totalQty} <span className="text-[10px] text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span></p>
-                      <p className="text-[9px] text-slate-400">{sale.timestamp?.seconds ? new Date(sale.timestamp.seconds*1000).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : '-'}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {filteredSales.length > 0 && (
-                <div className="flex justify-between text-[11px] font-bold text-slate-500 mt-2 pt-2 border-t border-slate-100">
-                  <span>{filteredSales.length} {lang === 'th' ? 'รายการ' : 'transactions'}</span>
-                  <span className="text-blue-600 font-black">{totalSalesQty} {lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
                 </div>
               )}
             </div>
