@@ -625,7 +625,7 @@ const App = () => {
 
   const removeCartItem = (productId) => setCart(prev => { const n = { ...prev }; delete n[productId]; return n; });
 
-  const submitCartToAdmin = async () => {
+  const submitCartToAdmin = async (projectName = '') => {
     if (Object.keys(cart).length === 0) return;
     if (remainingBudgetAfterCart < 0) {
       const ok = await showConfirm(
@@ -668,6 +668,7 @@ const App = () => {
         requesterEmail: requester.email || '',
         requesterId: requester.uid || user.uid,
         orderedByAdmin: proxyUser ? (userData.name || user.email) : null,
+        projectName: projectName || '',
         status: 'pending',
         timestamp: serverTimestamp(),
       });
@@ -849,7 +850,7 @@ const App = () => {
       {/* Modals */}
       <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onSavePendingEdit={handleSavePendingEdit} isAdmin={isAdmin} user={user} departments={departments} products={products} lang={lang} />
       <RejectModal rejectModal={rejectModal} rejectReason={rejectReason} setRejectReason={setRejectReason} onClose={() => setRejectModal({ open: false, orderId: null })} onConfirm={() => doRejectOrCancel(rejectModal.orderId, 'rejected', rejectReason)} processing={processing} lang={lang} />
-      <CartSummaryModal show={showSummaryModal} cart={cart} products={products} cartTotalAmount={cartTotalAmount} userData={proxyUser || userData} departments={departments} processing={processing} onClose={() => setShowSummaryModal(false)} onSubmit={submitCartToAdmin} t={t} lang={lang} />
+      <CartSummaryModal show={showSummaryModal} cart={cart} products={products} cartTotalAmount={cartTotalAmount} userData={proxyUser || userData} departments={departments} processing={processing} onClose={() => setShowSummaryModal(false)} onSubmit={(projectName) => submitCartToAdmin(projectName)} t={t} lang={lang} />
       <PosItemModal posItemModal={posItemModal} onClose={closePosModal} onUpdateQty={(d) => setPosItemModal(prev => { let q = (prev.qty || 1) + d; if (q < 1) q = 1; if (q > prev.product.stock) q = prev.product.stock; return { ...prev, qty: q }; })} onSetQty={(v) => setPosItemModal(prev => ({ ...prev, qty: v }))} onConfirm={confirmPosModal} lang={lang} />
       <AddProductModal show={modalOpen} onClose={() => setModalOpen(false)} onSave={handleSaveProduct} t={t} lang={lang} />
       <CreateUserModal show={newUserModalOpen} onClose={() => setNewUserModalOpen(false)} onSave={handleCreateUser} processing={processing} t={t} />

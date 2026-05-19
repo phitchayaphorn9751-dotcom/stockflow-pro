@@ -139,6 +139,11 @@ export const OrderDetailModal = ({
               <div className="flex-1 min-w-0">
                 <p className="text-[14px] font-bold text-slate-800 truncate">{order.requesterName || '-'}</p>
                 <p className="text-[12px] text-slate-500">{departments[order.dept]?.name || order.dept}</p>
+                {order.projectName && (
+                  <p className="text-[11px] font-semibold text-[#f56522] mt-0.5 flex items-center gap-1">
+                    📋 {order.projectName}
+                  </p>
+                )}
               </div>
               <div className="text-right shrink-0">
                 <p className="text-[10px] text-slate-400">{lang === 'th' ? 'วันที่' : 'Date'}</p>
@@ -384,7 +389,20 @@ export const RejectModal = ({ rejectModal, rejectReason, setRejectReason, onClos
 // Cart Summary Modal
 // ============================================
 export const CartSummaryModal = ({ show, cart, products, cartTotalAmount, userData, departments, processing, onClose, onSubmit, t, lang }) => {
+  const [projectName, setProjectName] = React.useState('');
+  const [error, setError] = React.useState('');
+
   if (!show) return null;
+
+  const handleSubmit = () => {
+    if (!projectName.trim()) {
+      setError(lang === 'th' ? 'กรุณาระบุเหตุผล/ชื่อโครงการ' : 'Please enter a reason/project name');
+      return;
+    }
+    setError('');
+    onSubmit(projectName.trim());
+  };
+
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[120] p-6 animate-in fade-in font-sans">
       <div className="bg-white rounded-[24px] p-10 w-full max-w-xl shadow-2xl relative text-slate-800 flex flex-col max-h-[90vh] overflow-hidden">
@@ -396,7 +414,25 @@ export const CartSummaryModal = ({ show, cart, products, cartTotalAmount, userDa
           <div className="space-y-1"><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t.fullname}</p><p className="text-sm font-black uppercase">{userData?.name}</p></div>
           <div className="space-y-1 border-l border-slate-100 pl-6"><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t.dept}</p><p className="text-sm font-black text-[#f56522] uppercase">{departments[userData?.dept]?.name || userData?.dept}</p></div>
         </div>
-        <div className="space-y-2.5 overflow-y-auto custom-scrollbar pr-2 flex-1 min-h-[150px]">
+
+        {/* ช่องบังคับกรอกเหตุผล/โครงการ */}
+        <div className="mb-4 shrink-0">
+          <label className="block text-[11px] font-black text-slate-700 uppercase tracking-widest mb-2 flex items-center gap-1">
+            {lang === 'th' ? '📋 เหตุผล / ชื่อโครงการ' : '📋 Reason / Project Name'}
+            <span className="text-rose-500 ml-1">*</span>
+          </label>
+          <input
+            type="text"
+            value={projectName}
+            onChange={e => { setProjectName(e.target.value); setError(''); }}
+            placeholder={lang === 'th' ? 'เช่น งาน Road Trip รร.XXX / ประชุมประจำเดือน...' : 'e.g. Road Trip Event / Monthly Meeting...'}
+            className={`w-full px-4 py-3 rounded-[12px] border text-[13px] font-semibold outline-none transition-all
+              ${error ? 'border-rose-400 bg-rose-50 focus:border-rose-500' : 'border-slate-200 bg-slate-50 focus:border-[#f56522] focus:ring-2 focus:ring-orange-100'}`}
+          />
+          {error && <p className="text-[11px] text-rose-500 font-semibold mt-1">{error}</p>}
+        </div>
+
+        <div className="space-y-2.5 overflow-y-auto custom-scrollbar pr-2 flex-1 min-h-[120px]">
           {Object.keys(cart).map(id => {
             const p = products.find(prod => prod.id === id); if (!p) return null;
             const qty = cart[id];
@@ -405,12 +441,10 @@ export const CartSummaryModal = ({ show, cart, products, cartTotalAmount, userDa
                 <div className="w-10 h-10 rounded-[10px] bg-white overflow-hidden flex items-center justify-center border border-slate-200 shrink-0">
                   {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <Package size={14} className="text-slate-300" />}
                 </div>
-                {/* ชื่อสินค้า */}
                 <div className="flex-1 min-w-0">
                   <p className="text-[13px] font-bold text-slate-800 truncate">{p.name}</p>
                   <p className="text-[11px] font-semibold text-slate-400 font-mono">฿{(p.price * qty).toLocaleString()}</p>
                 </div>
-                {/* จำนวน — เด่นขวาสุด */}
                 <div className="shrink-0 text-right">
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'th' ? 'จำนวน' : 'Qty'}</p>
                   <p className="text-[24px] font-black font-mono text-[#f56522] leading-none">{qty}</p>
@@ -426,7 +460,7 @@ export const CartSummaryModal = ({ show, cart, products, cartTotalAmount, userDa
         </div>
         <div className="flex gap-4 mt-6 shrink-0">
           <button onClick={onClose} className="flex-1 py-5 rounded-[16px] font-black text-slate-400 bg-slate-50 hover:bg-slate-100 text-[12px] uppercase tracking-widest transition-all">{t.backEdit}</button>
-          <button onClick={onSubmit} disabled={processing} className="flex-[2] bg-slate-900 hover:bg-black disabled:opacity-50 py-5 rounded-[16px] font-black text-white text-[12px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3">
+          <button onClick={handleSubmit} disabled={processing} className="flex-[2] bg-slate-900 hover:bg-black disabled:opacity-50 py-5 rounded-[16px] font-black text-white text-[12px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3">
             {processing ? <Loader2 className="animate-spin" size={18} /> : <><Send size={18} /> {t.confirmSubmit}</>}
           </button>
         </div>

@@ -748,6 +748,7 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
         const nameMatch  = (r.requesterName || '').toLowerCase().includes(q);
         const deptMatch  = (departments[r.dept]?.name || r.dept || '').toLowerCase().includes(q);
         const itemMatch  = (r.items || []).some(i => (i.productName || '').toLowerCase().includes(q));
+        const projectMatch = (r.projectName || '').toLowerCase().includes(q);
         const dateMatch  = r.timestamp?.seconds
           ? new Date(r.timestamp.seconds * 1000)
               .toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -756,7 +757,7 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
               .toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: '2-digit' })
               .toLowerCase().includes(q)
           : false;
-        return nameMatch || deptMatch || itemMatch || dateMatch;
+        return nameMatch || deptMatch || itemMatch || dateMatch || projectMatch;
       });
     }
     return list.sort((a, b) => {
@@ -861,6 +862,11 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
                     {departments[req.dept]?.name || req.dept}
                   </p>
                   <p className="text-[15px] font-black text-slate-800 leading-snug">{req.requesterName}</p>
+                  {req.projectName && (
+                    <p className="text-[11px] font-semibold text-slate-500 mt-0.5 flex items-center gap-1">
+                      📋 {req.projectName}
+                    </p>
+                  )}
                 </div>
 
                 {/* ผู้อนุมัติ */}
