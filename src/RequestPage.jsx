@@ -48,7 +48,7 @@ export const RequestPage = ({
   lang, t, user, userData,
   onSaveSale, onModeChange,
   saleConfirmOpen, setSaleConfirmOpen,
-  requests, sales,
+  requests, sales, registerReview,
 }) => {
   const [mode, setMode] = React.useState('self');
   const [search, setSearch] = React.useState('');
@@ -79,7 +79,10 @@ export const RequestPage = ({
     return [...new Set([...fromSales, ...fromRequests])].sort();
   }, [category, sales, requests, lang]);
 
-  const filtered = products.filter(p => !search || p.name.toLowerCase().includes(search.toLowerCase()));
+  // Register handleReview ไปให้ parent (CartSidebar ใช้)
+  React.useEffect(() => {
+    if (registerReview) registerReview(() => handleReview);
+  }, [mode, category, eventName, buyerName, proxyUser, cartItemCount]);
   const inStock  = filtered.filter(p => p.stock > 0);
   const outStock = filtered.filter(p => p.stock === 0);
 
@@ -113,8 +116,10 @@ export const RequestPage = ({
   // validate แล้วเปิด confirm modal
   const handleReview = () => {
     const newErrors = {};
-    if (!category) newErrors.category = lang === 'th' ? 'กรุณาเลือกประเภท' : 'Select category';
-    if (!eventName.trim()) newErrors.eventName = lang === 'th' ? 'กรุณาระบุชื่องาน/โครงการ' : 'Enter event name';
+    if (mode !== 'proxy') {
+      if (!category) newErrors.category = lang === 'th' ? 'กรุณาเลือกประเภท' : 'Select category';
+      if (!eventName.trim()) newErrors.eventName = lang === 'th' ? 'กรุณาระบุชื่องาน/โครงการ' : 'Enter event name';
+    }
     if (mode === 'sale' && !buyerName.trim()) newErrors.buyerName = lang === 'th' ? 'กรุณาระบุชื่อผู้ซื้อ' : 'Enter buyer name';
     if (mode === 'proxy' && !proxyUser) newErrors.proxy = lang === 'th' ? 'กรุณาเลือกชื่อคน' : 'Select person';
     if (cartItemCount === 0) newErrors.cart = lang === 'th' ? 'กรุณาเลือกสินค้าอย่างน้อย 1 รายการ' : 'Select at least 1 item';
@@ -326,39 +331,48 @@ export const RequestPage = ({
           </div>
         </div>
 
-        {/* เบิกแทน — เลือกคน */}
+        {/* เบิกแทน — เลือกคน + หมายเหตุ (ไม่มีประเภท/ชื่องาน) */}
         {mode === 'proxy' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100">
-            <div>
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'แผนก' : 'Dept'} <span className="text-rose-500">*</span></label>
-              <div className="relative">
-                <select value={deptSelect} onChange={e => { setDeptSelect(e.target.value); setProxyUser(null); }}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-[12px] px-4 py-3 text-[13px] font-bold outline-none focus:border-[#f56522] appearance-none cursor-pointer">
-                  <option value="">{lang === 'th' ? '— เลือกแผนก —' : '— Select dept —'}</option>
-                  {Object.entries(departments || {}).filter(([id]) => id !== 'pr').map(([id, d]) => (
-                    <option key={id} value={id}>{d.name || id}</option>
-                  ))}
-                </select>
-                <ChevronDown size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-              </div>
-            </div>
-            {deptSelect && (
+          <div className="space-y-3 pt-3 border-t border-slate-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ชื่อคน' : 'Person'} <span className="text-rose-500">*</span></label>
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'แผนก' : 'Dept'} <span className="text-rose-500">*</span></label>
                 <div className="relative">
-                  <select value={proxyUser?.uid || ''} onChange={e => {
-                    const u = usersInDept.find(u => u.uid === e.target.value);
-                    setProxyUser(u ? { dept: u.dept, name: u.name, email: u.email || '', uid: u.uid } : null);
-                  }} className="w-full bg-slate-50 border border-slate-200 rounded-[12px] px-4 py-3 text-[13px] font-bold outline-none focus:border-[#f56522] appearance-none cursor-pointer">
-                    <option value="">{lang === 'th' ? '— เลือกชื่อ —' : '— Select —'}</option>
-                    {usersInDept.map(u => <option key={u.uid} value={u.uid}>{u.name || u.email}</option>)}
+                  <select value={deptSelect} onChange={e => { setDeptSelect(e.target.value); setProxyUser(null); }}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-[12px] px-4 py-3 text-[13px] font-bold outline-none focus:border-[#f56522] appearance-none cursor-pointer">
+                    <option value="">{lang === 'th' ? '— เลือกแผนก —' : '— Select dept —'}</option>
+                    {Object.entries(departments || {}).filter(([id]) => id !== 'pr').map(([id, d]) => (
+                      <option key={id} value={id}>{d.name || id}</option>
+                    ))}
                   </select>
                   <ChevronDown size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 </div>
-                {proxyUser && <p className="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center gap-1"><CheckCircle2 size={11} /> {lang === 'th' ? 'เบิกในชื่อ' : 'As'}: {proxyUser.name}</p>}
-                {errors.proxy && <p className="text-[11px] text-rose-500 mt-1">{errors.proxy}</p>}
               </div>
-            )}
+              {deptSelect && (
+                <div>
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ชื่อคน' : 'Person'} <span className="text-rose-500">*</span></label>
+                  <div className="relative">
+                    <select value={proxyUser?.uid || ''} onChange={e => {
+                      const u = usersInDept.find(u => u.uid === e.target.value);
+                      setProxyUser(u ? { dept: u.dept, name: u.name, email: u.email || '', uid: u.uid } : null);
+                    }} className="w-full bg-slate-50 border border-slate-200 rounded-[12px] px-4 py-3 text-[13px] font-bold outline-none focus:border-[#f56522] appearance-none cursor-pointer">
+                      <option value="">{lang === 'th' ? '— เลือกชื่อ —' : '— Select —'}</option>
+                      {usersInDept.map(u => <option key={u.uid} value={u.uid}>{u.name || u.email}</option>)}
+                    </select>
+                    <ChevronDown size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                  </div>
+                  {proxyUser && <p className="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center gap-1"><CheckCircle2 size={11} /> {lang === 'th' ? 'เบิกในชื่อ' : 'As'}: {proxyUser.name}</p>}
+                  {errors.proxy && <p className="text-[11px] text-rose-500 mt-1">{errors.proxy}</p>}
+                </div>
+              )}
+            </div>
+            {/* หมายเหตุ (ไม่บังคับ) */}
+            <div>
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'หมายเหตุ (ถ้ามี)' : 'Note (optional)'}</label>
+              <input type="text" value={note} onChange={e => setNote(e.target.value)}
+                placeholder={lang === 'th' ? 'หมายเหตุเพิ่มเติม...' : 'Additional note...'}
+                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-[12px] text-[13px] font-semibold outline-none focus:border-[#f56522] transition-all" />
+            </div>
           </div>
         )}
 
@@ -376,38 +390,30 @@ export const RequestPage = ({
           </div>
         )}
 
-        {/* ประเภท + ชื่องาน — ทุก mode */}
-        <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 ${mode !== 'self' ? 'pt-3 border-t border-slate-100' : ''}`}>
-          <div>
-            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ประเภท' : 'Category'} <span className="text-rose-500">*</span></label>
-            <div className="relative">
-              <select value={category} onChange={e => { setCategory(e.target.value); setEventName(''); setErrors(p => ({ ...p, category: '' })); }}
-                className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-bold outline-none appearance-none cursor-pointer transition-all ${errors.category ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`}>
-                <option value="">{lang === 'th' ? '— เลือกประเภท —' : '— Select —'}</option>
-                {CATEGORIES.map(c => <option key={c.id} value={c.id}>{lang === 'th' ? c.th : c.en}</option>)}
-              </select>
-              <ChevronDown size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+        {/* ประเภท + ชื่องาน — เฉพาะ self และ sale */}
+        {mode !== 'proxy' && (
+          <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 ${mode !== 'self' ? 'pt-3 border-t border-slate-100' : ''}`}>
+            <div>
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ประเภท' : 'Category'} <span className="text-rose-500">*</span></label>
+              <div className="relative">
+                <select value={category} onChange={e => { setCategory(e.target.value); setEventName(''); setErrors(p => ({ ...p, category: '' })); }}
+                  className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-bold outline-none appearance-none cursor-pointer transition-all ${errors.category ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`}>
+                  <option value="">{lang === 'th' ? '— เลือกประเภท —' : '— Select —'}</option>
+                  {CATEGORIES.map(c => <option key={c.id} value={c.id}>{lang === 'th' ? c.th : c.en}</option>)}
+                </select>
+                <ChevronDown size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
+              {errors.category && <p className="text-[11px] text-rose-500 mt-1">{errors.category}</p>}
             </div>
-            {errors.category && <p className="text-[11px] text-rose-500 mt-1">{errors.category}</p>}
-          </div>
-          <div>
-            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ชื่องาน/โครงการ' : 'Event/Project'} <span className="text-rose-500">*</span></label>
-            <AutocompleteInput value={eventName}
-              onChange={v => { setEventName(v); setErrors(p => ({ ...p, eventName: '' })); }}
-              placeholder={lang === 'th' ? 'เช่น CAMT Family 2569' : 'e.g. CAMT Family 2026'}
-              suggestions={filteredSuggestions}
-              className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-semibold outline-none transition-all ${errors.eventName ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`} />
-            {errors.eventName && <p className="text-[11px] text-rose-500 mt-1">{errors.eventName}</p>}
-          </div>
-        </div>
-
-        {/* หมายเหตุ (proxy เท่านั้น ไม่บังคับ) */}
-        {mode === 'proxy' && (
-          <div>
-            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'หมายเหตุ (ถ้ามี)' : 'Note (optional)'}</label>
-            <input type="text" value={note} onChange={e => setNote(e.target.value)}
-              placeholder={lang === 'th' ? 'หมายเหตุเพิ่มเติม...' : 'Additional note...'}
-              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-[12px] text-[13px] font-semibold outline-none focus:border-[#f56522] transition-all" />
+            <div>
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ชื่องาน/โครงการ' : 'Event/Project'} <span className="text-rose-500">*</span></label>
+              <AutocompleteInput value={eventName}
+                onChange={v => { setEventName(v); setErrors(p => ({ ...p, eventName: '' })); }}
+                placeholder={lang === 'th' ? 'เช่น CAMT Family 2569' : 'e.g. CAMT Family 2026'}
+                suggestions={filteredSuggestions}
+                className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-semibold outline-none transition-all ${errors.eventName ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`} />
+              {errors.eventName && <p className="text-[11px] text-rose-500 mt-1">{errors.eventName}</p>}
+            </div>
           </div>
         )}
 

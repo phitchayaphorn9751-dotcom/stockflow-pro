@@ -246,7 +246,7 @@ export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, re
       {saleMode ? (
         <button onClick={onSaleConfirm} disabled={cartItemCount === 0}
           className="w-full bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 py-4 rounded-[14px] font-bold text-white text-[13px] shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2">
-          <CheckCircle2 size={17} /> {lang === 'th' ? 'วจสอบและส่งใบขาย' : 'Review Sale'}
+          <CheckCircle2 size={17} /> {lang === 'th' ? 'ตรวจสอบและส่งใบขาย' : 'Review Sale'}
         </button>
       ) : (
         <button onClick={() => setShowSummaryModal(true)} disabled={cartItemCount === 0}
