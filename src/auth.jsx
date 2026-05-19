@@ -1,5 +1,5 @@
 import React from 'react';
-import { Package, Loader2, CheckCircle2, ChevronDown } from 'lucide-react';
+import { Package, Loader2, CheckCircle2, ChevronDown, User2 } from 'lucide-react';
 
 // ============================================
 // Loading Screen
@@ -11,38 +11,98 @@ export const LoadingScreen = () => (
 );
 
 // ============================================
-// Onboarding Screen (after Google login, no dept)
+// Onboarding Screen — ดึงแผนก+คนจาก Firestore
 // ============================================
-export const OnboardingScreen = ({ toasts, removeToast, t, processing, onSubmit, Toast }) => (
-  <div className="h-screen w-full bg-[#fdfdfd] flex items-center justify-center p-4 antialiased leading-none font-sans overflow-hidden">
-    <Toast toasts={toasts} removeToast={removeToast} />
-    <div className="w-full max-w-[400px] bg-white border border-slate-100 rounded-[32px] p-10 shadow-2xl relative overflow-hidden">
-      <div className="absolute top-0 left-0 w-full h-2 bg-[#f56522]"></div>
-      <div className="flex flex-col items-center mb-8 mt-2">
-        <div className="w-14 h-14 bg-emerald-50 rounded-[16px] flex items-center justify-center text-emerald-500 mb-5 shadow-sm border border-emerald-100">
-          <CheckCircle2 size={28} />
+export const OnboardingScreen = ({ toasts, removeToast, t, processing, onSubmit, Toast, departments, allUsers, googleUser }) => {
+  const [selDept, setSelDept] = React.useState('');
+  const [selUser, setSelUser] = React.useState('');
+  const [step, setStep] = React.useState(1); // 1=เลือกแผนก, 2=เลือกชื่อ
+
+  // users ในแผนกที่เลือก (ที่มี isPreset = true หรือทุกคน)
+  const usersInDept = React.useMemo(() => {
+    if (!selDept || !allUsers) return [];
+    return allUsers.filter(u => u.dept === selDept);
+  }, [selDept, allUsers]);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!selDept) return;
+    // ถ้าเลือกชื่อคนที่มีอยู่แล้ว ใช้ข้อมูลนั้น
+    const existingUser = usersInDept.find(u => u.uid === selUser);
+    onSubmit({ dept: selDept, existingUser });
+  };
+
+  const deptList = Object.entries(departments || {});
+
+  return (
+    <div className="h-screen w-full bg-[#fdfdfd] flex items-center justify-center p-4 antialiased leading-none font-sans overflow-hidden">
+      <Toast toasts={toasts} removeToast={removeToast} />
+      <div className="w-full max-w-[420px] bg-white border border-slate-100 rounded-[32px] p-8 shadow-2xl relative overflow-hidden">
+        <div className="absolute top-0 left-0 w-full h-2 bg-[#f56522]"></div>
+
+        {/* Header */}
+        <div className="flex flex-col items-center mb-6 mt-2">
+          <div className="w-14 h-14 bg-emerald-50 rounded-[16px] flex items-center justify-center text-emerald-500 mb-4 shadow-sm border border-emerald-100">
+            <CheckCircle2 size={28} />
+          </div>
+          <h2 className="text-[18px] font-black text-slate-900 tracking-tighter uppercase mb-1 text-center">{t.welcomeTitle}</h2>
+          <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest text-center">{t.welcomeSub}</p>
         </div>
-        <h2 className="text-[20px] font-black text-slate-900 tracking-tighter uppercase mb-2 text-center">{t.welcomeTitle}</h2>
-        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest text-center leading-relaxed">{t.welcomeSub}</p>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+
+          {/* เลือกแผนก */}
+          <div>
+            <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
+              {t.selectDept || 'เลือกแผนก'}
+            </label>
+            <div className="relative">
+              <select value={selDept} onChange={e => { setSelDept(e.target.value); setSelUser(''); }} required
+                className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-bold text-slate-900 outline-none focus:ring-2 focus:ring-[#f56522]/30 focus:border-[#f56522] appearance-none cursor-pointer">
+                <option value="" disabled>{t.selectDept || '-- เลือกแผนกของคุณ --'}</option>
+                {deptList.map(([id, d]) => (
+                  <option key={id} value={id}>
+                    {d.name || id}{id === 'pr' ? ' (Admin)' : ''}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
+            </div>
+          </div>
+
+          {/* เลือกชื่อตัวเอง (ถ้ามีคนในแผนกนั้น) */}
+          {selDept && usersInDept.length > 0 && (
+            <div>
+              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-1">
+                <User2 size={11} /> {' เลือกชื่อของคุณ (ถ้ามี)'}
+              </label>
+              <div className="relative">
+                <select value={selUser} onChange={e => setSelUser(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-bold text-slate-900 outline-none focus:ring-2 focus:ring-[#f56522]/30 focus:border-[#f56522] appearance-none cursor-pointer">
+                  <option value="">-- ไม่มีชื่อในระบบ / กรอกใหม่ --</option>
+                  {usersInDept.map(u => (
+                    <option key={u.uid} value={u.uid}>{u.name || u.email}</option>
+                  ))}
+                </select>
+                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
+              </div>
+              {selUser && (
+                <p className="text-[11px] text-emerald-600 font-semibold mt-1.5 flex items-center gap-1">
+                  <CheckCircle2 size={11} /> ระบบจะเชื่อมบัญชีกับชื่อนี้
+                </p>
+              )}
+            </div>
+          )}
+
+          <button type="submit" disabled={processing || !selDept}
+            className="w-full bg-[#f56522] disabled:opacity-40 py-4 rounded-[16px] font-black text-white text-[13px] uppercase tracking-[0.15em] hover:bg-orange-600 active:scale-95 transition-all shadow-md flex justify-center items-center gap-2 mt-2">
+            {processing ? <Loader2 className="animate-spin w-4 h-4" /> : t.saveAndLogin}
+          </button>
+        </form>
       </div>
-      <form onSubmit={onSubmit} className="space-y-6">
-        <div className="relative">
-          <select name="dept" required defaultValue="" className="w-full bg-slate-50 border border-slate-200 rounded-[16px] px-5 py-4 text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-[#f56522]/50 focus:border-[#f56522] appearance-none cursor-pointer">
-            <option value="" disabled>{t.selectDept}</option>
-            <option value="pr">{t.prDept} (Admin)</option>
-            <option value="it">{t.itDept}</option>
-            <option value="hr">{t.hrDept}</option>
-            <option value="finance">{t.fiDept}</option>
-          </select>
-          <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={18} />
-        </div>
-        <button type="submit" disabled={processing} className="w-full bg-[#f56522] py-4 rounded-[16px] font-black text-white text-[13px] uppercase tracking-[0.2em] hover:bg-orange-600 active:scale-95 transition-all shadow-md flex justify-center items-center">
-          {processing ? <Loader2 className="animate-spin w-4 h-4" /> : t.saveAndLogin}
-        </button>
-      </form>
     </div>
-  </div>
-);
+  );
+};
 
 // ============================================
 // Auth Screen (Login / Register / Forgot)

@@ -305,12 +305,29 @@ const App = () => {
     finally { setProcessing(false); }
   };
 
-  const handleCompleteOnboarding = async (e) => {
-    e.preventDefault(); setProcessing(true);
-    const fd = new FormData(e.target);
+  const handleCompleteOnboarding = async ({ dept, existingUser }) => {
+    setProcessing(true);
     try {
-      const profile = { uid: onboardingUser.uid, name: onboardingUser.displayName || onboardingUser.email.split('@')[0], email: onboardingUser.email, dept: fd.get('dept'), createdAt: serverTimestamp() };
-      await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', onboardingUser.uid), profile);
+      let profile;
+      if (existingUser) {
+        // เชื่อมบัญชี Google กับ user ที่มีอยู่แล้ว — update uid และ email
+        profile = { ...existingUser, uid: onboardingUser.uid, email: onboardingUser.email, updatedAt: serverTimestamp() };
+        await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', onboardingUser.uid), profile, { merge: true });
+        // ลบ document เก่า (ถ้า uid ต่างกัน)
+        if (existingUser.uid !== onboardingUser.uid) {
+          try { await deleteDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', existingUser.uid)); } catch (_) {}
+        }
+      } else {
+        // สร้าง user ใหม่
+        profile = {
+          uid: onboardingUser.uid,
+          name: onboardingUser.displayName || onboardingUser.email.split('@')[0],
+          email: onboardingUser.email,
+          dept,
+          createdAt: serverTimestamp()
+        };
+        await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', onboardingUser.uid), profile);
+      }
       setUserData(profile); setOnboardingUser(null); setActiveTab('dashboard');
     } catch (err) { showToast(err.message, 'error'); }
     finally { setProcessing(false); }
@@ -802,7 +819,7 @@ const App = () => {
   // Loading / Auth screens
   // ============================================
   if (loading) return <LoadingScreen />;
-  if (onboardingUser) return <OnboardingScreen toasts={toasts} removeToast={removeToast} t={t} processing={processing} onSubmit={handleCompleteOnboarding} Toast={Toast} />;
+  if (onboardingUser) return <OnboardingScreen toasts={toasts} removeToast={removeToast} t={t} processing={processing} onSubmit={handleCompleteOnboarding} Toast={Toast} departments={departments} allUsers={allUsers} googleUser={onboardingUser} />;
   if (!user) return <AuthScreen toasts={toasts} removeToast={removeToast} t={t} authMode={authMode} setAuthMode={setAuthMode} processing={processing} onSubmit={handleAuth} onGoogleLogin={handleGoogleLogin} onResetPassword={handleResetPassword} Toast={Toast} />;
   if (!userData) return <LoadingScreen />;
 
