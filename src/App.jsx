@@ -780,19 +780,15 @@ const App = () => {
         status: 'pending',
         timestamp: serverTimestamp(),
       });
-      const adminUsers = allUsers.filter(u => u.dept === 'pr' && (u.email || u.uid));
-      const emailTargets = adminUsers.length > 0 ? adminUsers.filter(u => u.email) : [{ email: user.email, name: 'Admin' }];
-
-      // เพิ่ม shared admin email (ถ้ามีการตั้งค่าไว้)
       const sharedAdminEmail = appSettings?.sharedAdminEmail;
-      const allEmailTargets = sharedAdminEmail
-        ? [...emailTargets, { email: sharedAdminEmail, name: 'Admin (Shared)' }]
-        : emailTargets;
 
-      // deduplicate emails
-      const uniqueTargets = allEmailTargets.filter((t, i, arr) => t.email && arr.findIndex(x => x.email === t.email) === i);
+      // ส่งเมลกลางเท่านั้น ถ้าไม่มีเมลกลางถึงจะ fallback ส่งรายคน
+      const adminUsers = allUsers.filter(u => u.dept === 'pr' && u.email);
+      const emailTargets = sharedAdminEmail
+        ? [{ email: sharedAdminEmail, name: 'Admin' }]
+        : (adminUsers.length > 0 ? adminUsers : [{ email: user.email, name: 'Admin' }]);
 
-      for (const admin of uniqueTargets) {
+      for (const admin of emailTargets) {
         if (!admin.email) continue;
         await sendEmail(EMAILJS_TEMPLATE_ADMIN, {
           to_email: admin.email, to_name: admin.name || 'Admin',
