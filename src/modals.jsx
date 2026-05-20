@@ -372,7 +372,7 @@ export const OrderDetailModal = ({
         {/* Action buttons */}
         <div className="shrink-0 px-5 pb-6 pt-3 border-t border-slate-100 space-y-2.5 bg-white">
           {/* Admin: approve/reject pending */}
-          {isPending && isAdmin && order.requesterId !== user?.uid && (
+          {isPending && isAdmin && (
             <div className="flex gap-2.5">
               <button onClick={() => onApprove({ ...order, items: dispatchItems || order.items, _editedItems: dispatchItems, dispatchNote })}
                 className="flex-1 py-4 rounded-[14px] font-black text-white bg-emerald-500 hover:bg-emerald-600 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95 shadow-lg shadow-emerald-100">
@@ -392,11 +392,11 @@ export const OrderDetailModal = ({
               {isAdminEditing ? (lang === 'th' ? 'ยืนยันและจ่ายของ' : 'Confirm & Dispatch') : (lang === 'th' ? 'จ่ายของ & ปิด Order' : 'Dispatch & Close Order')}
             </button>
           )}
-          {/* User: cancel pending */}
-          {isPending && (!isAdmin || order.requesterId === user?.uid) && (
+          {/* ยกเลิกใบเบิกตัวเอง — ทั้ง user ปกติและ PR */}
+          {isPending && order.requesterId === user?.uid && (
             <button onClick={() => onCancel(order.id)}
               className="w-full py-3.5 rounded-[14px] font-bold text-rose-500 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
-              <XCircle size={18} /> {lang === 'th' ? 'ยกเลิกใบเบิก' : 'Cancel Request'}
+              <XCircle size={18} /> {lang === 'th' ? 'ยกเลิกใบเบิกของฉัน' : 'Cancel My Request'}
             </button>
           )}
           {/* User: resubmit rejected */}
