@@ -610,12 +610,20 @@ const App = () => {
   const handleEditUser = async (docId, { name, dept }) => {
     setProcessing(true);
     try {
-      // docId อาจเป็น preset_xxx หรือ uid จริง — ใช้ setDoc merge เพื่อรองรับทั้งสองกรณี
-      await setDoc(
-        firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId),
-        { name, dept },
-        { merge: true }
-      );
+      const { getDocs, query, where } = await import('firebase/firestore');
+
+      // เช็คว่า docId นี้มี document อยู่จริงไหม
+      const docRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId);
+      const docSnap = await getDoc(docRef);
+
+      if (docSnap.exists()) {
+        // document มีอยู่แล้ว — update ได้เลย
+        await updateDoc(docRef, { name, dept });
+      } else {
+        // document ไม่มี (preset ถูกลบหรือ id ผิด) — สร้างใหม่ด้วย setDoc
+        await setDoc(docRef, { name, dept, uid: docId }, { merge: true });
+      }
+
       showToast(lang === 'th' ? 'แก้ไขข้อมูลสำเร็จ' : 'Updated!', 'success');
       setEditUserModal({ open: false, user: null });
     } catch (e) { showToast(e.message, 'error'); }
