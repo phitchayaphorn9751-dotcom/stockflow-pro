@@ -335,8 +335,10 @@ const ProcurementPlanPage = ({
                               display:'flex', alignItems:'center', justifyContent:'center',
                             }}>
                               {canEdit ? (
-                                <input type="number" value={plan} min={0}
+                                <input type="number" value={plan === 0 ? '' : plan} min={0}
+                                  placeholder="0"
                                   onChange={e => setPlan(prod.id, midx, e.target.value)}
+                                  onBlur={e => { if (e.target.value === '') setPlan(prod.id, midx, 0); }}
                                   style={{
                                     width:36, textAlign:'center', border:'none',
                                     background:'transparent', fontSize:13,

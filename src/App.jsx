@@ -715,13 +715,53 @@ const App = () => {
     e.preventDefault();
     const fd = new FormData(e.target);
     try {
+      const price = parseFloat(fd.get('price')) || 0;
+      const stock = parseInt(fd.get('stock')) || 0;
       const productCode = await getNextProductCode();
+
       await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'products'), {
-        productCode, name: fd.get('name'), price: parseFloat(fd.get('price')),
+        productCode, name: fd.get('name'), price,
         unit: fd.get('unit'), imageUrl: fd.get('imageUrl') || '',
-        stock: parseInt(fd.get('stock')) || 0, updatedAt: serverTimestamp()
+        stock, updatedAt: serverTimestamp()
       });
-      showToast(lang === 'th' ? 'เพิ่มพัสดุสำเร็จ!' : 'Item added!', 'success');
+
+      // ── เพิ่มงบ PR อัตโนมัติ = stock × price ──
+      if (stock > 0 && price > 0) {
+        const addedValue = stock * price;
+        const prQuotaId  = `pr_${currentYearKey}`;
+        const prQuotaRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'yearlyQuotas', prQuotaId);
+        const prSnap     = await getDoc(prQuotaRef);
+        const currentQuota = prSnap.exists() ? (prSnap.data().quota || 0) : 0;
+        const newQuota = currentQuota + addedValue;
+        await setDoc(prQuotaRef, {
+          deptId: 'pr',
+          deptName: departments['pr']?.name || 'PR',
+          quota: newQuota,
+          yearKey: currentYearKey,
+          updatedAt: serverTimestamp(),
+          updatedBy: userData?.name || 'Admin',
+        }, { merge: true });
+        // บันทึก history
+        await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'budgetHistory'), {
+          deptId: 'pr',
+          deptName: departments['pr']?.name || 'PR',
+          quota: newQuota,
+          yearKey: currentYearKey,
+          action: 'STOCK_IN',
+          note: `รับสินค้า: ${fd.get('name')} ${stock} ${fd.get('unit')} × ฿${price.toLocaleString()} = ฿${addedValue.toLocaleString()}`,
+          savedAt: serverTimestamp(),
+          savedBy: userData?.name || 'Admin',
+        });
+        showToast(
+          lang === 'th'
+            ? `เพิ่มพัสดุสำเร็จ! งบ PR เพิ่ม ฿${addedValue.toLocaleString()}`
+            : `Item added! PR budget +฿${addedValue.toLocaleString()}`,
+          'success'
+        );
+      } else {
+        showToast(lang === 'th' ? 'เพิ่มพัสดุสำเร็จ!' : 'Item added!', 'success');
+      }
+
       setModalOpen(false);
     } catch (err) { showToast(err.message, 'error'); }
   };
