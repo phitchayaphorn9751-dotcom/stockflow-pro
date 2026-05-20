@@ -320,18 +320,20 @@ const HistoryReportPage = ({
                     </td>
 
                     {/* Status */}
-                    <td className="px-3 py-3.5 text-center">{getStatusBadge(rec)}</td>
+                    <td className="px-3 py-3.5 text-center">
+                      {getStatusBadge(rec)}
+                      {rec.approvedBy && !isSale && (
+                        <p className="text-[10px] text-slate-400 mt-1 flex items-center justify-center gap-1">
+                          <CheckCircle2 size={10} className="text-emerald-500 shrink-0" />{rec.approvedBy}
+                        </p>
+                      )}
+                    </td>
 
                     {/* Amount */}
                     <td className="px-4 py-3.5 text-right">
                       <p className={`font-black font-mono text-[13px] ${isSale ? 'text-blue-600' : 'text-[#f56522]'}`}>
                         ฿{(rec.totalPrice || rec.totalAmount || 0).toLocaleString()}
                       </p>
-                      {rec.approvedBy && !isSale && (
-                        <p className="text-[10px] text-slate-400 mt-0.5 flex items-center justify-end gap-1">
-                          <CheckCircle2 size={10} className="text-emerald-500 shrink-0" />{rec.approvedBy}
-                        </p>
-                      )}
                     </td>
                   </tr>
                 );
