@@ -378,10 +378,13 @@ export const OrderDetailModal = ({
                 className="flex-1 py-4 rounded-[14px] font-black text-white bg-emerald-500 hover:bg-emerald-600 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95 shadow-lg shadow-emerald-100">
                 <CheckCircle2 size={18} /> {lang === 'th' ? 'อนุมัติ' : 'Approve'}
               </button>
-              <button onClick={() => onReject(order.id)}
-                className="px-5 py-4 rounded-[14px] font-bold text-rose-500 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
-                <XCircle size={18} /> {lang === 'th' ? 'ปฏิเสธ' : 'Reject'}
-              </button>
+              {/* ปฏิเสธ — แสดงเฉพาะใบคนอื่น ไม่ใช่ใบตัวเอง */}
+              {order.requesterId !== user?.uid && (
+                <button onClick={() => onReject(order.id)}
+                  className="px-5 py-4 rounded-[14px] font-bold text-rose-500 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
+                  <XCircle size={18} /> {lang === 'th' ? 'ปฏิเสธ' : 'Reject'}
+                </button>
+              )}
             </div>
           )}
           {/* Admin: dispatch approved */}
