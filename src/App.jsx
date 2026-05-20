@@ -85,6 +85,7 @@ const App = () => {
   const [editUserModal, setEditUserModal] = useState({ open: false, user: null });
   const [appSettings, setAppSettings] = useState({});
   const [procurementSettings, setProcurementSettings] = useState({});
+  const [procurementPlan, setProcurementPlan] = useState(null);
 
   // POS / Cart state
   const [cart, setCart] = useState({});
@@ -596,6 +597,18 @@ const App = () => {
     return () => unsub();
   }, [db, user, fbFunctions]);
 
+  // ── Load procurement plan ──
+  useEffect(() => {
+    if (!db || !user || !userData?.dept || !fbFunctions.onSnapshot) return;
+    const { onSnapshot } = fbFunctions;
+    const planDocId = `${userData.dept}_${currentYearKey}`;
+    const unsub = onSnapshot(
+      firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementPlans', planDocId),
+      (snap) => { if (snap.exists()) setProcurementPlan(snap.data()); else setProcurementPlan(null); }
+    );
+    return () => unsub();
+  }, [db, user, userData?.dept, currentYearKey, fbFunctions]);
+
   const handleSaveProcurementSettings = async (updates) => {
     try {
       await setDoc(
@@ -1042,7 +1055,7 @@ const App = () => {
               <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} sales={sales} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} onExport={() => setShowExportModal(true)} />
             )}
             {(activeTab === 'dashboard' && !isAdmin || activeTab === 'mybudget') && (
-              <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} onDownload={handleDownloadReport} user={user} sales={sales} />
+              <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} onDownload={handleDownloadReport} user={user} sales={sales} procurementPlan={procurementPlan} products={products} yearlyQuotas={yearlyQuotas} currentYearKey={currentYearKey} />
             )}
             {activeTab === 'catalog' && (
               <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} />
