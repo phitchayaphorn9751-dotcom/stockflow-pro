@@ -27,9 +27,13 @@ import { RequestPage } from './RequestPage';
 // Auth screens
 import { LoadingScreen, OnboardingScreen, AuthScreen } from './auth';
 
-// Settings + HistoryReport inline (or import from pages if split further)
+// Settings + HistoryReport
 import SettingsPage from './SettingsPage';
 import HistoryReportPage from './HistoryReportPage';
+
+const CATEGORIES_MAP = {
+  training: 'อบรม', project: 'โครงการ', roadtrip: 'Road Trip', meeting: 'ประชุม', other: 'อื่นๆ'
+};
 
 const App = () => {
   const [lang, setLang] = useState('th');
@@ -63,13 +67,13 @@ const App = () => {
   const [viewOrderDetails, setViewOrderDetails] = useState(null);
   const [pendingOrderToOpen, setPendingOrderToOpen] = useState(null);
 
-  // เปิด modal หลัง tab เปลี่ยนเป็น requests แล้ว
   useEffect(() => {
     if (pendingOrderToOpen && activeTab === 'requests') {
       setViewOrderDetails(pendingOrderToOpen);
       setPendingOrderToOpen(null);
     }
   }, [activeTab, pendingOrderToOpen]);
+
   const [showSummaryModal, setShowSummaryModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [newUserModalOpen, setNewUserModalOpen] = useState(false);
@@ -83,7 +87,7 @@ const App = () => {
   const [proxyUser, setProxyUser] = useState(null);
   const [requestMode, setRequestMode] = useState('self');
   const [saleConfirmOpen, setSaleConfirmOpen] = useState(false);
-  const [onReviewCart, setOnReviewCart] = useState(null); // callback จาก RequestPage // admin เบิกแทนคนอื่น
+  const [onReviewCart, setOnReviewCart] = useState(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [posSearch, setPosSearch] = useState('');
   const [posItemModal, setPosItemModal] = useState({ isOpen: false, product: null, qty: 1 });
@@ -115,7 +119,6 @@ const App = () => {
           const uDoc = await getDoc(docRef);
           if (uDoc.exists()) {
             const existingData = uDoc.data();
-            // อัพเดต email อัตโนมัติทุกครั้งที่ login (กัน Admin ไม่มี email field)
             if (!existingData.email && currUser.email) {
               await updateDoc(docRef, { email: currUser.email });
               setUserData({ ...existingData, email: currUser.email });
@@ -235,7 +238,6 @@ const App = () => {
   const userDashboardData = useMemo(() => {
     if (!userData || !userData.dept) return null;
     const myReqs = requests.filter(r => r.requesterId === user?.uid);
-    const myDeptReqs = requests.filter(r => r.dept === userData.dept);
     const yearlyKey = `${userData.dept}_${currentYearKey}`;
     const _yearlyQ = yearlyQuotas[yearlyKey]?.quota;
     const quota = _yearlyQ !== undefined ? _yearlyQ : (departments[userData.dept]?.quota || 0);
@@ -314,15 +316,12 @@ const App = () => {
     try {
       let profile;
       if (existingUser) {
-        // เชื่อมบัญชี Google กับ user ที่มีอยู่แล้ว — update uid และ email
         profile = { ...existingUser, uid: onboardingUser.uid, email: onboardingUser.email, updatedAt: serverTimestamp() };
         await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', onboardingUser.uid), profile, { merge: true });
-        // ลบ document เก่า (ถ้า uid ต่างกัน)
         if (existingUser.uid !== onboardingUser.uid) {
           try { await deleteDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', existingUser.uid)); } catch (_) {}
         }
       } else {
-        // สร้าง user ใหม่
         profile = {
           uid: onboardingUser.uid,
           name: onboardingUser.displayName || onboardingUser.email.split('@')[0],
@@ -350,8 +349,6 @@ const App = () => {
   // ============================================
   // Order handlers
   // ============================================
-
-  // Helper: สร้าง HTML rows สำหรับ EmailJS template
   const buildItemsRows = (items = []) =>
     items.map((item, idx) =>
       `<tr style="border-top:1px solid #f1f5f9;background:${idx % 2 === 0 ? '#ffffff' : '#fafafa'};">` +
@@ -359,8 +356,8 @@ const App = () => {
         `<td style="padding:12px 16px;font-size:15px;font-weight:800;color:#f56522;text-align:right;font-family:monospace;white-space:nowrap;">×${item.quantity}</td>` +
       `</tr>`
     ).join('\n');
-  // Admin แก้ไขจำนวนใน pending + บันทึก + ส่งเมลหมายเหตุ
-  // บันทึกการขาย — ตัดสต็อก + เก็บใน Firestore
+
+  // ── บันทึกการขาย ──
   const handleSaveSale = async ({ buyerName, items, totalAmount, totalQty, note, category, soldBy }) => {
     try {
       for (const item of items) {
@@ -394,7 +391,6 @@ const App = () => {
         adminNote: note || '',
         editedBy: userData?.name || 'Admin',
       });
-      // แจ้ง user ถ้ามีหมายเหตุ
       const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
       if (requesterEmail && note) {
         sendEmail(EMAILJS_TEMPLATE_USER, {
@@ -419,30 +415,24 @@ const App = () => {
 
   const handleApprove = async (order) => {
     try {
-      // ถ้ามีการแก้ไขจำนวน ให้บันทึกด้วย
-      const finalItems = order.items || [];
       const updateData = {
         status: 'APPROVED',
         approvedBy: userData?.name || 'Admin',
         approvedAt: serverTimestamp(),
         ...(order.dispatchNote ? { adminNote: order.dispatchNote } : {}),
       };
-      // ถ้า items ถูกแก้ไข บันทึกด้วย
       if (order._editedItems) {
         updateData.items = order._editedItems;
         updateData.totalItems = order._editedItems.reduce((s, i) => s + i.quantity, 0);
         updateData.totalPrice = order._editedItems.reduce((s, i) => s + (i.totalPrice || 0), 0);
       }
       await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id), updateData);
-      // ปิด modal + แสดง toast ทันที ไม่รอ email
       setViewOrderDetails(null);
       showToast(lang === 'th' ? 'อนุมัติแล้ว!' : 'Approved!', 'success');
-      // ส่ง email ใน background (ไม่ await)
       const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
       if (requesterEmail) {
         sendEmail(EMAILJS_TEMPLATE_USER, {
-          to_email: requesterEmail,
-          to_name: order.requesterName,
+          to_email: requesterEmail, to_name: order.requesterName,
           requester_name: order.requesterName,
           dept_name: departments[order.dept]?.name || order.dept,
           items_list: (order.items || []).map(i => `${i.productName} ×${i.quantity}`).join('\n'),
@@ -459,36 +449,28 @@ const App = () => {
     } catch (e) { showToast(e.message, 'error'); }
   };
 
-  // Step 2: Admin จ่ายของ (แก้ไข items ได้) → DISPATCHED + ตัด stock จริง + แจ้ง user
   const handleDispatch = async (order) => {
     try {
       const finalItems = order.items || [];
-      // ✅ ตัด stockReserved และปรับ stock จริงตาม finalItems
-      // (stock ถูกลดตอน submit แล้ว แต่ถ้า admin แก้ไขจำนวน ต้องปรับส่วนต่าง)
       const originalItems = requests.find(r => r.id === order.id)?.items || [];
       for (const finalItem of finalItems) {
         const origItem = originalItems.find(i => i.productId === finalItem.productId);
         const origQty = origItem?.quantity || 0;
-        const diff = finalItem.quantity - origQty; // + = เพิ่ม, - = ลด
-        if (diff !== 0) {
-          const product = products.find(p => p.id === finalItem.productId);
-          if (product) {
+        const diff = finalItem.quantity - origQty;
+        const product = products.find(p => p.id === finalItem.productId);
+        if (product) {
+          if (diff !== 0) {
             await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', finalItem.productId), {
               stock: product.stock - diff,
               stockReserved: Math.max(0, (product.stockReserved || 0) - origQty + finalItem.quantity),
             });
-          }
-        } else {
-          // ลด reserved เท่ากับ qty เดิม (stock ลดไปแล้วตอน submit ไม่ต้องปรับ)
-          const product = products.find(p => p.id === finalItem.productId);
-          if (product) {
+          } else {
             await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', finalItem.productId), {
               stockReserved: Math.max(0, (product.stockReserved || 0) - origQty),
             });
           }
         }
       }
-      // คืน stock สำหรับ items ที่ถูกลบออกจาก order
       for (const origItem of originalItems) {
         const stillInFinal = finalItems.find(i => i.productId === origItem.productId);
         if (!stillInFinal) {
@@ -501,7 +483,6 @@ const App = () => {
           }
         }
       }
-
       const updateData = {
         status: 'DISPATCHED',
         dispatchedBy: userData?.name || 'Admin',
@@ -513,11 +494,8 @@ const App = () => {
       };
       if (order.dispatchNote) updateData.dispatchNote = order.dispatchNote;
       await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id), updateData);
-
-      // ปิด modal + toast ทันที ไม่รอ email
       setViewOrderDetails(null);
       showToast(lang === 'th' ? 'จ่ายของและปิด Order เรียบร้อย!' : 'Dispatched & order closed!', 'success');
-      // ส่ง email ใน background (ไม่ await)
       const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
       if (requesterEmail) {
         sendEmail(EMAILJS_TEMPLATE_USER, {
@@ -554,7 +532,6 @@ const App = () => {
     try {
       const order = requests.find(r => r.id === orderId);
       if (!order) return;
-      // ✅ คืน stock + stockReserved (ไม่คืนถ้าออกของ DISPATCHED ไปแล้ว)
       if (order.status !== 'DISPATCHED') {
         for (const item of (order.items || [])) {
           const product = products.find(p => p.id === item.productId);
@@ -569,11 +546,9 @@ const App = () => {
       await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', orderId), {
         status: newStatus, ...(reason ? { rejectReason: reason, rejectedBy: userData?.name || 'Admin' } : {})
       });
-      // ปิด modal + toast ทันที
       setViewOrderDetails(null);
       setRejectModal({ open: false, orderId: null });
       showToast(newStatus === 'canceled' ? (lang === 'th' ? 'ยกเลิกและคืนสต๊อกแล้ว' : 'Cancelled & stock returned') : (lang === 'th' ? 'ปฏิเสธใบเบิกแล้ว' : 'Rejected'), 'success');
-      // ส่ง email ใน background (ไม่ await)
       if (newStatus === 'rejected') {
         const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
         if (requesterEmail) {
@@ -664,7 +639,8 @@ const App = () => {
 
   const removeCartItem = (productId) => setCart(prev => { const n = { ...prev }; delete n[productId]; return n; });
 
-  const submitCartToAdmin = async (projectName = '') => {
+  // ── Submit ใบเบิก (self / proxy) ──
+  const submitCartToAdmin = async (projectName = '', category = '', buyerName = '') => {
     if (Object.keys(cart).length === 0) return;
     setProcessing(true);
     try {
@@ -673,19 +649,16 @@ const App = () => {
         const p = products.find(prod => prod.id === productId);
         const qty = cart[productId];
         if (!p) continue;
-        // ✅ ไม่ตัด stock ตอน submit — แค่เช็คว่าพอ
         if (p.stock < qty) throw new Error(`สินค้า ${p.name} มีสต๊อกไม่พอ (เหลือ ${p.stock})`);
         orderItems.push({
           productId: p.id, productName: p.name, quantity: qty,
           price: p.price, totalPrice: p.price * qty, imageUrl: p.imageUrl || '',
         });
-        // ✅ จอง stock (stockReserved) เพื่อป้องกันคนสั่งซ้ำเกิน
         await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', p.id), {
-          stock: p.stock - qty,   // ลด stock ที่แสดงเพื่อกัน double-book
-          stockReserved: (p.stockReserved || 0) + qty,  // track ว่าเป็น reserved
+          stock: p.stock - qty,
+          stockReserved: (p.stockReserved || 0) + qty,
         });
       }
-      // ใช้ข้อมูลผู้เบิกจริง (proxyUser ถ้า admin เบิกแทน)
       const requester = proxyUser || {
         dept: userData.dept,
         name: userData.name || user.email.split('@')[0],
@@ -700,15 +673,12 @@ const App = () => {
         requesterId: requester.uid || user.uid,
         orderedByAdmin: proxyUser ? (userData.name || user.email) : null,
         projectName: projectName || '',
+        category: category || '',
         status: 'pending',
         timestamp: serverTimestamp(),
       });
-      // แจ้ง admin
-      // แจ้ง admin ทุกคนที่มี dept === 'pr'
       const adminUsers = allUsers.filter(u => u.dept === 'pr' && (u.email || u.uid));
-      const emailTargets = adminUsers.length > 0
-        ? adminUsers.filter(u => u.email)
-        : [{ email: user.email, name: 'Admin' }];
+      const emailTargets = adminUsers.length > 0 ? adminUsers.filter(u => u.email) : [{ email: user.email, name: 'Admin' }];
       for (const admin of emailTargets) {
         if (!admin.email) continue;
         await sendEmail(EMAILJS_TEMPLATE_ADMIN, {
@@ -724,10 +694,40 @@ const App = () => {
         });
       }
       setCart({}); setShowSummaryModal(false); setIsCartOpen(false); setActiveTab('requests');
-      setProxyUser(null); // reset หลัง submit
+      setProxyUser(null);
       showToast(lang === 'th' ? 'ส่งใบเบิกพัสดุสำเร็จ! รอการอนุมัติ' : 'Requisition submitted!', 'success');
     } catch (e) { showToast(e.message, 'error'); }
     finally { setProcessing(false); }
+  };
+
+  // ── handler กลางสำหรับ CartSummaryModal onSubmit ──
+  const handleSummarySubmit = async ({ projectName, category, buyerName }) => {
+    if (requestMode === 'sale') {
+      // sale — ตัด stock + บันทึก sale collection
+      setProcessing(true);
+      try {
+        const items = Object.entries(cart).map(([id, qty]) => {
+          const p = products.find(p => p.id === id);
+          return { productId: id, productName: p.name, quantity: qty, price: p.price, totalPrice: p.price * qty, unit: p.unit };
+        });
+        const catLabel = CATEGORIES_MAP[category] || '';
+        const note = [catLabel, projectName].filter(Boolean).join(' — ');
+        await handleSaveSale({
+          buyerName,
+          items,
+          totalAmount: cartTotalAmount,
+          totalQty: cartItemCount,
+          note,
+          category,
+          soldBy: userData?.name || user?.email || 'Admin',
+        });
+        setCart({}); setShowSummaryModal(false); setIsCartOpen(false);
+      } catch (e) { showToast(e.message, 'error'); }
+      finally { setProcessing(false); }
+    } else {
+      // self / proxy — submit ใบเบิก
+      await submitCartToAdmin(projectName, category, buyerName);
+    }
   };
 
   // ============================================
@@ -803,7 +803,7 @@ const App = () => {
     const myReqs = requests.filter(r => r.requesterId === user?.uid);
     if (myReqs.length === 0) { showToast(lang === 'th' ? 'ยังไม่มีข้อมูลการเบิกพัสดุ' : 'No requisition data yet.', 'error'); return; }
     const csv = buildCSV(myReqs, lang, departments);
-    downloadCSV(csv, `Report_${departments[userData?.dept]?.name || userData?.dept || 'user'}_${new Date().toISOString().slice(0,10)}.csv`);
+    downloadCSV(csv, `Report_${departments[userData?.dept]?.name || userData?.dept || 'user'}_${new Date().toISOString().slice(0, 10)}.csv`);
     showToast(lang === 'th' ? 'ดาวน์โหลดรายงานสำเร็จ' : 'Report downloaded!', 'success');
   };
 
@@ -812,7 +812,7 @@ const App = () => {
     if (filtered.length === 0) { showToast(lang === 'th' ? 'ไม่มีข้อมูลของแผนกนี้' : 'No data for this dept.', 'error'); return; }
     const csv = buildCSV(filtered, lang, departments);
     const deptLabel = deptId === 'all' ? 'AllDepts' : (departments[deptId]?.name || deptId).replace(/\s+/g, '_');
-    downloadCSV(csv, `Report_${deptLabel}_${new Date().toISOString().slice(0,10)}.csv`);
+    downloadCSV(csv, `Report_${deptLabel}_${new Date().toISOString().slice(0, 10)}.csv`);
     setShowExportModal(false);
     showToast(lang === 'th' ? 'ดาวน์โหลดรายงานสำเร็จ' : 'Report downloaded!', 'success');
   };
@@ -864,24 +864,57 @@ const App = () => {
           <Header title={getTabTitle()} lang={lang} setLang={setLang} activeTab={activeTab} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} cartItemCount={cartItemCount} setIsSidebarOpen={setIsSidebarOpen} t={t} />
 
           <div className="flex-1 overflow-y-auto px-4 lg:px-12 py-4 lg:py-6 pb-20 lg:pb-6 custom-scrollbar">
-            {activeTab === 'dashboard' && isAdmin && <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} sales={sales} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} onExport={() => setShowExportModal(true)} />}
-            {(activeTab === 'dashboard' && !isAdmin || activeTab === 'mybudget') && <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} onDownload={handleDownloadReport} user={user} sales={sales} />}
-            {activeTab === 'catalog' && <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} />}
-            {(activeTab === 'requests' || activeTab === 'myrequests') && <Requests requests={activeTab === 'myrequests' ? requests.filter(r => r.requesterId === user?.uid) : (isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid))} stats={activeTab === 'myrequests' ? myStats : stats} isAdmin={isAdmin && activeTab === 'requests'} user={user} departments={departments} requestFilter={requestFilter} setRequestFilter={setRequestFilter} setViewOrderDetails={setViewOrderDetails} lang={lang} t={t} />}
-            {activeTab === 'inventory' && isAdmin && <Inventory products={products} archivedProducts={archivedProducts} requests={requests} t={t} lang={lang} onAdd={() => setModalOpen(true)} onDelete={handleDeleteProduct} />}
-            {activeTab === 'settings' && isAdmin && <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} />}
-            {activeTab === 'historyreport' && isAdmin && <HistoryReportPage t={t} lang={lang} requests={requests} sales={sales} departments={departments} yearlyQuotas={yearlyQuotas} budgetHistory={budgetHistory} currentYear={currentYear} historyYearFilter={historyYearFilter} setHistoryYearFilter={setHistoryYearFilter} historyMonthFilter={historyMonthFilter} setHistoryMonthFilter={setHistoryMonthFilter} historyDeptFilter={historyDeptFilter} setHistoryDeptFilter={setHistoryDeptFilter} historyTab={historyTab} setViewOrderDetails={setViewOrderDetails} onPrint={(reqs) => printReport(reqs, departments, lang === 'th' ? 'รายงานการเบิกพัสดุ' : 'Requisition Report') || showToast(lang === 'th' ? 'ไม่มีข้อมูลที่จะพิมพ์' : 'No data to print', 'error')} />}
+            {activeTab === 'dashboard' && isAdmin && (
+              <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} sales={sales} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} onExport={() => setShowExportModal(true)} />
+            )}
+            {(activeTab === 'dashboard' && !isAdmin || activeTab === 'mybudget') && (
+              <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} onDownload={handleDownloadReport} user={user} sales={sales} />
+            )}
+            {activeTab === 'catalog' && (
+              <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} />
+            )}
+            {(activeTab === 'requests' || activeTab === 'myrequests') && (
+              <Requests requests={activeTab === 'myrequests' ? requests.filter(r => r.requesterId === user?.uid) : (isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid))} stats={activeTab === 'myrequests' ? myStats : stats} isAdmin={isAdmin && activeTab === 'requests'} user={user} departments={departments} requestFilter={requestFilter} setRequestFilter={setRequestFilter} setViewOrderDetails={setViewOrderDetails} lang={lang} t={t} />
+            )}
+            {activeTab === 'inventory' && isAdmin && (
+              <Inventory products={products} archivedProducts={archivedProducts} requests={requests} t={t} lang={lang} onAdd={() => setModalOpen(true)} onDelete={handleDeleteProduct} />
+            )}
+            {activeTab === 'settings' && isAdmin && (
+              <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} />
+            )}
+            {activeTab === 'historyreport' && isAdmin && (
+              <HistoryReportPage t={t} lang={lang} requests={requests} sales={sales} departments={departments} yearlyQuotas={yearlyQuotas} budgetHistory={budgetHistory} currentYear={currentYear} historyYearFilter={historyYearFilter} setHistoryYearFilter={setHistoryYearFilter} historyMonthFilter={historyMonthFilter} setHistoryMonthFilter={setHistoryMonthFilter} historyDeptFilter={historyDeptFilter} setHistoryDeptFilter={setHistoryDeptFilter} historyTab={historyTab} setViewOrderDetails={setViewOrderDetails} onPrint={(reqs) => printReport(reqs, departments, lang === 'th' ? 'รายงานการเบิกพัสดุ' : 'Requisition Report') || showToast(lang === 'th' ? 'ไม่มีข้อมูลที่จะพิมพ์' : 'No data to print', 'error')} />
+            )}
           </div>
         </div>
 
-        {/* CartSidebar แสดงเฉพาะหน้า catalog เท่านั้น */}
-        {activeTab === 'catalog' && <CartSidebar cart={cart} products={products} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} remainingBudgetAfterCart={remainingBudgetAfterCart} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} updateCartQty={updateCartQty} removeCartItem={removeCartItem} setShowSummaryModal={setShowSummaryModal} t={t} lang={lang} saleMode={requestMode === 'sale'} onSaleConfirm={() => onReviewCart && onReviewCart()} />}
+        {activeTab === 'catalog' && (
+          <CartSidebar cart={cart} products={products} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} remainingBudgetAfterCart={remainingBudgetAfterCart} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} updateCartQty={updateCartQty} removeCartItem={removeCartItem} setShowSummaryModal={setShowSummaryModal} t={t} lang={lang} saleMode={requestMode === 'sale'} onSaleConfirm={() => onReviewCart && onReviewCart()} />
+        )}
       </main>
 
       {/* Modals */}
       <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onSavePendingEdit={handleSavePendingEdit} isAdmin={isAdmin} user={user} departments={departments} products={products} lang={lang} />
       <RejectModal rejectModal={rejectModal} rejectReason={rejectReason} setRejectReason={setRejectReason} onClose={() => setRejectModal({ open: false, orderId: null })} onConfirm={() => doRejectOrCancel(rejectModal.orderId, 'rejected', rejectReason)} processing={processing} lang={lang} />
-      <CartSummaryModal show={showSummaryModal} cart={cart} products={products} cartTotalAmount={cartTotalAmount} userData={proxyUser || userData} departments={departments} processing={processing} onClose={() => setShowSummaryModal(false)} onSubmit={(projectName) => submitCartToAdmin(projectName)} t={t} lang={lang} />
+
+      {/* CartSummaryModal — props ใหม่ */}
+      <CartSummaryModal
+        show={showSummaryModal}
+        cart={cart}
+        products={products}
+        cartTotalAmount={cartTotalAmount}
+        userData={userData}
+        departments={departments}
+        processing={processing}
+        onClose={() => setShowSummaryModal(false)}
+        isProxy={!!proxyUser}
+        proxyUser={proxyUser}
+        isSale={requestMode === 'sale'}
+        onSubmit={handleSummarySubmit}
+        t={t}
+        lang={lang}
+      />
+
       <PosItemModal posItemModal={posItemModal} onClose={closePosModal} onUpdateQty={(d) => setPosItemModal(prev => { let q = (prev.qty || 1) + d; if (q < 1) q = 1; if (q > prev.product.stock) q = prev.product.stock; return { ...prev, qty: q }; })} onSetQty={(v) => setPosItemModal(prev => ({ ...prev, qty: v }))} onConfirm={confirmPosModal} lang={lang} />
       <AddProductModal show={modalOpen} onClose={() => setModalOpen(false)} onSave={handleSaveProduct} t={t} lang={lang} />
       <CreateUserModal show={newUserModalOpen} onClose={() => setNewUserModalOpen(false)} onSave={handleCreateUser} processing={processing} t={t} departments={departments} />
