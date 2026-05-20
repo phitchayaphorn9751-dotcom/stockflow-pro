@@ -607,40 +607,40 @@ const App = () => {
   };
 
   // ── Admin แก้ชื่อ/แผนก user ──
-  const handleEditUser = async (docId, { dept, targetUserId }) => {
+  const handleEditUser = async (docId, { dept, targetUserId, uid: userUid }) => {
     setProcessing(true);
     try {
       const { deleteDoc: dd } = await import('firebase/firestore');
 
+      // หา document จริง — ลอง docId ก่อน ถ้าไม่เจอลอง uid จริง
+      let srcRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId);
+      let srcSnap = await getDoc(srcRef);
+
+      // ถ้าไม่เจอด้วย docId → ลอง uid จริง
+      if (!srcSnap.exists() && userUid && userUid !== docId) {
+        srcRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', userUid);
+        srcSnap = await getDoc(srcRef);
+      }
+
+      if (!srcSnap.exists()) {
+        showToast(lang === 'th' ? 'ไม่พบข้อมูลผู้ใช้' : 'User not found', 'error');
+        return;
+      }
+
       if (targetUserId) {
         // link email ของ editUser ไปกับ preset ที่เลือก
-        // 1. ดึงข้อมูล editUser (คนที่ login แล้ว)
-        const srcRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId);
-        const srcSnap = await getDoc(srcRef);
-        if (!srcSnap.exists()) throw new Error('ไม่พบข้อมูลผู้ใช้');
-        const srcData = srcSnap.data(); // มี email, uid จริง
-
-        // 2. ดึงข้อมูล target (preset ที่ชื่อถูกต้อง)
         const tgtRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', targetUserId);
         const tgtSnap = await getDoc(tgtRef);
         if (!tgtSnap.exists()) throw new Error('ไม่พบข้อมูล preset');
-        const tgtData = tgtSnap.data(); // มีชื่อถูกต้อง
+        const tgtData = tgtSnap.data();
 
-        // 3. อัพเดท document ของ editUser ให้มีชื่อจาก preset + แผนกใหม่
-        await updateDoc(srcRef, {
-          name: tgtData.name,
-          dept: dept,
-        });
-
-        // 4. ลบ preset เก่าทิ้ง
+        // อัพเดท document ของ user ที่ login → ชื่อจาก preset + แผนกใหม่
+        await updateDoc(srcRef, { name: tgtData.name, dept });
+        // ลบ preset ทิ้ง
         await dd(tgtRef);
-
       } else {
-        // แค่เปลี่ยนแผนก ไม่ได้เปลี่ยนชื่อ
-        const docRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId);
-        const docSnap = await getDoc(docRef);
-        if (!docSnap.exists()) throw new Error('ไม่พบข้อมูลผู้ใช้');
-        await updateDoc(docRef, { dept });
+        // แค่เปลี่ยนแผนก
+        await updateDoc(srcRef, { dept });
       }
 
       showToast(lang === 'th' ? 'แก้ไขข้อมูลสำเร็จ' : 'Updated!', 'success');

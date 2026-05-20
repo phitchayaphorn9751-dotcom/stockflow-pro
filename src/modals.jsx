@@ -661,13 +661,11 @@ export const EditUserModal = ({ show, editUser, departments, allUsers, onClose, 
   const handleSave = (e) => {
     e.preventDefault();
     if (!dept) return;
-    if (selectedUid) {
-      // link email ของ editUser ไปกับ user ที่เลือก
-      onSave(editUser.id, { targetUserId: selectedUid, dept });
-    } else {
-      // แค่เปลี่ยนแผนก ไม่ได้เปลี่ยนชื่อ
-      onSave(editUser.id, { dept });
-    }
+    onSave(editUser.id, {
+      dept,
+      targetUserId: selectedUid || null,
+      uid: editUser.uid, // ส่ง uid จริงไปด้วย เผื่อ id ไม่ตรง
+    });
   };
 
   const selectedUser = allUsers?.find(u => u.id === selectedUid);
