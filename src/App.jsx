@@ -30,6 +30,7 @@ import { LoadingScreen, OnboardingScreen, AuthScreen } from './auth';
 // Settings + HistoryReport
 import SettingsPage from './SettingsPage';
 import HistoryReportPage from './HistoryReportPage';
+import ProcurementPlanPage from './ProcurementPlanPage';
 
 const CATEGORIES_MAP = {
   training: 'อบรม', project: 'โครงการ', roadtrip: 'Road Trip', meeting: 'ประชุม', other: 'อื่นๆ'
@@ -935,6 +936,7 @@ const App = () => {
     if (activeTab === 'myrequests') return t.myHistory;
     if (activeTab === 'historyreport') return lang === 'th' ? 'รายงานประวัติทั้งหมด' : 'History Report';
     if (activeTab === 'settings') return t.systemSettings;
+    if (activeTab === 'procurementplan') return lang === 'th' ? 'แผนการเบิกของที่ระลึกประจำปี' : 'Annual Procurement Plan';
     return '';
   };
 
@@ -993,6 +995,26 @@ const App = () => {
             )}
             {activeTab === 'historyreport' && isAdmin && (
               <HistoryReportPage t={t} lang={lang} requests={requests} sales={sales} departments={departments} yearlyQuotas={yearlyQuotas} budgetHistory={budgetHistory} currentYear={currentYear} historyYearFilter={historyYearFilter} setHistoryYearFilter={setHistoryYearFilter} historyMonthFilter={historyMonthFilter} setHistoryMonthFilter={setHistoryMonthFilter} historyDeptFilter={historyDeptFilter} setHistoryDeptFilter={setHistoryDeptFilter} historyTab={historyTab} setViewOrderDetails={setViewOrderDetails} onPrint={(reqs) => printReport(reqs, departments, lang === 'th' ? 'รายงานการเบิกพัสดุ' : 'Requisition Report') || showToast(lang === 'th' ? 'ไม่มีข้อมูลที่จะพิมพ์' : 'No data to print', 'error')} />
+            )}
+            {activeTab === 'procurementplan' && (
+              <ProcurementPlanPage
+                products={products}
+                requests={requests}
+                userData={userData}
+                departments={departments}
+                isAdmin={isAdmin}
+                lang={lang}
+                db={db}
+                APP_ID={APP_ID}
+                firestoreDoc={firestoreDoc}
+                setDoc={setDoc}
+                getDoc={getDoc}
+                updateDoc={updateDoc}
+                collection={collection}
+                serverTimestamp={serverTimestamp}
+                onSnapshot={fbFunctions.onSnapshot}
+                showToast={showToast}
+              />
             )}
           </div>
         </div>

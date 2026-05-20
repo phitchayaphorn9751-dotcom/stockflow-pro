@@ -1,7 +1,8 @@
 import React from 'react';
 import {
   LayoutDashboard, Package, ClipboardList, Wallet, History, ShoppingBag,
-  Settings, ShoppingCart, LogOut, Globe, BookOpen, X, Minus, Plus, CheckCircle2
+  Settings, ShoppingCart, LogOut, Globe, BookOpen, X, Minus, Plus, CheckCircle2,
+  CalendarDays
 } from 'lucide-react';
 
 // ============================================
@@ -43,12 +44,14 @@ export const Sidebar = ({ isAdmin, activeTab, setActiveTab, isSidebarOpen, setIs
               <button onClick={() => nav('mybudget')} className={btnClass('mybudget')}><Wallet size={18} /> {lang === 'th' ? 'งบของฉัน' : 'My Budget'}</button>
               <button onClick={() => nav('catalog')} className={btnClass('catalog')}><ShoppingCart size={18} /> {t.posRequisition}</button>
               <button onClick={() => nav('myrequests')} className={btnClass('myrequests')}><History size={18} /> {t.myHistory}</button>
+              <button onClick={() => nav('procurementplan')} className={btnClass('procurementplan')}><CalendarDays size={18} /> {lang === 'th' ? 'แผนการเบิก' : 'Annual Plan'}</button>
             </>
           ) : (
             <>
               <button onClick={() => nav('dashboard')} className={btnClass('dashboard')}><LayoutDashboard size={18} /> {t.overview}</button>
               <button onClick={() => nav('catalog')} className={btnClass('catalog')}><ShoppingCart size={18} /> {t.posRequisition}</button>
               <button onClick={() => nav('requests')} className={btnClass('requests')}><History size={18} /> {t.myHistory}</button>
+              <button onClick={() => nav('procurementplan')} className={btnClass('procurementplan')}><CalendarDays size={18} /> {lang === 'th' ? 'แผนการเบิก' : 'Annual Plan'}</button>
             </>
           )}
         </nav>
