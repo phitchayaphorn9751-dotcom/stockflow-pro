@@ -610,39 +610,46 @@ const App = () => {
   const handleEditUser = async (docId, { name, dept }) => {
     setProcessing(true);
     try {
-      const { getDocs, query, where } = await import('firebase/firestore');
+      const { getDocs, query, where, deleteDoc: dd } = await import('firebase/firestore');
+      const usersCol = collection(db, 'artifacts', APP_ID, 'public', 'data', 'users');
 
-      // อัพเดท document หลัก (docId ที่ส่งมา)
       const docRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId);
       const docSnap = await getDoc(docRef);
-      const currentData = docSnap.exists() ? docSnap.data() : {};
-
-      await setDoc(docRef, { ...currentData, name, dept, uid: currentData.uid || docId }, { merge: false });
-
-      // ถ้า document นี้มี email → หา document อื่นที่ใช้ email เดียวกัน (duplicate) แล้วลบทิ้ง
+      if (!docSnap.exists()) {
+        showToast(lang === 'th' ? 'ไม่พบข้อมูลผู้ใช้' : 'User not found', 'error');
+        return;
+      }
+      const currentData = docSnap.data();
       const email = currentData.email;
+
+      // หา document ทั้งหมดที่ใช้ email เดียวกัน
+      let realUidDoc = null;
       if (email) {
-        const usersCol = collection(db, 'artifacts', APP_ID, 'public', 'data', 'users');
         const q = query(usersCol, where('email', '==', email));
         const snap = await getDocs(q);
         for (const d of snap.docs) {
           if (d.id !== docId) {
-            // ลบ duplicate document
-            const { deleteDoc: dd } = await import('firebase/firestore');
-            await dd(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', d.id));
+            // ถ้าเจอ document อื่นที่ email เดียวกัน = duplicate (uid จริง)
+            const isPresetId = docId.startsWith('preset_');
+            const isOtherPreset = d.id.startsWith('preset_');
+            if (isPresetId && !isOtherPreset) {
+              // docId เป็น preset, อีกอันเป็น uid จริง → update uid จริง แล้วลบ preset
+              realUidDoc = d;
+            } else {
+              // ลบ duplicate อื่นๆ
+              await dd(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', d.id));
+            }
           }
         }
       }
 
-      // ถ้า document นี้มี uid จริง (ไม่ใช่ preset) → หา preset ที่อาจซ้ำกัน
-      const uid = currentData.uid;
-      if (uid && uid !== docId) {
-        // docId อาจเป็น preset แต่ uid จริงมี document แยก → อัพเดท uid จริงด้วย
-        const uidRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', uid);
-        const uidSnap = await getDoc(uidRef);
-        if (uidSnap.exists()) {
-          await updateDoc(uidRef, { name, dept });
-        }
+      if (realUidDoc) {
+        // อัพเดท uid จริง + ลบ preset
+        await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', realUidDoc.id), { name, dept });
+        await dd(docRef); // ลบ preset
+      } else {
+        // ไม่มี duplicate → update document นี้เลย
+        await updateDoc(docRef, { name, dept });
       }
 
       showToast(lang === 'th' ? 'แก้ไขข้อมูลสำเร็จ' : 'Updated!', 'success');
