@@ -610,7 +610,12 @@ const App = () => {
   const handleEditUser = async (docId, { name, dept }) => {
     setProcessing(true);
     try {
-      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId), { name, dept });
+      // docId อาจเป็น preset_xxx หรือ uid จริง — ใช้ setDoc merge เพื่อรองรับทั้งสองกรณี
+      await setDoc(
+        firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId),
+        { name, dept },
+        { merge: true }
+      );
       showToast(lang === 'th' ? 'แก้ไขข้อมูลสำเร็จ' : 'Updated!', 'success');
       setEditUserModal({ open: false, user: null });
     } catch (e) { showToast(e.message, 'error'); }
