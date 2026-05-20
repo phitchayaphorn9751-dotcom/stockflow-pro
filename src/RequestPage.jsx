@@ -63,11 +63,13 @@ export const RequestPage = ({
   // validate แล้วเปิด modal สรุป
   const handleReview = () => {
     const newErrors = {};
-    if (mode === 'proxy' && !proxyUser) newErrors.proxy = lang === 'th' ? 'กรุณาเลือกชื่อคน' : 'Select person';
+    if (mode === 'proxy') {
+      if (!deptSelect) newErrors.dept = lang === 'th' ? 'กรุณาเลือกแผนก' : 'Select department';
+      if (!proxyUser)   newErrors.proxy = lang === 'th' ? 'กรุณาเลือกชื่อคน' : 'Select person';
+    }
     if (cartItemCount === 0) newErrors.cart = lang === 'th' ? 'กรุณาเลือกสินค้าอย่างน้อย 1 รายการ' : 'Select at least 1 item';
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
     setErrors({});
-    // เปิด summary modal (ทุก mode)
     setShowSummaryModal(true);
   };
 
@@ -180,8 +182,9 @@ export const RequestPage = ({
                 <div>
                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'แผนก' : 'Dept'} <span className="text-rose-500">*</span></label>
                   <div className="relative">
-                    <select value={deptSelect} onChange={e => { setDeptSelect(e.target.value); setProxyUser(null); }}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-[12px] px-4 py-3 text-[13px] font-bold outline-none focus:border-[#f56522] appearance-none cursor-pointer">
+                    <select value={deptSelect} onChange={e => { setDeptSelect(e.target.value); setProxyUser(null); setErrors(p => ({ ...p, dept: '' })); }}
+                      className={`w-full bg-slate-50 border rounded-[12px] px-4 py-3 text-[13px] font-bold outline-none appearance-none cursor-pointer transition-all
+                        ${errors.dept ? 'border-rose-400 bg-rose-50' : 'border-slate-200 focus:border-[#f56522]'}`}>
                       <option value="">{lang === 'th' ? '— เลือกแผนก —' : '— Select dept —'}</option>
                       {Object.entries(departments || {}).filter(([id]) => id !== 'pr').map(([id, d]) => (
                         <option key={id} value={id}>{d.name || id}</option>
@@ -189,24 +192,26 @@ export const RequestPage = ({
                     </select>
                     <ChevronDown size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                   </div>
+                  {errors.dept && <p className="text-[11px] text-rose-500 mt-1">{errors.dept}</p>}
                 </div>
-                {deptSelect && (
-                  <div>
-                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ชื่อคน' : 'Person'} <span className="text-rose-500">*</span></label>
-                    <div className="relative">
-                      <select value={proxyUser?.uid || ''} onChange={e => {
-                        const u = usersInDept.find(u => u.uid === e.target.value);
-                        setProxyUser(u ? { dept: u.dept, name: u.name, email: u.email || '', uid: u.uid } : null);
-                      }} className="w-full bg-slate-50 border border-slate-200 rounded-[12px] px-4 py-3 text-[13px] font-bold outline-none focus:border-[#f56522] appearance-none cursor-pointer">
-                        <option value="">{lang === 'th' ? '— เลือกชื่อ —' : '— Select —'}</option>
-                        {usersInDept.map(u => <option key={u.uid} value={u.uid}>{u.name || u.email}</option>)}
-                      </select>
-                      <ChevronDown size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                    </div>
-                    {proxyUser && <p className="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center gap-1"><CheckCircle2 size={11} /> {lang === 'th' ? 'เบิกในชื่อ' : 'As'}: {proxyUser.name}</p>}
-                    {errors.proxy && <p className="text-[11px] text-rose-500 mt-1">{errors.proxy}</p>}
+                <div>
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ชื่อคน' : 'Person'} <span className="text-rose-500">*</span></label>
+                  <div className="relative">
+                    <select value={proxyUser?.uid || ''} onChange={e => {
+                      const u = usersInDept.find(u => u.uid === e.target.value);
+                      setProxyUser(u ? { dept: u.dept, name: u.name, email: u.email || '', uid: u.uid } : null);
+                      setErrors(p => ({ ...p, proxy: '' }));
+                    }} className={`w-full bg-slate-50 border rounded-[12px] px-4 py-3 text-[13px] font-bold outline-none appearance-none cursor-pointer transition-all
+                      ${errors.proxy ? 'border-rose-400 bg-rose-50' : 'border-slate-200 focus:border-[#f56522]'}`}
+                      disabled={!deptSelect}>
+                      <option value="">{!deptSelect ? (lang === 'th' ? '— เลือกแผนกก่อน —' : '— Select dept first —') : (lang === 'th' ? '— เลือกชื่อ —' : '— Select —')}</option>
+                      {usersInDept.map(u => <option key={u.uid} value={u.uid}>{u.name || u.email}</option>)}
+                    </select>
+                    <ChevronDown size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                   </div>
-                )}
+                  {proxyUser && <p className="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center gap-1"><CheckCircle2 size={11} /> {lang === 'th' ? 'เบิกในชื่อ' : 'As'}: {proxyUser.name}</p>}
+                  {errors.proxy && <p className="text-[11px] text-rose-500 mt-1">{errors.proxy}</p>}
+                </div>
               </div>
               {/* หมายเหตุ ไม่บังคับ */}
               <div>

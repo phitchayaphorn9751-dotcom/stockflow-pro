@@ -911,6 +911,10 @@ const App = () => {
         proxyUser={proxyUser}
         isSale={requestMode === 'sale'}
         onSubmit={handleSummarySubmit}
+        projectSuggestions={[
+          ...requests.map(r => r.projectName).filter(Boolean),
+          ...(sales || []).map(s => s.note?.includes(' — ') ? s.note.split(' — ')[1] : s.note).filter(Boolean),
+        ].filter((v, i, a) => a.indexOf(v) === i).sort()}
         t={t}
         lang={lang}
       />

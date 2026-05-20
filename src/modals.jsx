@@ -13,6 +13,40 @@ const CATEGORIES = [
   { id: 'other',    th: 'อื่นๆ',    en: 'Other' },
 ];
 
+// Autocomplete input for project name
+const ProjectAutocomplete = ({ value, onChange, suggestions, placeholder, hasError, lang }) => {
+  const [show, setShow] = React.useState(false);
+  const filtered = React.useMemo(() =>
+    suggestions.filter(s => s && s.toLowerCase().includes(value.toLowerCase()) && s !== value),
+    [suggestions, value]
+  );
+  return (
+    <div className="relative">
+      <input
+        type="text"
+        value={value}
+        onChange={e => { onChange(e.target.value); setShow(true); }}
+        onFocus={() => setShow(true)}
+        onBlur={() => setTimeout(() => setShow(false), 150)}
+        placeholder={placeholder}
+        className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-semibold outline-none transition-all
+          ${hasError ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`}
+      />
+      {show && filtered.length > 0 && (
+        <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-[12px] shadow-lg overflow-hidden max-h-44 overflow-y-auto">
+          {filtered.slice(0, 8).map((s, i) => (
+            <button key={i} type="button"
+              onMouseDown={() => { onChange(s); setShow(false); }}
+              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold text-slate-700 hover:bg-orange-50 hover:text-[#f56522] transition-colors flex items-center gap-2">
+              <span className="text-slate-300 text-[10px]">📋</span> {s}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 // ============================================
 // Order Detail Modal
 // ============================================
@@ -291,15 +325,21 @@ export const CartSummaryModal = ({
   show, cart, products, cartTotalAmount,
   userData, departments, processing,
   onClose, onSubmit, t, lang,
-  // proxy info
   isProxy, proxyUser, proxyNote,
-  // sale info
   isSale,
+  // autocomplete suggestions จาก requests + sales
+  projectSuggestions,
 }) => {
   const [category, setCategory] = React.useState('');
   const [projectName, setProjectName] = React.useState('');
   const [buyerName, setBuyerName] = React.useState('');
   const [errors, setErrors] = React.useState({});
+
+  // suggestions กรองตาม category ที่เลือก (ถ้ามี)
+  const filteredSuggestions = React.useMemo(() => {
+    const all = projectSuggestions || [];
+    return [...new Set(all)].sort();
+  }, [projectSuggestions]);
 
   if (!show) return null;
 
@@ -336,8 +376,8 @@ export const CartSummaryModal = ({
 
           {/* ── PROXY: แสดงแค่ชื่อผู้เบิก ── */}
           {isProxy && (
-            <div className="bg-purple-50 rounded-[14px] px-4 py-3 border border-purple-100 space-y-1">
-              <p className="text-[10px] font-black text-purple-400 uppercase tracking-widest">{lang === 'th' ? 'เบิกในชื่อ' : 'Requisition for'}</p>
+            <div className="bg-slate-50 rounded-[14px] px-4 py-3 border border-slate-200 space-y-1">
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{lang === 'th' ? 'เบิกในชื่อ' : 'Requisition for'}</p>
               <p className="text-[15px] font-black text-slate-800">{proxyUser?.name}</p>
               <p className="text-[12px] text-slate-500">{departments[proxyUser?.dept]?.name || proxyUser?.dept}</p>
               {proxyNote && <p className="text-[11px] text-slate-500 mt-1">หมายเหตุ: {proxyNote}</p>}
@@ -372,9 +412,14 @@ export const CartSummaryModal = ({
               </div>
               <div>
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ชื่องาน/โครงการ' : 'Event/Project'} <span className="text-rose-500">*</span></label>
-                <input type="text" value={projectName} onChange={e => { setProjectName(e.target.value); setErrors(p => ({ ...p, projectName: '' })); }}
+                <ProjectAutocomplete
+                  value={projectName}
+                  onChange={v => { setProjectName(v); setErrors(p => ({ ...p, projectName: '' })); }}
+                  suggestions={filteredSuggestions}
                   placeholder={lang === 'th' ? 'เช่น CAMT Family 2569' : 'e.g. CAMT Family 2026'}
-                  className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-semibold outline-none transition-all ${errors.projectName ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`} />
+                  hasError={!!errors.projectName}
+                  lang={lang}
+                />
                 {errors.projectName && <p className="text-[11px] text-rose-500 mt-1">{errors.projectName}</p>}
               </div>
             </div>
