@@ -17,12 +17,10 @@ export const Sidebar = ({ isAdmin, activeTab, setActiveTab, isSidebarOpen, setIs
 
   return (
     <>
-      {/* Mobile backdrop */}
       {isSidebarOpen && (
         <div className="fixed inset-0 bg-slate-900/50 z-40 lg:hidden" onClick={() => setIsSidebarOpen(false)} />
       )}
       <aside className={`fixed lg:relative inset-y-0 left-0 w-64 bg-white border-r border-slate-100 flex flex-col h-full shrink-0 z-50 transition-transform duration-300 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}>
-        {/* Logo */}
         <div className="p-8 flex items-center gap-3">
           <div className="w-10 h-10 bg-[#f56522] rounded-[12px] flex items-center justify-center text-white shadow-lg shadow-orange-100">
             <Package size={22} strokeWidth={2.5} />
@@ -32,7 +30,6 @@ export const Sidebar = ({ isAdmin, activeTab, setActiveTab, isSidebarOpen, setIs
           </h1>
         </div>
 
-        {/* Nav */}
         <nav className="flex-1 px-4 space-y-2 mt-2 text-slate-400 font-medium text-[13px] overflow-y-auto custom-scrollbar">
           {isAdmin ? (
             <>
@@ -56,7 +53,6 @@ export const Sidebar = ({ isAdmin, activeTab, setActiveTab, isSidebarOpen, setIs
           )}
         </nav>
 
-        {/* User info + logout */}
         <div className="p-4 border-t border-slate-50 shrink-0">
           <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex items-center gap-3 mb-3">
             <div className="w-10 h-10 rounded-[12px] bg-white border border-slate-100 text-[#f56522] shadow-sm flex items-center justify-center font-bold text-sm uppercase shrink-0">
@@ -160,9 +156,23 @@ export const MobileBottomNav = ({ isAdmin, activeTab, setActiveTab, setIsSidebar
 );
 
 // ============================================
-// Cart Sidebar (desktop + mobile)
+// Cart Sidebar
+// onReview = handleReview จาก RequestPage (ผ่าน registerReview)
+// ทั้ง sale และ normal ผ่าน onReview เพื่อ validate ก่อนเสมอ
 // ============================================
-export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, remainingBudgetAfterCart, isCartOpen, setIsCartOpen, updateCartQty, removeCartItem, setShowSummaryModal, t, lang, saleMode, onSaleConfirm }) => {
+export const CartSidebar = ({
+  cart, products, cartItemCount, cartTotalAmount,
+  remainingBudgetAfterCart, isCartOpen, setIsCartOpen,
+  updateCartQty, removeCartItem,
+  setShowSummaryModal, t, lang,
+  saleMode, onSaleConfirm,
+}) => {
+
+  // ปุ่มทุก mode ผ่าน onReview (= onSaleConfirm ที่ App.jsx ผูกกับ onReviewCart)
+  // handleReview ใน RequestPage validate proxy ก่อน แล้วค่อยเปิด modal
+  const handleReviewClick = () => {
+    if (onSaleConfirm) onSaleConfirm();
+  };
 
   const CartItems = () => {
     if (Object.keys(cart).length === 0) return (
@@ -211,10 +221,7 @@ export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, re
 
     return (
       <>
-        {/* In-stock items */}
         {inStock.map(e => <CartItem key={e.id} {...e} />)}
-
-        {/* Out-of-stock section */}
         {outStock.length > 0 && (
           <>
             <div className="flex items-center gap-2 my-2">
@@ -232,7 +239,7 @@ export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, re
     );
   };
 
-  const CartFooter = ({ isMobile = false }) => (
+  const CartFooter = () => (
     <div className="border-t border-slate-100 shrink-0 bg-white px-5 pt-4 pb-4">
       <div className="flex justify-between items-center mb-1">
         <span className="text-slate-500 font-medium text-[13px]">{t.netTotal}</span>
@@ -243,33 +250,30 @@ export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, re
           {t.budgetAfterCart}: ฿{remainingBudgetAfterCart.toLocaleString()}
         </p>
       )}
-      {saleMode ? (
-        <button onClick={onSaleConfirm} disabled={cartItemCount === 0}
-          className="w-full bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 py-4 rounded-[14px] font-bold text-white text-[13px] shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2">
-          <CheckCircle2 size={17} /> {lang === 'th' ? 'ตรวจสอบและส่งใบขาย' : 'Review Sale'}
-        </button>
-      ) : (
-        <button onClick={() => setShowSummaryModal(true)} disabled={cartItemCount === 0}
-          className="w-full bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 py-4 rounded-[14px] font-bold text-white text-[13px] shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2">
-          <CheckCircle2 size={17} /> {t.confirmRequest}
-        </button>
-      )}
+      {/* ทุก mode ผ่าน handleReviewClick → handleReview → validate → เปิด modal */}
+      <button
+        onClick={handleReviewClick}
+        disabled={cartItemCount === 0}
+        className="w-full bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 py-4 rounded-[14px] font-bold text-white text-[13px] shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2">
+        <CheckCircle2 size={17} />
+        {saleMode
+          ? (lang === 'th' ? 'ตรวจสอบและส่งใบขาย' : 'Review Sale')
+          : (lang === 'th' ? 'ตรวจสอบและส่งใบเบิก' : 'Review & Submit')}
+      </button>
     </div>
   );
 
   return (
     <>
-      {/* Mobile bottom sheet — bottom-16 = 64px เหนือ bottom nav */}
+      {/* Mobile bottom sheet */}
       {isCartOpen && (
         <div className="sm:hidden fixed inset-0 z-50">
           <div className="absolute inset-0 bg-slate-900/40" onClick={() => setIsCartOpen(false)} />
           <div className="absolute left-0 right-0 bottom-16 bg-white rounded-t-[24px] shadow-2xl flex flex-col"
             style={{ maxHeight: 'calc(100vh - 128px)', height: 'auto' }}>
-            {/* Handle */}
             <div className="flex justify-center pt-3 pb-1 shrink-0">
               <div className="w-10 h-1 bg-slate-200 rounded-full" />
             </div>
-            {/* Header — shrink-0 ไม่ scroll */}
             <div className="px-5 py-3 border-b border-slate-100 flex justify-between items-center shrink-0">
               <h3 className="text-[14px] font-bold flex items-center gap-2">
                 <ShoppingCart size={17} className="text-[#f56522]" /> {t.cartTitle}
@@ -277,21 +281,18 @@ export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, re
               </h3>
               <button onClick={() => setIsCartOpen(false)} className="p-2 bg-slate-100 rounded-lg text-slate-500"><X size={15} /></button>
             </div>
-            {/* Items — scroll เฉพาะส่วนนี้ */}
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 custom-scrollbar" style={{ minHeight: 0 }}>
               <CartItems />
             </div>
-            {/* Footer — shrink-0 ไม่ scroll */}
             <CartFooter />
           </div>
         </div>
       )}
 
-      {/* Desktop sidebar — pb-16 lg:pb-0 เว้นระยะเหนือ bottom bar บน tablet */}
+      {/* Desktop sidebar */}
       {isCartOpen && (
         <div className="hidden sm:flex w-[340px] shrink-0 bg-white border-l border-slate-100 shadow-xl flex-col pb-16 lg:pb-0"
           style={{ height: '100%', overflow: 'hidden' }}>
-          {/* Header — shrink-0 ไม่ scroll */}
           <div className="p-5 border-b border-slate-100 flex justify-between items-center shrink-0">
             <h3 className="text-[14px] font-bold flex items-center gap-2">
               <ShoppingCart size={17} className="text-[#f56522]" /> {t.cartTitle}
@@ -299,11 +300,9 @@ export const CartSidebar = ({ cart, products, cartItemCount, cartTotalAmount, re
             </h3>
             <button onClick={() => setIsCartOpen(false)} className="p-2 bg-slate-100 rounded-lg text-slate-500"><X size={15} /></button>
           </div>
-          {/* Items — scroll เฉพาะส่วนนี้ */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar" style={{ minHeight: 0 }}>
             <CartItems />
           </div>
-          {/* Footer — shrink-0 ไม่ scroll */}
           <CartFooter />
         </div>
       )}
