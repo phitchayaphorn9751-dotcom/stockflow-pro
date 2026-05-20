@@ -1,9 +1,6 @@
 import React from 'react';
-import { Package, User2, ChevronDown, X, CheckCircle2, Search, Save, Loader2, Plus, Minus, ShoppingCart, ClipboardList, Send } from 'lucide-react';
+import { Package, User2, ChevronDown, X, CheckCircle2, Search, Loader2, Plus, Minus, ShoppingCart } from 'lucide-react';
 
-// ============================================
-// RequestPage
-// ============================================
 export const RequestPage = ({
   products, cart, setCart,
   isAdmin, allUsers, departments,
@@ -18,17 +15,16 @@ export const RequestPage = ({
   saleConfirmOpen, setSaleConfirmOpen,
   requests, sales, registerReview,
 }) => {
-  const [mode, setMode] = React.useState(isAdmin ? 'self' : 'self');
+  const [mode, setMode] = React.useState('self');
   const [search, setSearch] = React.useState('');
   const [deptSelect, setDeptSelect] = React.useState('');
   const [note, setNote] = React.useState('');
   const [errors, setErrors] = React.useState({});
   const [posModal, setPosModal] = React.useState({ open: false, product: null, qty: 1 });
 
-  // Register handleReview ไปให้ parent (CartSidebar ใช้)
   React.useEffect(() => {
     if (registerReview) registerReview(() => handleReview);
-  }, [mode, proxyUser, cartItemCount]);
+  }, [mode, proxyUser, cartItemCount, deptSelect]);
 
   const filtered = products.filter(p => !search || p.name.toLowerCase().includes(search.toLowerCase()));
   const inStock  = filtered.filter(p => p.stock > 0);
@@ -60,7 +56,6 @@ export const RequestPage = ({
     setPosModal({ open: false, product: null, qty: 1 });
   };
 
-  // validate แล้วเปิด modal สรุป
   const handleReview = () => {
     const newErrors = {};
     if (mode === 'proxy') {
@@ -73,15 +68,13 @@ export const RequestPage = ({
     setShowSummaryModal(true);
   };
 
-  // modes — ฝ่ายอื่นไม่โชว์ "เบิกตัวเอง" (มีแค่ตัวเองอยู่แล้ว ไม่ต้องเลือก)
-  // admin โชว์ทั้งหมด: self, proxy, sale
   const modes = isAdmin
     ? [
         { id: 'self',  label: lang === 'th' ? '👤 เบิกตัวเอง' : '👤 Self' },
         { id: 'proxy', label: lang === 'th' ? '👥 เบิกแทน'    : '👥 On Behalf' },
         { id: 'sale',  label: lang === 'th' ? '🛒 ขาย'        : '🛒 Sell' },
       ]
-    : []; // ฝ่ายอื่นไม่มี mode tab
+    : [];
 
   const ProductCard = ({ p }) => {
     const qty = cart[p.id] || 0;
@@ -92,7 +85,8 @@ export const RequestPage = ({
           ${isOut ? 'border-slate-100 opacity-50' : qty > 0 ? 'border-[#f56522] shadow-lg shadow-orange-100' : 'border-slate-100 hover:border-orange-300 hover:shadow-md'}`}>
         {qty > 0 && <div className="absolute top-0 right-0 bg-[#f56522] text-white text-[11px] font-bold px-2.5 py-1 rounded-bl-[12px] z-10">×{qty}</div>}
         <div className="w-full mb-3 rounded-[12px] overflow-hidden bg-slate-50 flex items-center justify-center border border-slate-100 shrink-0" style={{ aspectRatio: '1/1' }}>
-          {p.imageUrl ? <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+          {p.imageUrl
+            ? <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
             : <div className={`w-11 h-11 rounded-[12px] flex items-center justify-center ${isOut ? 'bg-slate-100 text-slate-300' : qty > 0 ? 'bg-[#f56522] text-white' : 'bg-orange-50 text-[#f56522]'}`}><Package size={22} /></div>}
         </div>
         <div className="flex-1 flex flex-col">
@@ -123,10 +117,10 @@ export const RequestPage = ({
             <div className="w-20 h-20 rounded-[16px] overflow-hidden bg-orange-50 flex items-center justify-center mx-auto mb-4 border border-orange-100">
               {posModal.product.imageUrl ? <img src={posModal.product.imageUrl} className="w-full h-full object-cover" /> : <Package size={32} className="text-[#f56522]" />}
             </div>
-            <h3 className="text-[16px] font-black text-center text-slate-800 mb-1">{posModal.product.name}</h3>
+            <h3 className="text-[16px] font-black text-center mb-1">{posModal.product.name}</h3>
             <p className="text-[13px] text-center font-bold text-[#f56522] mb-5">
               ฿{posModal.product.price.toLocaleString()} / {posModal.product.unit}
-              <span className="text-slate-400 ml-2 font-semibold">· {lang === 'th' ? 'เหลือ' : 'Left'} {posModal.product.stock} {posModal.product.unit}</span>
+              <span className="text-slate-400 ml-2 font-semibold">· {lang === 'th' ? 'เหลือ' : 'Left'} {posModal.product.stock}</span>
             </p>
             <div className="flex items-center justify-center gap-5 mb-5">
               <button onClick={() => setPosModal(p => ({ ...p, qty: Math.max(1, (parseInt(p.qty) || 1) - 1) }))}
@@ -155,27 +149,23 @@ export const RequestPage = ({
         </div>
       )}
 
-      {/* ── Mode + Form (admin เท่านั้น) ── */}
+      {/* ── Admin Mode + Form ── */}
       {isAdmin && (
         <div className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm space-y-4">
-
-          {/* Mode tabs — segment control */}
           <div>
             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">{lang === 'th' ? 'เลือกประเภท' : 'Select Mode'}</p>
             <div className="flex bg-slate-100 p-1 rounded-[14px] gap-1 border border-slate-200">
               {modes.map(m => (
                 <button key={m.id} onClick={() => handleModeChange(m.id)}
                   className={`flex-1 py-2.5 rounded-[11px] text-[13px] font-black transition-all
-                    ${mode === m.id
-                      ? 'bg-white text-slate-800 shadow-sm border border-slate-200'
-                      : 'text-slate-500 hover:text-slate-700'}`}>
+                    ${mode === m.id ? 'bg-white text-slate-800 shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-700'}`}>
                   {m.label}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* เบิกแทน — เลือกแผนก + คน + หมายเหตุ (ไม่บังคับ) */}
+          {/* proxy */}
           {mode === 'proxy' && (
             <div className="space-y-3 pt-3 border-t border-slate-100">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -213,7 +203,6 @@ export const RequestPage = ({
                   {errors.proxy && <p className="text-[11px] text-rose-500 mt-1">{errors.proxy}</p>}
                 </div>
               </div>
-              {/* หมายเหตุ ไม่บังคับ */}
               <div>
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'หมายเหตุ (ถ้ามี)' : 'Note (optional)'}</label>
                 <input type="text" value={note} onChange={e => setNote(e.target.value)}
@@ -223,7 +212,7 @@ export const RequestPage = ({
             </div>
           )}
 
-          {/* ขาย — แสดงแค่ชื่อผู้ขาย (ชื่อผู้ซื้อ + โครงการกรอกตอน modal) */}
+          {/* sale hint */}
           {mode === 'sale' && (
             <div className="pt-3 border-t border-slate-100">
               <p className="text-[10px] text-slate-400 font-semibold flex items-center gap-1">
@@ -233,25 +222,13 @@ export const RequestPage = ({
             </div>
           )}
 
-          {/* self — hint */}
-          {mode === 'self' && (
-            <div className="pt-3 border-t border-slate-100">
-              <p className="text-[11px] text-slate-400">{lang === 'th' ? '* กรอกประเภทและชื่อโครงการตอนกดตรวจสอบ' : '* Enter category & project at checkout'}</p>
-            </div>
-          )}
-
           {errors.cart && <p className="text-[12px] text-rose-500 font-semibold">⚠ {errors.cart}</p>}
         </div>
       )}
 
-      {/* ฝ่ายอื่น — hint เล็กๆ */}
-      {!isAdmin && (
-        <div className="bg-white border border-slate-100 rounded-[20px] p-4 shadow-sm">
-          <p className="text-[12px] text-slate-400 font-semibold">
-            {lang === 'th' ? '📋 กรอกประเภทและชื่อโครงการตอนกดตรวจสอบ' : '📋 Enter category & project at checkout'}
-          </p>
-          {errors.cart && <p className="text-[12px] text-rose-500 font-semibold mt-2">⚠ {errors.cart}</p>}
-        </div>
+      {/* ฝ่ายอื่น — แค่ error cart ถ้ามี */}
+      {!isAdmin && errors.cart && (
+        <p className="text-[12px] text-rose-500 font-semibold px-1">⚠ {errors.cart}</p>
       )}
 
       {/* Search + budget */}
@@ -283,7 +260,10 @@ export const RequestPage = ({
         <div>
           <div className="flex items-center gap-3 mb-3">
             <div className="flex-1 border-t border-rose-100" />
-            <p className="text-[11px] font-black text-rose-400 uppercase tracking-widest flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-rose-400 inline-block" />{lang === 'th' ? `หมดแล้ว (${outStock.length})` : `Out of Stock (${outStock.length})`}</p>
+            <p className="text-[11px] font-black text-rose-400 uppercase tracking-widest flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-rose-400 inline-block" />
+              {lang === 'th' ? `หมดแล้ว (${outStock.length})` : `Out of Stock (${outStock.length})`}
+            </p>
             <div className="flex-1 border-t border-rose-100" />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '16px' }}>
@@ -298,7 +278,6 @@ export const RequestPage = ({
           <button onClick={() => setSearch('')} className="mt-3 text-[12px] text-[#f56522] font-semibold">{lang === 'th' ? 'ล้าง' : 'Clear'}</button>
         </div>
       )}
-
     </div>
   );
 };

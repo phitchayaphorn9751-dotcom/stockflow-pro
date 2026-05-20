@@ -17,7 +17,7 @@ import { Sidebar, Header, MobileBottomNav, CartSidebar } from './layout';
 // Modals
 import {
   OrderDetailModal, RejectModal, CartSummaryModal, PosItemModal,
-  AddProductModal, CreateUserModal, ExportModal, DeptModal
+  AddProductModal, CreateUserModal, ExportModal, DeptModal, EditUserModal
 } from './modals';
 
 // Pages
@@ -81,6 +81,7 @@ const App = () => {
   const [editDept, setEditDept] = useState(null);
   const [rejectModal, setRejectModal] = useState({ open: false, orderId: null });
   const [rejectReason, setRejectReason] = useState('');
+  const [editUserModal, setEditUserModal] = useState({ open: false, user: null });
 
   // POS / Cart state
   const [cart, setCart] = useState({});
@@ -570,9 +571,51 @@ const App = () => {
     finally { setProcessing(false); }
   };
 
-  // ============================================
-  // Product handlers
-  // ============================================
+  // ── Resubmit rejected order ──
+  const handleResubmit = async (orderId, editedItems) => {
+    setProcessing(true);
+    try {
+      const order = requests.find(r => r.id === orderId);
+      if (!order) return;
+      // คืน stock ของ order เดิม (ไม่ได้ตัดตอน reject แต่ตัดตอน submit เดิม)
+      // สร้าง request ใหม่จาก items ที่แก้แล้ว
+      const orderItems = [];
+      for (const item of editedItems) {
+        const p = products.find(prod => prod.id === item.productId);
+        if (!p) continue;
+        if (p.stock < item.quantity) throw new Error(`สินค้า ${item.productName} มีสต๊อกไม่พอ`);
+        orderItems.push({ ...item, totalPrice: item.price * item.quantity });
+        await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', item.productId), {
+          stock: p.stock - item.quantity,
+          stockReserved: (p.stockReserved || 0) + item.quantity,
+        });
+      }
+      // อัพเดต order เดิมเป็น pending ใหม่
+      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', orderId), {
+        status: 'pending',
+        items: orderItems,
+        totalItems: orderItems.reduce((s, i) => s + i.quantity, 0),
+        totalPrice: orderItems.reduce((s, i) => s + i.totalPrice, 0),
+        rejectReason: null,
+        rejectedBy: null,
+        resubmittedAt: serverTimestamp(),
+      });
+      setViewOrderDetails(null);
+      showToast(lang === 'th' ? 'ส่งใบเบิกใหม่สำเร็จ!' : 'Resubmitted!', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setProcessing(false); }
+  };
+
+  // ── Admin แก้ชื่อ/แผนก user ──
+  const handleEditUser = async (docId, { name, dept }) => {
+    setProcessing(true);
+    try {
+      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId), { name, dept });
+      showToast(lang === 'th' ? 'แก้ไขข้อมูลสำเร็จ' : 'Updated!', 'success');
+      setEditUserModal({ open: false, user: null });
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setProcessing(false); }
+  };
   const getNextProductCode = async () => {
     try {
       const counterRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'meta', 'productCounter');
@@ -880,7 +923,7 @@ const App = () => {
               <Inventory products={products} archivedProducts={archivedProducts} requests={requests} t={t} lang={lang} onAdd={() => setModalOpen(true)} onDelete={handleDeleteProduct} />
             )}
             {activeTab === 'settings' && isAdmin && (
-              <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} />
+              <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onEditUser={(u) => setEditUserModal({ open: true, user: u })} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} />
             )}
             {activeTab === 'historyreport' && isAdmin && (
               <HistoryReportPage t={t} lang={lang} requests={requests} sales={sales} departments={departments} yearlyQuotas={yearlyQuotas} budgetHistory={budgetHistory} currentYear={currentYear} historyYearFilter={historyYearFilter} setHistoryYearFilter={setHistoryYearFilter} historyMonthFilter={historyMonthFilter} setHistoryMonthFilter={setHistoryMonthFilter} historyDeptFilter={historyDeptFilter} setHistoryDeptFilter={setHistoryDeptFilter} historyTab={historyTab} setViewOrderDetails={setViewOrderDetails} onPrint={(reqs) => printReport(reqs, departments, lang === 'th' ? 'รายงานการเบิกพัสดุ' : 'Requisition Report') || showToast(lang === 'th' ? 'ไม่มีข้อมูลที่จะพิมพ์' : 'No data to print', 'error')} />
@@ -894,7 +937,7 @@ const App = () => {
       </main>
 
       {/* Modals */}
-      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onSavePendingEdit={handleSavePendingEdit} isAdmin={isAdmin} user={user} departments={departments} products={products} lang={lang} />
+      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onSavePendingEdit={handleSavePendingEdit} onResubmit={handleResubmit} isAdmin={isAdmin} user={user} departments={departments} products={products} lang={lang} />
       <RejectModal rejectModal={rejectModal} rejectReason={rejectReason} setRejectReason={setRejectReason} onClose={() => setRejectModal({ open: false, orderId: null })} onConfirm={() => doRejectOrCancel(rejectModal.orderId, 'rejected', rejectReason)} processing={processing} lang={lang} />
 
       {/* CartSummaryModal — props ใหม่ */}
@@ -910,6 +953,7 @@ const App = () => {
         isProxy={!!proxyUser}
         proxyUser={proxyUser}
         isSale={requestMode === 'sale'}
+        isAdmin={isAdmin}
         onSubmit={handleSummarySubmit}
         projectSuggestions={[
           ...requests.map(r => r.projectName).filter(Boolean),
@@ -923,6 +967,7 @@ const App = () => {
       <AddProductModal show={modalOpen} onClose={() => setModalOpen(false)} onSave={handleSaveProduct} t={t} lang={lang} />
       <CreateUserModal show={newUserModalOpen} onClose={() => setNewUserModalOpen(false)} onSave={handleCreateUser} processing={processing} t={t} departments={departments} />
       <ExportModal show={showExportModal} onClose={() => setShowExportModal(false)} departments={departments} requests={requests} onExport={doAdminExport} lang={lang} />
+      <EditUserModal show={editUserModal.open} editUser={editUserModal.user} departments={departments} onClose={() => setEditUserModal({ open: false, user: null })} onSave={handleEditUser} processing={processing} lang={lang} />
       <DeptModal show={deptModalOpen} editDept={editDept} onClose={() => { setDeptModalOpen(false); setEditDept(null); }} onSave={handleSaveDept} lang={lang} />
 
       <div id="print-area" />

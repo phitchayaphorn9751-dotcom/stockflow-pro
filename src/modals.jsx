@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import {
   X, Package, CheckCircle2, XCircle, ClipboardList, Send, Loader2,
-  Download, Layers, Save, User2, AlertTriangle, UserPlus, ShoppingCart,
-  Pencil, Minus, Plus, Truck, Search, ChevronDown
+  Download, Layers, Save, User2, UserPlus, ShoppingCart,
+  Pencil, Minus, Plus, Truck, Search, ChevronDown, RefreshCw
 } from 'lucide-react';
 
 const CATEGORIES = [
@@ -13,8 +13,7 @@ const CATEGORIES = [
   { id: 'other',    th: 'อื่นๆ',    en: 'Other' },
 ];
 
-// Autocomplete input for project name
-const ProjectAutocomplete = ({ value, onChange, suggestions, placeholder, hasError, lang }) => {
+const ProjectAutocomplete = ({ value, onChange, suggestions, placeholder, hasError }) => {
   const [show, setShow] = React.useState(false);
   const filtered = React.useMemo(() =>
     suggestions.filter(s => s && s.toLowerCase().includes(value.toLowerCase()) && s !== value),
@@ -22,9 +21,7 @@ const ProjectAutocomplete = ({ value, onChange, suggestions, placeholder, hasErr
   );
   return (
     <div className="relative">
-      <input
-        type="text"
-        value={value}
+      <input type="text" value={value}
         onChange={e => { onChange(e.target.value); setShow(true); }}
         onFocus={() => setShow(true)}
         onBlur={() => setTimeout(() => setShow(false), 150)}
@@ -35,8 +32,7 @@ const ProjectAutocomplete = ({ value, onChange, suggestions, placeholder, hasErr
       {show && filtered.length > 0 && (
         <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-[12px] shadow-lg overflow-hidden max-h-44 overflow-y-auto">
           {filtered.slice(0, 8).map((s, i) => (
-            <button key={i} type="button"
-              onMouseDown={() => { onChange(s); setShow(false); }}
+            <button key={i} type="button" onMouseDown={() => { onChange(s); setShow(false); }}
               className="w-full text-left px-4 py-2.5 text-[13px] font-semibold text-slate-700 hover:bg-orange-50 hover:text-[#f56522] transition-colors flex items-center gap-2">
               <span className="text-slate-300 text-[10px]">📋</span> {s}
             </button>
@@ -49,15 +45,18 @@ const ProjectAutocomplete = ({ value, onChange, suggestions, placeholder, hasErr
 
 // ============================================
 // Order Detail Modal
+// รองรับ: rejected → user แก้ไขและ resubmit
 // ============================================
 export const OrderDetailModal = ({
   order, onClose,
   onApprove, onReject, onCancel, onDispatch,
+  onResubmit,   // (orderId, editedItems) → resubmit rejected order
   isAdmin, user, departments, products = [], lang
 }) => {
   const [dispatchItems, setDispatchItems] = useState(null);
   const [productSearch, setProductSearch] = useState('');
   const [dispatchNote, setDispatchNote] = useState('');
+  const [isEditing, setIsEditing] = useState(false); // user แก้ไข rejected order
 
   if (!order) return null;
 
@@ -65,25 +64,27 @@ export const OrderDetailModal = ({
   const isPending    = order.status === 'pending';
   const isApproved   = order.status === 'APPROVED';
   const isDispatched = order.status === 'DISPATCHED';
-  const isDone       = order.status === 'canceled' || order.status === 'rejected';
+  const isRejected   = order.status === 'rejected';
+  const isCanceled   = order.status === 'canceled';
+  const isDone       = isCanceled || isRejected;
+
+  const canUserResubmit = isRejected && !isAdmin && order.requesterId === user?.uid;
 
   const statusBg =
     isPending    ? 'bg-[#f56522]' :
     isApproved   ? 'bg-emerald-500' :
-    isDispatched ? 'bg-blue-500' : 'bg-slate-400';
+    isDispatched ? 'bg-blue-500' :
+    isRejected   ? 'bg-rose-500' : 'bg-slate-400';
 
   const statusLabel =
     isPending    ? (lang === 'th' ? 'รออนุมัติ' : 'Pending Approval') :
     isApproved   ? (lang === 'th' ? 'อนุมัติแล้ว — รอจ่ายของ' : 'Approved — Ready to Dispatch') :
     isDispatched ? (lang === 'th' ? 'จ่ายของแล้ว ✓' : 'Dispatched ✓') :
-    order.status === 'canceled' ? (lang === 'th' ? 'ยกเลิกแล้ว' : 'Canceled') :
-    (lang === 'th' ? 'ปฏิเสธแล้ว' : 'Rejected');
+    isRejected   ? (lang === 'th' ? 'ถูกปฏิเสธ' : 'Rejected') :
+    (lang === 'th' ? 'ยกเลิกแล้ว' : 'Canceled');
 
-  const startDispatchEdit = () => {
-    setDispatchItems(baseItems.map(i => ({ ...i })));
-    setDispatchNote('');
-    setProductSearch('');
-  };
+  // ── dispatch edit helpers (admin) ──
+  const startDispatchEdit = () => { setDispatchItems(baseItems.map(i => ({ ...i }))); setDispatchNote(''); setProductSearch(''); };
 
   const changeDispatchQty = (idx, delta) => {
     setDispatchItems(prev => prev.map((item, i) => {
@@ -95,14 +96,17 @@ export const OrderDetailModal = ({
 
   const setDispatchQtyDirect = (idx, val) => {
     const q = Math.max(0, parseInt(val) || 0);
-    setDispatchItems(prev => prev.map((item, i) => i === idx ? { ...item, quantity: q, totalPrice: (item.price || 0) * q } : item).filter(item => item.quantity > 0));
+    setDispatchItems(prev => prev.map((item, i) => i === idx
+      ? { ...item, quantity: q, totalPrice: (item.price || 0) * q } : item
+    ).filter(item => item.quantity > 0));
   };
 
   const addProductToDispatch = (product) => {
     setDispatchItems(prev => {
       const existing = prev.findIndex(i => i.productId === product.id);
       if (existing >= 0) {
-        return prev.map((item, i) => i === existing ? { ...item, quantity: item.quantity + 1, totalPrice: item.price * (item.quantity + 1) } : item);
+        return prev.map((item, i) => i === existing
+          ? { ...item, quantity: item.quantity + 1, totalPrice: item.price * (item.quantity + 1) } : item);
       }
       return [...prev, { productId: product.id, productName: product.name, quantity: 1, price: product.price || 0, totalPrice: product.price || 0, imageUrl: product.imageUrl || '' }];
     });
@@ -114,17 +118,40 @@ export const OrderDetailModal = ({
     onDispatch({ ...order, items, totalPrice: items.reduce((s, i) => s + (i.totalPrice || 0), 0), totalItems: items.reduce((s, i) => s + i.quantity, 0), dispatchNote });
   };
 
-  const isReadOnly = isDispatched || isDone;
-  const displayItems = (!isReadOnly && dispatchItems !== null) ? dispatchItems : baseItems;
-  const isEditingDispatch = !isReadOnly && dispatchItems !== null;
+  // ── user edit rejected order ──
+  const [editItems, setEditItems] = useState(null);
+  const startUserEdit = () => setEditItems(baseItems.map(i => ({ ...i })));
+  const cancelUserEdit = () => setEditItems(null);
 
-  const searchResults = isEditingDispatch && productSearch.length >= 1
+  const changeEditQty = (idx, delta) => {
+    setEditItems(prev => prev.map((item, i) => {
+      if (i !== idx) return item;
+      const newQty = Math.max(0, (item.quantity || 1) + delta);
+      return { ...item, quantity: newQty, totalPrice: (item.price || 0) * newQty };
+    }).filter(item => item.quantity > 0));
+  };
+
+  const confirmResubmit = () => {
+    const items = editItems || baseItems;
+    if (items.length === 0) return;
+    onResubmit(order.id, items);
+  };
+
+  const isReadOnly = isDispatched || isDone && !isRejected;
+  const isAdminEditing = !isReadOnly && dispatchItems !== null;
+
+  const displayItems = isAdminEditing ? dispatchItems
+    : (editItems !== null ? editItems : baseItems);
+
+  const searchResults = isAdminEditing && productSearch.length >= 1
     ? (products || []).filter(p => p.name.toLowerCase().includes(productSearch.toLowerCase()) && !dispatchItems?.find(i => i.productId === p.id)).slice(0, 5)
     : [];
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[150] p-0 sm:p-4">
-      <div className="bg-white w-full sm:rounded-[28px] sm:max-w-lg shadow-2xl relative sm:my-auto overflow-hidden flex flex-col" style={{ maxHeight: 'min(95vh, 680px)' }}>
+      <div className="bg-white w-full sm:rounded-[28px] sm:max-w-lg shadow-2xl relative sm:my-auto overflow-hidden flex flex-col" style={{ maxHeight: 'min(95vh, 700px)' }}>
+
+        {/* Header */}
         <div className={`px-6 py-4 flex justify-between items-center shrink-0 ${statusBg}`}>
           <div>
             <p className="text-white/75 text-[11px] font-semibold tracking-wide">{statusLabel}</p>
@@ -135,6 +162,8 @@ export const OrderDetailModal = ({
 
         <div className="flex-1 overflow-y-auto custom-scrollbar">
           <div className="p-5 space-y-4">
+
+            {/* Requester info */}
             <div className="flex gap-3 p-3.5 bg-slate-50 rounded-[14px]">
               <div className="w-10 h-10 rounded-full bg-orange-100 text-[#f56522] flex items-center justify-center font-bold text-sm shrink-0">
                 {(order.requesterName || 'U').substring(0, 2).toUpperCase()}
@@ -143,7 +172,7 @@ export const OrderDetailModal = ({
                 <p className="text-[14px] font-bold text-slate-800 truncate">{order.requesterName || '-'}</p>
                 <p className="text-[12px] text-slate-500">{departments[order.dept]?.name || order.dept}</p>
                 {order.projectName && <p className="text-[11px] font-semibold text-[#f56522] mt-0.5 flex items-center gap-1">📋 {order.projectName}</p>}
-                {order.orderedByAdmin && <p className="text-[10px] text-purple-500 font-semibold mt-0.5">เบิกแทนโดย {order.orderedByAdmin}</p>}
+                {order.orderedByAdmin && <p className="text-[10px] text-slate-500 font-semibold mt-0.5">เบิกแทนโดย {order.orderedByAdmin}</p>}
               </div>
               <div className="text-right shrink-0">
                 <p className="text-[10px] text-slate-400">{lang === 'th' ? 'วันที่' : 'Date'}</p>
@@ -153,59 +182,88 @@ export const OrderDetailModal = ({
               </div>
             </div>
 
+            {/* Items */}
             <div>
               <div className="flex justify-between items-center mb-2.5">
                 <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest">
                   {lang === 'th' ? 'รายการพัสดุ' : 'Items'} <span className="ml-2 text-[#f56522]">{displayItems.length} {lang === 'th' ? 'รายการ' : 'items'}</span>
                 </p>
-                {isAdmin && (isApproved || isPending) && !isEditingDispatch && (
+                {/* admin edit button */}
+                {isAdmin && (isApproved || isPending) && !isAdminEditing && (
                   <button onClick={startDispatchEdit} className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-orange-50 text-[#f56522] hover:bg-orange-100 text-[11px] font-bold transition-all">
                     <Pencil size={12} /> {lang === 'th' ? 'แก้ไขรายการ' : 'Edit Items'}
                   </button>
                 )}
-                {isAdmin && (isApproved || isPending) && isEditingDispatch && (
-                  <button onClick={() => setDispatchItems(null)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-slate-100 text-slate-500 hover:bg-slate-200 text-[11px] font-bold transition-all">
+                {isAdmin && (isApproved || isPending) && isAdminEditing && (
+                  <button onClick={() => setDispatchItems(null)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-slate-100 text-slate-500 hover:bg-slate-200 text-[11px] font-bold">
+                    <X size={12} /> {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
+                  </button>
+                )}
+                {/* user edit rejected */}
+                {canUserResubmit && editItems === null && (
+                  <button onClick={startUserEdit} className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-rose-50 text-rose-500 hover:bg-rose-100 text-[11px] font-bold transition-all">
+                    <Pencil size={12} /> {lang === 'th' ? 'แก้ไขรายการ' : 'Edit Items'}
+                  </button>
+                )}
+                {canUserResubmit && editItems !== null && (
+                  <button onClick={cancelUserEdit} className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-slate-100 text-slate-500 hover:bg-slate-200 text-[11px] font-bold">
                     <X size={12} /> {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
                   </button>
                 )}
               </div>
+
               <div className="space-y-2">
-                {displayItems.map((item, idx) => (
-                  <div key={idx} className={`flex items-center gap-3 p-3 rounded-[14px] border ${isEditingDispatch ? 'bg-orange-50/30 border-orange-100' : 'bg-slate-50 border-slate-100'}`}>
-                    <div className="w-10 h-10 rounded-[10px] bg-white overflow-hidden flex items-center justify-center shrink-0 border border-slate-100">
-                      {item.imageUrl ? <img src={item.imageUrl} className="w-full h-full object-cover" /> : <Package size={15} className="text-slate-300" />}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className={`text-[14px] font-bold leading-snug line-clamp-1 ${isDone && !isDispatched ? 'text-slate-400' : 'text-slate-800'}`}>{item.productName}</p>
-                      <p className="text-[10px] text-slate-400">฿{(item.price || 0).toLocaleString()} / {lang === 'th' ? 'ชิ้น' : 'pc'}</p>
-                    </div>
-                    {isEditingDispatch ? (
-                      <div className="flex items-center gap-1.5 bg-white border-2 border-[#f56522] px-1.5 py-1 rounded-[10px] shrink-0">
-                        <button onClick={() => changeDispatchQty(idx, -1)} className="w-6 h-6 flex items-center justify-center text-rose-400 hover:text-rose-600 active:scale-90 transition-all rounded-full hover:bg-rose-50"><Minus size={13} /></button>
-                        <input type="number" value={item.quantity} onChange={e => setDispatchQtyDirect(idx, e.target.value)} className="w-10 text-center text-[15px] font-black font-mono text-slate-800 outline-none bg-transparent" />
-                        <button onClick={() => changeDispatchQty(idx, 1)} className="w-6 h-6 flex items-center justify-center text-[#f56522] hover:text-orange-600 active:scale-90 transition-all rounded-full hover:bg-orange-50"><Plus size={13} /></button>
+                {displayItems.map((item, idx) => {
+                  const isUserEditMode = editItems !== null && canUserResubmit;
+                  const isAdminEditMode = isAdminEditing;
+                  const editMode = isAdminEditMode || isUserEditMode;
+                  return (
+                    <div key={idx} className={`flex items-center gap-3 p-3 rounded-[14px] border
+                      ${editMode ? 'bg-orange-50/30 border-orange-100' : 'bg-slate-50 border-slate-100'}`}>
+                      <div className="w-10 h-10 rounded-[10px] bg-white overflow-hidden flex items-center justify-center shrink-0 border border-slate-100">
+                        {item.imageUrl ? <img src={item.imageUrl} className="w-full h-full object-cover" /> : <Package size={15} className="text-slate-300" />}
                       </div>
-                    ) : (
-                      <div className={`w-11 h-10 flex items-center justify-center rounded-[10px] font-black text-[20px] font-mono shrink-0
-                        ${isDone && !isDispatched ? 'bg-slate-100 text-slate-300' : isDispatched ? 'bg-blue-100 text-blue-600' : isPending ? 'bg-orange-100 text-[#f56522]' : 'bg-[#f56522] text-white'}`}>
-                        {item.quantity}
+                      <div className="flex-1 min-w-0">
+                        <p className={`text-[14px] font-bold leading-snug line-clamp-1 ${isDone && !isRejected ? 'text-slate-400' : 'text-slate-800'}`}>{item.productName}</p>
+                        <p className="text-[10px] text-slate-400">฿{(item.price || 0).toLocaleString()} / {lang === 'th' ? 'ชิ้น' : 'pc'}</p>
                       </div>
-                    )}
-                  </div>
-                ))}
+                      {editMode ? (
+                        <div className="flex items-center gap-1.5 bg-white border-2 border-[#f56522] px-1.5 py-1 rounded-[10px] shrink-0">
+                          <button onClick={() => isAdminEditMode ? changeDispatchQty(idx, -1) : changeEditQty(idx, -1)}
+                            className="w-6 h-6 flex items-center justify-center text-rose-400 hover:text-rose-600 active:scale-90 rounded-full hover:bg-rose-50"><Minus size={13} /></button>
+                          <input type="number" value={item.quantity}
+                            onChange={e => isAdminEditMode ? setDispatchQtyDirect(idx, e.target.value) : setEditItems(prev => prev.map((it, i) => i === idx ? { ...it, quantity: parseInt(e.target.value) || 0, totalPrice: (it.price || 0) * (parseInt(e.target.value) || 0) } : it).filter(it => it.quantity > 0))}
+                            className="w-10 text-center text-[15px] font-black font-mono text-slate-800 outline-none bg-transparent" />
+                          <button onClick={() => isAdminEditMode ? changeDispatchQty(idx, 1) : changeEditQty(idx, 1)}
+                            className="w-6 h-6 flex items-center justify-center text-[#f56522] hover:text-orange-600 active:scale-90 rounded-full hover:bg-orange-50"><Plus size={13} /></button>
+                        </div>
+                      ) : (
+                        <div className={`w-11 h-10 flex items-center justify-center rounded-[10px] font-black text-[20px] font-mono shrink-0
+                          ${isDone && !isRejected ? 'bg-slate-100 text-slate-300' : isDispatched ? 'bg-blue-100 text-blue-600' : isRejected ? 'bg-rose-100 text-rose-500' : isPending ? 'bg-orange-100 text-[#f56522]' : 'bg-[#f56522] text-white'}`}>
+                          {item.quantity}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
+
               <div className="mt-3 flex justify-between items-center px-1">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">{lang === 'th' ? 'รวมทั้งหมด' : 'Total'}</span>
-                <span className="text-[16px] font-black font-mono text-slate-700">{displayItems.reduce((s, i) => s + (i.quantity || 0), 0)} <span className="text-[12px] font-bold text-slate-400 ml-1">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span></span>
+                <span className="text-[16px] font-black font-mono text-slate-700">
+                  {displayItems.reduce((s, i) => s + (i.quantity || 0), 0)} <span className="text-[12px] font-bold text-slate-400 ml-1">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span>
+                </span>
               </div>
-              {isEditingDispatch && (
+
+              {/* Admin: add product */}
+              {isAdminEditing && (
                 <div className="mt-4 space-y-2">
                   <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">{lang === 'th' ? '+ เพิ่มสินค้าอื่น' : '+ Add More Items'}</p>
                   <div className="relative">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                     <input type="text" value={productSearch} onChange={e => setProductSearch(e.target.value)}
                       placeholder={lang === 'th' ? 'ค้นหาพัสดุ...' : 'Search products...'}
-                      className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-[12px] text-[13px] outline-none focus:border-[#f56522] transition-all" />
+                      className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-[12px] text-[13px] outline-none focus:border-[#f56522]" />
                     {productSearch && <button onClick={() => setProductSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><X size={13} /></button>}
                   </div>
                   {searchResults.length > 0 && (
@@ -226,20 +284,25 @@ export const OrderDetailModal = ({
                   )}
                   <textarea value={dispatchNote} onChange={e => setDispatchNote(e.target.value)} rows={2}
                     placeholder={lang === 'th' ? 'หมายเหตุ/เหตุผลที่แก้ไข...' : 'Note / reason for edit...'}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-[12px] px-3 py-2.5 text-[12px] outline-none focus:border-[#f56522] transition-all resize-none" />
+                    className="w-full bg-slate-50 border border-slate-200 rounded-[12px] px-3 py-2.5 text-[12px] outline-none focus:border-[#f56522] resize-none" />
                 </div>
               )}
             </div>
 
-            {order.status === 'rejected' && order.rejectReason && (
+            {/* Reject reason */}
+            {isRejected && order.rejectReason && (
               <div className="flex items-start gap-2 bg-rose-50 rounded-[12px] px-4 py-3">
                 <XCircle size={16} className="text-rose-400 shrink-0 mt-0.5" />
                 <div>
                   <p className="text-[11px] font-semibold text-rose-400 mb-0.5">{lang === 'th' ? 'เหตุผลที่ปฏิเสธ' : 'Reject Reason'}</p>
                   <p className="text-[13px] text-rose-700 font-medium">{order.rejectReason}</p>
+                  {canUserResubmit && (
+                    <p className="text-[11px] text-slate-500 mt-1.5">{lang === 'th' ? '💡 คุณสามารถแก้ไขรายการแล้วส่งใบเบิกใหม่ได้' : '💡 You can edit items and resubmit.'}</p>
+                  )}
                 </div>
               </div>
             )}
+
             {order.approvedBy && (
               <div className="flex items-start gap-2 bg-emerald-50 rounded-[12px] px-4 py-3">
                 <CheckCircle2 size={16} className="text-emerald-500 shrink-0 mt-0.5" />
@@ -254,35 +317,51 @@ export const OrderDetailModal = ({
           </div>
         </div>
 
-        {!isDispatched && !isDone && (
-          <div className="shrink-0 px-5 pb-6 pt-3 border-t border-slate-100 space-y-2.5 bg-white">
-            {isPending && isAdmin && order.requesterId !== user?.uid && (
-              <div className="flex gap-2.5">
-                <button onClick={() => onApprove({ ...order, items: dispatchItems || order.items, _editedItems: dispatchItems, dispatchNote })}
-                  className="flex-1 py-4 rounded-[14px] font-black text-white bg-emerald-500 hover:bg-emerald-600 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95 shadow-lg shadow-emerald-100">
-                  <CheckCircle2 size={18} /> {lang === 'th' ? 'อนุมัติ' : 'Approve'}
-                </button>
-                <button onClick={() => onReject(order.id)}
-                  className="px-5 py-4 rounded-[14px] font-bold text-rose-500 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
-                  <XCircle size={18} /> {lang === 'th' ? 'ปฏิเสธ' : 'Reject'}
-                </button>
-              </div>
-            )}
-            {isApproved && isAdmin && (
-              <button onClick={confirmDispatch}
-                className="w-full py-4 rounded-[14px] font-black text-white bg-blue-500 hover:bg-blue-600 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95 shadow-lg shadow-blue-100">
-                <Truck size={18} />
-                {isEditingDispatch ? (lang === 'th' ? 'ยืนยันและจ่ายของ' : 'Confirm & Dispatch') : (lang === 'th' ? 'จ่ายของ & ปิด Order' : 'Dispatch & Close Order')}
+        {/* Action buttons */}
+        <div className="shrink-0 px-5 pb-6 pt-3 border-t border-slate-100 space-y-2.5 bg-white">
+          {/* Admin: approve/reject pending */}
+          {isPending && isAdmin && order.requesterId !== user?.uid && (
+            <div className="flex gap-2.5">
+              <button onClick={() => onApprove({ ...order, items: dispatchItems || order.items, _editedItems: dispatchItems, dispatchNote })}
+                className="flex-1 py-4 rounded-[14px] font-black text-white bg-emerald-500 hover:bg-emerald-600 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95 shadow-lg shadow-emerald-100">
+                <CheckCircle2 size={18} /> {lang === 'th' ? 'อนุมัติ' : 'Approve'}
               </button>
-            )}
-            {isPending && (!isAdmin || order.requesterId === user?.uid) && (
-              <button onClick={() => onCancel(order.id)}
-                className="w-full py-3.5 rounded-[14px] font-bold text-rose-500 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
-                <XCircle size={18} /> {lang === 'th' ? 'ยกเลิกใบเบิก' : 'Cancel Request'}
+              <button onClick={() => onReject(order.id)}
+                className="px-5 py-4 rounded-[14px] font-bold text-rose-500 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
+                <XCircle size={18} /> {lang === 'th' ? 'ปฏิเสธ' : 'Reject'}
               </button>
-            )}
-          </div>
-        )}
+            </div>
+          )}
+          {/* Admin: dispatch approved */}
+          {isApproved && isAdmin && (
+            <button onClick={confirmDispatch}
+              className="w-full py-4 rounded-[14px] font-black text-white bg-blue-500 hover:bg-blue-600 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95 shadow-lg shadow-blue-100">
+              <Truck size={18} />
+              {isAdminEditing ? (lang === 'th' ? 'ยืนยันและจ่ายของ' : 'Confirm & Dispatch') : (lang === 'th' ? 'จ่ายของ & ปิด Order' : 'Dispatch & Close Order')}
+            </button>
+          )}
+          {/* User: cancel pending */}
+          {isPending && (!isAdmin || order.requesterId === user?.uid) && (
+            <button onClick={() => onCancel(order.id)}
+              className="w-full py-3.5 rounded-[14px] font-bold text-rose-500 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
+              <XCircle size={18} /> {lang === 'th' ? 'ยกเลิกใบเบิก' : 'Cancel Request'}
+            </button>
+          )}
+          {/* User: resubmit rejected */}
+          {canUserResubmit && editItems !== null && (
+            <button onClick={confirmResubmit} disabled={editItems.length === 0}
+              className="w-full py-4 rounded-[14px] font-black text-white bg-[#f56522] hover:bg-orange-600 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-40">
+              <RefreshCw size={18} /> {lang === 'th' ? 'ส่งใบเบิกใหม่อีกครั้ง' : 'Resubmit Request'}
+            </button>
+          )}
+          {/* User: start editing if not yet editing */}
+          {canUserResubmit && editItems === null && (
+            <button onClick={startUserEdit}
+              className="w-full py-3.5 rounded-[14px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
+              <RefreshCw size={17} /> {lang === 'th' ? 'แก้ไขและส่งใหม่' : 'Edit & Resubmit'}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -304,9 +383,9 @@ export const RejectModal = ({ rejectModal, rejectReason, setRejectReason, onClos
           placeholder={lang === 'th' ? 'เช่น งบประมาณไม่เพียงพอ...' : 'e.g. Budget exceeded...'}
           rows={4} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3 text-[13px] outline-none focus:border-rose-300 transition-all resize-none mb-5" />
         <div className="flex gap-3">
-          <button onClick={onClose} className="flex-1 py-3.5 rounded-[14px] font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 text-[13px] transition-all">{lang === 'th' ? 'ยกเลิก' : 'Cancel'}</button>
+          <button onClick={onClose} className="flex-1 py-3.5 rounded-[14px] font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 text-[13px]">{lang === 'th' ? 'ยกเลิก' : 'Cancel'}</button>
           <button onClick={onConfirm} disabled={processing}
-            className="flex-1 py-3.5 rounded-[14px] font-bold text-white bg-rose-500 hover:bg-rose-600 text-[13px] transition-all active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50">
+            className="flex-1 py-3.5 rounded-[14px] font-bold text-white bg-rose-500 hover:bg-rose-600 text-[13px] active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50">
             {processing ? <Loader2 size={16} className="animate-spin" /> : <XCircle size={16} />}
             {lang === 'th' ? 'ยืนยันปฏิเสธ' : 'Confirm Reject'}
           </button>
@@ -318,50 +397,48 @@ export const RejectModal = ({ rejectModal, rejectReason, setRejectReason, onClos
 
 // ============================================
 // Cart Summary Modal
-// ── self / admin-self / sale → บังคับกรอก category + projectName
-// ── proxy → ไม่มีฟิลด์โครงการ มีแค่ชื่อผู้เบิก + หมายเหตุ (ไม่บังคับ)
+// self / non-admin → ชื่อ+แผนก + หมายเหตุ (ไม่บังคับ)
+// admin self / sale → category + projectName บังคับ
+// proxy → ชื่อผู้รับ + หมายเหตุ
 // ============================================
 export const CartSummaryModal = ({
   show, cart, products, cartTotalAmount,
   userData, departments, processing,
   onClose, onSubmit, t, lang,
   isProxy, proxyUser, proxyNote,
-  isSale,
-  // autocomplete suggestions จาก requests + sales
+  isSale, isAdmin,
   projectSuggestions,
 }) => {
   const [category, setCategory] = React.useState('');
   const [projectName, setProjectName] = React.useState('');
   const [buyerName, setBuyerName] = React.useState('');
+  const [note, setNote] = React.useState('');
   const [errors, setErrors] = React.useState({});
 
-  // suggestions กรองตาม category ที่เลือก (ถ้ามี)
-  const filteredSuggestions = React.useMemo(() => {
-    const all = projectSuggestions || [];
-    return [...new Set(all)].sort();
-  }, [projectSuggestions]);
+  const filteredSuggestions = React.useMemo(() => [...new Set(projectSuggestions || [])].sort(), [projectSuggestions]);
 
   if (!show) return null;
+
+  // admin self หรือ sale → บังคับ category+project
+  // non-admin self → แค่ note ไม่บังคับ
+  const requireProject = isAdmin && !isProxy;
 
   const handleSubmit = () => {
     const newErrors = {};
     if (isSale && !buyerName.trim()) newErrors.buyerName = lang === 'th' ? 'กรุณาระบุชื่อผู้ซื้อ' : 'Enter buyer name';
-    if (!isProxy) {
+    if (requireProject) {
       if (!category) newErrors.category = lang === 'th' ? 'กรุณาเลือกประเภท' : 'Select category';
       if (!projectName.trim()) newErrors.projectName = lang === 'th' ? 'กรุณาระบุชื่อโครงการ' : 'Enter project name';
     }
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
-    setErrors('');
-    onSubmit({ projectName: projectName.trim(), category, buyerName: buyerName.trim() });
+    setErrors({});
+    onSubmit({ projectName: projectName.trim() || note.trim(), category, buyerName: buyerName.trim(), note: note.trim() });
   };
-
-  const catLabel = CATEGORIES.find(c => c.id === category)?.[lang === 'th' ? 'th' : 'en'] || '';
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[120] p-4 animate-in fade-in font-sans">
       <div className="bg-white rounded-[24px] w-full max-w-xl shadow-2xl flex flex-col" style={{ maxHeight: '92vh' }}>
 
-        {/* Header */}
         <div className="flex justify-between items-center px-7 pt-7 pb-4 shrink-0">
           <h3 className="text-[18px] font-black uppercase tracking-widest flex items-center gap-3">
             <ClipboardList size={22} className={isSale ? 'text-blue-500' : 'text-[#f56522]'} />
@@ -372,9 +449,9 @@ export const CartSummaryModal = ({
           <button onClick={onClose} className="p-2 hover:bg-slate-50 rounded-xl text-slate-400"><X size={22} /></button>
         </div>
 
-        <div className="overflow-y-auto custom-scrollbar flex-1 px-7 space-y-5">
+        <div className="overflow-y-auto custom-scrollbar flex-1 px-7 space-y-4">
 
-          {/* ── PROXY: แสดงแค่ชื่อผู้เบิก ── */}
+          {/* PROXY */}
           {isProxy && (
             <div className="bg-slate-50 rounded-[14px] px-4 py-3 border border-slate-200 space-y-1">
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{lang === 'th' ? 'เบิกในชื่อ' : 'Requisition for'}</p>
@@ -384,7 +461,7 @@ export const CartSummaryModal = ({
             </div>
           )}
 
-          {/* ── SALE: ชื่อผู้ซื้อ ── */}
+          {/* SALE: buyer name */}
           {isSale && (
             <div>
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ชื่อผู้ซื้อ' : 'Buyer Name'} <span className="text-rose-500">*</span></label>
@@ -395,8 +472,8 @@ export const CartSummaryModal = ({
             </div>
           )}
 
-          {/* ── SELF / SALE / ADMIN-SELF: ประเภท + ชื่อโครงการ ── */}
-          {!isProxy && (
+          {/* Admin self/sale: category + project (บังคับ) */}
+          {requireProject && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ประเภท' : 'Category'} <span className="text-rose-500">*</span></label>
@@ -412,29 +489,52 @@ export const CartSummaryModal = ({
               </div>
               <div>
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ชื่องาน/โครงการ' : 'Event/Project'} <span className="text-rose-500">*</span></label>
-                <ProjectAutocomplete
-                  value={projectName}
+                <ProjectAutocomplete value={projectName}
                   onChange={v => { setProjectName(v); setErrors(p => ({ ...p, projectName: '' })); }}
                   suggestions={filteredSuggestions}
                   placeholder={lang === 'th' ? 'เช่น CAMT Family 2569' : 'e.g. CAMT Family 2026'}
-                  hasError={!!errors.projectName}
-                  lang={lang}
-                />
+                  hasError={!!errors.projectName} />
                 {errors.projectName && <p className="text-[11px] text-rose-500 mt-1">{errors.projectName}</p>}
               </div>
             </div>
           )}
 
-          {/* ── SELF: แสดงชื่อผู้เบิก ── */}
-          {!isProxy && !isSale && (
-            <div className="flex gap-4 py-3 border-t border-slate-100">
+          {/* Non-admin self + proxy: ชื่อ+แผนก + หมายเหตุ */}
+          {!requireProject && !isSale && (
+            <>
+              <div className="flex gap-4 py-3 border-b border-slate-100">
+                <div>
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">{lang === 'th' ? 'ผู้เบิก' : 'Requester'}</p>
+                  <p className="text-[14px] font-black text-slate-800">{isProxy ? proxyUser?.name : userData?.name}</p>
+                </div>
+                <div className="border-l border-slate-100 pl-4">
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">{lang === 'th' ? 'แผนก' : 'Dept'}</p>
+                  <p className="text-[14px] font-black text-[#f56522]">
+                    {isProxy
+                      ? (departments[proxyUser?.dept]?.name || proxyUser?.dept)
+                      : (departments[userData?.dept]?.name || userData?.dept)}
+                  </p>
+                </div>
+              </div>
+              <div>
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'หมายเหตุ (ถ้ามี)' : 'Note (optional)'}</label>
+                <input type="text" value={note} onChange={e => setNote(e.target.value)}
+                  placeholder={lang === 'th' ? 'เช่น สำหรับงาน/โครงการ...' : 'e.g. For event/project...'}
+                  className="w-full px-4 py-3 border border-slate-200 bg-slate-50 rounded-[12px] text-[13px] font-semibold outline-none focus:border-[#f56522] transition-all" />
+              </div>
+            </>
+          )}
+
+          {/* Admin self: ชื่อผู้เบิก */}
+          {requireProject && !isSale && (
+            <div className="flex gap-4 py-2 border-t border-slate-100">
               <div>
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">{lang === 'th' ? 'ผู้เบิก' : 'Requester'}</p>
-                <p className="text-[14px] font-black text-slate-800">{userData?.name}</p>
+                <p className="text-[13px] font-black text-slate-800">{userData?.name}</p>
               </div>
               <div className="border-l border-slate-100 pl-4">
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">{lang === 'th' ? 'แผนก' : 'Dept'}</p>
-                <p className="text-[14px] font-black text-[#f56522]">{departments[userData?.dept]?.name || userData?.dept}</p>
+                <p className="text-[13px] font-black text-[#f56522]">{departments[userData?.dept]?.name || userData?.dept}</p>
               </div>
             </div>
           )}
@@ -464,7 +564,6 @@ export const CartSummaryModal = ({
           </div>
         </div>
 
-        {/* Footer */}
         <div className="px-7 pb-7 pt-4 shrink-0 border-t border-slate-100">
           <div className="flex justify-between items-center mb-5">
             <span className="text-[11px] font-black uppercase text-slate-400 tracking-widest">{lang === 'th' ? 'ราคารวมทั้งหมด' : 'Total'}</span>
@@ -487,6 +586,71 @@ export const CartSummaryModal = ({
 };
 
 // ============================================
+// Edit User Modal (งาน 4) — admin แก้ชื่อ/แผนก
+// ============================================
+export const EditUserModal = ({ show, editUser, departments, onClose, onSave, processing, lang }) => {
+  const [name, setName] = React.useState('');
+  const [dept, setDept] = React.useState('');
+
+  React.useEffect(() => {
+    if (editUser) { setName(editUser.name || ''); setDept(editUser.dept || ''); }
+  }, [editUser]);
+
+  if (!show || !editUser) return null;
+
+  const handleSave = (e) => {
+    e.preventDefault();
+    if (!name.trim() || !dept) return;
+    onSave(editUser.id, { name: name.trim(), dept });
+  };
+
+  return (
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[200] p-0 sm:p-6 animate-in fade-in">
+      <div className="bg-white rounded-[28px] p-8 w-full max-w-md shadow-2xl">
+        <div className="flex justify-between items-center mb-6">
+          <h3 className="text-[18px] font-bold text-slate-800 flex items-center gap-2">
+            <Pencil size={18} className="text-[#f56522]" />
+            {lang === 'th' ? 'แก้ไขข้อมูลพนักงาน' : 'Edit Staff Info'}
+          </h3>
+          <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full text-slate-400"><X size={18} /></button>
+        </div>
+        <div className="bg-slate-50 rounded-[12px] px-4 py-3 mb-5 border border-slate-100">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">Email</p>
+          <p className="text-[13px] font-semibold text-slate-600 font-mono">{editUser.email || '—'}</p>
+        </div>
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="space-y-2">
+            <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ชื่อ-นามสกุล' : 'Full Name'} <span className="text-rose-400">*</span></label>
+            <input type="text" value={name} onChange={e => setName(e.target.value)} required
+              className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3 text-[14px] font-bold outline-none focus:border-[#f56522] transition-all" />
+          </div>
+          <div className="space-y-2">
+            <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'แผนก' : 'Department'} <span className="text-rose-400">*</span></label>
+            <select value={dept} onChange={e => setDept(e.target.value)} required
+              className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3 text-[14px] font-bold outline-none focus:border-[#f56522] transition-all cursor-pointer appearance-none">
+              <option value="">-- {lang === 'th' ? 'เลือกแผนก' : 'Select Dept'} --</option>
+              {Object.entries(departments || {}).map(([id, d]) => (
+                <option key={id} value={id}>{d.name}{id === 'pr' ? ' (Admin)' : ''}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-3 pt-2">
+            <button type="button" onClick={onClose} className="flex-1 py-3.5 rounded-[14px] font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 text-[13px] transition-all">
+              {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
+            </button>
+            <button type="submit" disabled={processing}
+              className="flex-1 py-3.5 rounded-[14px] font-bold text-white bg-[#f56522] hover:bg-orange-600 text-[13px] transition-all active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50">
+              {processing ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+              {lang === 'th' ? 'บันทึก' : 'Save'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+// ============================================
 // POS Item Qty Modal
 // ============================================
 export const PosItemModal = ({ posItemModal, onClose, onUpdateQty, onSetQty, onConfirm, lang }) => {
@@ -494,7 +658,7 @@ export const PosItemModal = ({ posItemModal, onClose, onUpdateQty, onSetQty, onC
   const p = posItemModal.product;
   return (
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-[110] p-4 animate-in fade-in" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="bg-white w-full max-w-sm rounded-[28px] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+      <div className="bg-white w-full max-w-sm rounded-[28px] shadow-2xl overflow-hidden">
         <div className="relative bg-gradient-to-br from-orange-50 to-slate-50 px-6 pt-7 pb-5 text-center">
           <button onClick={onClose} className="absolute top-4 right-4 p-2 bg-white/80 hover:bg-white rounded-full text-slate-400 shadow-sm"><X size={16} /></button>
           <div className="w-16 h-16 rounded-[16px] overflow-hidden mx-auto mb-3 shadow-md border-2 border-white">
@@ -556,7 +720,7 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang }) => {
           <div className="grid grid-cols-3 gap-4">
             <div className="space-y-2">
               <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'หน่วยนับ' : 'Unit'} <span className="text-rose-400">*</span></label>
-              <input name="unit" required placeholder={lang === 'th' ? 'เช่น ชิ้น, รีม' : 'e.g. piece'} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] outline-none focus:border-[#f56522] transition-all text-slate-800" />
+              <input name="unit" required placeholder={lang === 'th' ? 'เช่น ชิ้น' : 'e.g. piece'} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] outline-none focus:border-[#f56522] transition-all text-slate-800" />
             </div>
             <div className="space-y-2">
               <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ราคา/หน่วย (฿)' : 'Price/unit (฿)'} <span className="text-rose-400">*</span></label>
@@ -689,8 +853,8 @@ export const DeptModal = ({ show, editDept, onClose, onSave, lang }) => {
             <input name="name" required defaultValue={editDept?.name || ''} placeholder={lang === 'th' ? 'เช่น ฝ่ายบุคคล' : 'e.g. Human Resources'} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3 text-[13px] outline-none focus:border-[#f56522] transition-all" />
           </div>
           <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 py-3.5 rounded-[14px] font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 text-[13px] transition-all">{lang === 'th' ? 'ยกเลิก' : 'Cancel'}</button>
-            <button type="submit" className="flex-1 py-3.5 rounded-[14px] font-bold text-white bg-slate-900 hover:bg-[#f56522] text-[13px] transition-all active:scale-95 flex items-center justify-center gap-2">
+            <button type="button" onClick={onClose} className="flex-1 py-3.5 rounded-[14px] font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 text-[13px]">{lang === 'th' ? 'ยกเลิก' : 'Cancel'}</button>
+            <button type="submit" className="flex-1 py-3.5 rounded-[14px] font-bold text-white bg-slate-900 hover:bg-[#f56522] text-[13px] active:scale-95 flex items-center justify-center gap-2">
               <Save size={16} /> {lang === 'th' ? 'บันทึก' : 'Save'}
             </button>
           </div>
