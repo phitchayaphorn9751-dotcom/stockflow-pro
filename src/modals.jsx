@@ -56,7 +56,8 @@ export const OrderDetailModal = ({
   const [dispatchItems, setDispatchItems] = useState(null);
   const [productSearch, setProductSearch] = useState('');
   const [dispatchNote, setDispatchNote] = useState('');
-  const [isEditing, setIsEditing] = useState(false); // user แก้ไข rejected order
+  const [isEditing, setIsEditing] = useState(false);
+  const [editItems, setEditItems] = useState(null); // ← ย้ายมาก่อน early return
 
   if (!order) return null;
 
@@ -119,7 +120,6 @@ export const OrderDetailModal = ({
   };
 
   // ── user edit rejected order ──
-  const [editItems, setEditItems] = useState(null);
   const startUserEdit = () => setEditItems(baseItems.map(i => ({ ...i })));
   const cancelUserEdit = () => setEditItems(null);
 
