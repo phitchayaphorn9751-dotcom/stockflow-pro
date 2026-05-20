@@ -7,11 +7,20 @@ import {
 // ============================================
 // QuotaTab
 // ============================================
-const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, currentYearKey, onUpdateQuota, requests }) => {
+const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, currentYearKey, onUpdateQuota, requests, procurementSettings, onSaveProcurementSettings }) => {
   const [showModal, setShowModal] = useState(false);
   const [selDept, setSelDept] = useState('');
   const [selYear, setSelYear] = useState(currentYearKey);
   const [amount, setAmount] = useState('');
+  const [budgetDL, setBudgetDL] = useState(procurementSettings?.budgetDeadline || '');
+  const [editBudgetDL, setEditBudgetDL] = useState(false);
+
+  React.useEffect(() => {
+    setBudgetDL(procurementSettings?.budgetDeadline || '');
+  }, [procurementSettings]);
+
+  const isBudgetLocked = procurementSettings?.budgetDeadline
+    ? new Date() > new Date(procurementSettings.budgetDeadline) : false;
 
   const currentYear = Number(currentYearKey);
   const yearOptions = [currentYear - 1, currentYear, currentYear + 1, currentYear + 2];
@@ -52,9 +61,46 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
           <p className="text-[11px] font-bold text-slate-400 mt-1">
             {lang === 'th' ? 'กำหนดงบประมาณรายปีสำหรับแต่ละแผนก (รวม PR)' : 'Set annual budget per department.'}
           </p>
+          {/* budget deadline status */}
+          <div className="flex items-center gap-3 mt-2 flex-wrap">
+            {isBudgetLocked ? (
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-500 border border-rose-200">
+                🔒 ปิดรับการตั้งงบแล้ว
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200">
+                ✏️ อยู่ในช่วงตั้งงบ
+              </span>
+            )}
+            {procurementSettings?.budgetDeadline && (
+              <span className="text-[10px] text-slate-400">
+                Deadline: {new Date(procurementSettings.budgetDeadline).toLocaleDateString('th-TH', { day:'numeric', month:'long', year:'numeric' })}
+              </span>
+            )}
+            {!editBudgetDL && (
+              <button onClick={() => setEditBudgetDL(true)}
+                className="text-[10px] font-bold text-[#f56522] underline">
+                ตั้ง Deadline งบ
+              </button>
+            )}
+          </div>
+          {editBudgetDL && (
+            <div className="mt-2 flex items-center gap-3 bg-white border border-orange-200 rounded-[12px] p-3 flex-wrap">
+              <div>
+                <p className="text-[9px] font-bold text-slate-400 uppercase mb-1">Deadline ตั้งงบ</p>
+                <input type="date" value={budgetDL} onChange={e => setBudgetDL(e.target.value)}
+                  className="text-[12px] font-semibold border border-slate-200 rounded-[8px] px-3 py-1.5 outline-none focus:border-[#f56522]" />
+              </div>
+              <button onClick={() => { onSaveProcurementSettings({ budgetDeadline: budgetDL }); setEditBudgetDL(false); }}
+                className="flex items-center gap-1.5 bg-[#f56522] text-white text-[11px] font-bold px-3 py-1.5 rounded-[8px] active:scale-95">
+                <Save size={12} /> บันทึก
+              </button>
+              <button onClick={() => setEditBudgetDL(false)} className="text-[11px] text-slate-400">ยกเลิก</button>
+            </div>
+          )}
         </div>
-        <button onClick={() => setShowModal(true)}
-          className="flex items-center gap-2 bg-[#f56522] text-white font-bold px-5 py-3 rounded-[14px] text-[12px] shadow-md active:scale-95 transition-all shrink-0">
+        <button onClick={() => setShowModal(true)} disabled={isBudgetLocked}
+          className="flex items-center gap-2 bg-[#f56522] disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold px-5 py-3 rounded-[14px] text-[12px] shadow-md active:scale-95 transition-all shrink-0">
           <Plus size={16} /> {lang === 'th' ? 'ตั้งงบประมาณ' : 'Set Budget'}
         </button>
       </div>
@@ -194,6 +240,7 @@ const SettingsPage = ({
   onUpdateQuota, onCreateUser, onDeleteUser, onEditUser,
   onAddDept, onEditDept, onDeleteDept,
   requests, appSettings, onSaveSettings,
+  procurementSettings, onSaveProcurementSettings,
 }) => {
   const [openDepts, setOpenDepts] = useState(() => new Set(Object.keys(departments)));
   const [sharedEmail, setSharedEmail] = useState(appSettings?.sharedAdminEmail || '');
@@ -229,7 +276,8 @@ const SettingsPage = ({
       </div>
 
       {settingsTab === 'quota' && <QuotaTab lang={lang} departments={departments} yearlyQuotas={yearlyQuotas}
-        deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} onUpdateQuota={onUpdateQuota} requests={requests} />}
+        deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} onUpdateQuota={onUpdateQuota} requests={requests}
+        procurementSettings={procurementSettings} onSaveProcurementSettings={onSaveProcurementSettings} />}
 
       {/* ---- TAB: USERS ---- */}
       {settingsTab === 'users' && (

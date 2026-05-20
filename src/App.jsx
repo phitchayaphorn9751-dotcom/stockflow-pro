@@ -84,6 +84,7 @@ const App = () => {
   const [rejectReason, setRejectReason] = useState('');
   const [editUserModal, setEditUserModal] = useState({ open: false, user: null });
   const [appSettings, setAppSettings] = useState({});
+  const [procurementSettings, setProcurementSettings] = useState({});
 
   // POS / Cart state
   const [cart, setCart] = useState({});
@@ -573,7 +574,7 @@ const App = () => {
     finally { setProcessing(false); }
   };
 
-  // ── Load app settings (shared admin email etc.) ──
+  // ── Load app settings ──
   useEffect(() => {
     if (!db || !user || !fbFunctions.onSnapshot) return;
     const { onSnapshot } = fbFunctions;
@@ -583,6 +584,28 @@ const App = () => {
     );
     return () => unsub();
   }, [db, user, fbFunctions]);
+
+  // ── Load procurement settings (deadlines) ──
+  useEffect(() => {
+    if (!db || !user || !fbFunctions.onSnapshot) return;
+    const { onSnapshot } = fbFunctions;
+    const unsub = onSnapshot(
+      firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementSettings', 'config'),
+      (snap) => { if (snap.exists()) setProcurementSettings(snap.data()); }
+    );
+    return () => unsub();
+  }, [db, user, fbFunctions]);
+
+  const handleSaveProcurementSettings = async (updates) => {
+    try {
+      await setDoc(
+        firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementSettings', 'config'),
+        { ...updates, updatedAt: serverTimestamp() },
+        { merge: true }
+      );
+      showToast(lang === 'th' ? 'บันทึกสำเร็จ' : 'Saved!', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+  };
 
   const handleSaveSettings = async ({ sharedAdminEmail }) => {
     try {
@@ -991,7 +1014,7 @@ const App = () => {
               <Inventory products={products} archivedProducts={archivedProducts} requests={requests} t={t} lang={lang} onAdd={() => setModalOpen(true)} onDelete={handleDeleteProduct} />
             )}
             {activeTab === 'settings' && isAdmin && (
-              <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onEditUser={(u) => setEditUserModal({ open: true, user: u })} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} appSettings={appSettings} onSaveSettings={handleSaveSettings} />
+              <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onEditUser={(u) => setEditUserModal({ open: true, user: u })} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} appSettings={appSettings} onSaveSettings={handleSaveSettings} procurementSettings={procurementSettings} onSaveProcurementSettings={handleSaveProcurementSettings} />
             )}
             {activeTab === 'historyreport' && isAdmin && (
               <HistoryReportPage t={t} lang={lang} requests={requests} sales={sales} departments={departments} yearlyQuotas={yearlyQuotas} budgetHistory={budgetHistory} currentYear={currentYear} historyYearFilter={historyYearFilter} setHistoryYearFilter={setHistoryYearFilter} historyMonthFilter={historyMonthFilter} setHistoryMonthFilter={setHistoryMonthFilter} historyDeptFilter={historyDeptFilter} setHistoryDeptFilter={setHistoryDeptFilter} historyTab={historyTab} setViewOrderDetails={setViewOrderDetails} onPrint={(reqs) => printReport(reqs, departments, lang === 'th' ? 'รายงานการเบิกพัสดุ' : 'Requisition Report') || showToast(lang === 'th' ? 'ไม่มีข้อมูลที่จะพิมพ์' : 'No data to print', 'error')} />
@@ -1002,6 +1025,7 @@ const App = () => {
                 requests={requests}
                 userData={userData}
                 departments={departments}
+                yearlyQuotas={yearlyQuotas}
                 isAdmin={isAdmin}
                 lang={lang}
                 db={db}

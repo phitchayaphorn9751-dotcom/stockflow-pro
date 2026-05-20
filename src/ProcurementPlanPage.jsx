@@ -1,61 +1,46 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Save, Lock, Unlock, Calendar, ChevronDown, Info } from 'lucide-react';
+import { Save, Lock, Unlock, Calendar, ChevronDown } from 'lucide-react';
 
 const MONTHS_TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 
-// ============================================
-// ProcurementPlanPage
-// ============================================
 const ProcurementPlanPage = ({
-  products,        // จาก Firestore (useAppData)
-  requests,        // จาก Firestore — เบิกจริง
-  userData,        // user ปัจจุบัน
-  departments,
-  isAdmin,
-  lang,
+  products, requests, userData, departments, yearlyQuotas,
+  isAdmin, lang,
   db, APP_ID, firestoreDoc, setDoc, getDoc, updateDoc, collection,
-  serverTimestamp, onSnapshot,
-  showToast,
+  serverTimestamp, onSnapshot, showToast,
 }) => {
-  const currentYear = new Date().getFullYear();
-  const currentMonth = new Date().getMonth(); // 0-indexed
+  const currentYear  = new Date().getFullYear();
+  const currentMonth = new Date().getMonth();
 
-  // ── State ──
-  const [planData, setPlanData]       = useState({});  // { [productId_year]: { [monthIdx]: qty } }
-  const [settings, setSettings]       = useState({});  // { deadline, totalBudget }
-  const [loading, setLoading]         = useState(true);
-  const [saving, setSaving]           = useState(false);
-  const [editDeadline, setEditDeadline] = useState(false);
-  const [deadlineInput, setDeadlineInput] = useState('');
-  const [budgetInput, setBudgetInput]   = useState('');
-  const [editBudget, setEditBudget]     = useState(false);
-  const [selectedYear, setSelectedYear] = useState(String(currentYear));
+  const [planData,      setPlanData]      = useState({});
+  const [settings,      setSettings]      = useState({});
+  const [loading,       setLoading]       = useState(true);
+  const [saving,        setSaving]        = useState(false);
+  const [editDeadline,  setEditDeadline]  = useState(false);
+  const [planDLInput,   setPlanDLInput]   = useState('');
+  const [selectedYear,  setSelectedYear]  = useState(String(currentYear));
 
-  const deptId = userData?.dept;
+  const deptId     = userData?.dept;
+  const planDocId  = `${deptId}_${selectedYear}`;
+  const planRef    = db ? firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementPlans', planDocId) : null;
+  const settingsRef= db ? firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementSettings', 'config') : null;
 
-  // ── Firestore paths ──
-  const planDocId   = `${deptId}_${selectedYear}`;
-  const planRef     = db ? firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementPlans', planDocId) : null;
-  const settingsRef = db ? firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementSettings', 'config') : null;
-
-  // ── Load settings (deadline + totalBudget) ──
+  // Load settings (planDeadline, budgetDeadline)
   useEffect(() => {
     if (!settingsRef || !onSnapshot) return;
     const unsub = onSnapshot(settingsRef, snap => {
       if (snap.exists()) {
         const d = snap.data();
         setSettings(d);
-        setDeadlineInput(d.deadline || '');
-        setBudgetInput(String(d.totalBudget || 100000));
+        setPlanDLInput(d.planDeadline || '');
       } else {
-        setDeadlineInput(`${currentYear}-01-31`);
-        setBudgetInput('100000');
+        setPlanDLInput(`${currentYear}-01-31`);
       }
     });
     return () => unsub();
-  }, [db, selectedYear]);
+  }, [db]);
 
-  // ── Load plan data ──
+  // Load plan data
   useEffect(() => {
     if (!planRef || !onSnapshot) return;
     setLoading(true);
@@ -63,7 +48,6 @@ const ProcurementPlanPage = ({
       if (snap.exists()) {
         setPlanData(snap.data().months || {});
       } else {
-        // init empty plan
         const empty = {};
         products.forEach(p => {
           empty[p.id] = {};
@@ -76,20 +60,26 @@ const ProcurementPlanPage = ({
     return () => unsub();
   }, [db, selectedYear, products.length]);
 
-  // ── isLocked ──
-  const isLocked = useMemo(() => {
-    if (!settings.deadline) return false;
-    return new Date() > new Date(settings.deadline);
-  }, [settings.deadline]);
+  // งบของแผนกจาก yearlyQuotas
+  const totalBudget = useMemo(() => {
+    const key = `${deptId}_${selectedYear}`;
+    return yearlyQuotas[key]?.quota || 0;
+  }, [yearlyQuotas, deptId, selectedYear]);
 
-  const canEdit = !isLocked || isAdmin; // admin แก้ได้เสมอ
+  // plan locked
+  const isPlanLocked = useMemo(() => {
+    if (!settings.planDeadline) return false;
+    return new Date() > new Date(settings.planDeadline);
+  }, [settings.planDeadline]);
 
-  // ── เบิกจริงแต่ละเดือน ──
+  const canEdit = !loading && (!isPlanLocked || isAdmin);
+
+  // เบิกจริง
   const actualData = useMemo(() => {
     const result = {};
     products.forEach(p => {
       result[p.id] = {};
-      MONTHS_TH.forEach((_, midx) => { result[p.id][midx] = 0; });
+      MONTHS_TH.forEach((_, i) => { result[p.id][i] = 0; });
     });
     requests.forEach(r => {
       if (r.dept !== deptId) return;
@@ -107,27 +97,20 @@ const ProcurementPlanPage = ({
     return result;
   }, [requests, products, deptId, selectedYear]);
 
-  // ── งบที่วางแผนไว้ (ลดตามที่กรอก) ──
-  const totalBudget = settings.totalBudget || 100000;
   const plannedSpend = useMemo(() => {
     let total = 0;
     products.forEach(p => {
-      MONTHS_TH.forEach((_, i) => {
-        total += (planData[p.id]?.[i] || 0) * (p.price || 0);
-      });
+      MONTHS_TH.forEach((_, i) => { total += (planData[p.id]?.[i] || 0) * (p.price || 0); });
     });
     return total;
   }, [planData, products]);
+
   const budgetRemaining = totalBudget - plannedSpend;
   const budgetPct = totalBudget > 0 ? Math.min(Math.round((plannedSpend / totalBudget) * 100), 100) : 0;
 
-  // ── handlers ──
-  const setPlan = (productId, midx, val) => {
+  const setPlan = (pid, midx, val) => {
     const num = Math.max(0, parseInt(val) || 0);
-    setPlanData(prev => ({
-      ...prev,
-      [productId]: { ...(prev[productId] || {}), [midx]: num }
-    }));
+    setPlanData(prev => ({ ...prev, [pid]: { ...(prev[pid] || {}), [midx]: num } }));
   };
 
   const handleSavePlan = async () => {
@@ -135,39 +118,29 @@ const ProcurementPlanPage = ({
     setSaving(true);
     try {
       await setDoc(planRef, {
-        dept: deptId,
-        year: selectedYear,
-        months: planData,
-        updatedAt: serverTimestamp(),
-        updatedBy: userData?.name || 'user',
+        dept: deptId, year: selectedYear, months: planData,
+        updatedAt: serverTimestamp(), updatedBy: userData?.name || 'user',
       }, { merge: true });
       showToast(lang === 'th' ? 'บันทึกแผนสำเร็จ!' : 'Plan saved!', 'success');
     } catch (e) { showToast(e.message, 'error'); }
     finally { setSaving(false); }
   };
 
-  const handleSaveSettings = async () => {
+  const handleSaveDeadline = async () => {
     if (!settingsRef || !isAdmin) return;
     try {
-      await setDoc(settingsRef, {
-        deadline: deadlineInput,
-        totalBudget: parseInt(budgetInput) || 100000,
-        updatedAt: serverTimestamp(),
-        updatedBy: userData?.name || 'Admin',
-      }, { merge: true });
+      await setDoc(settingsRef, { planDeadline: planDLInput, updatedAt: serverTimestamp() }, { merge: true });
       setEditDeadline(false);
-      setEditBudget(false);
-      showToast(lang === 'th' ? 'บันทึกการตั้งค่าสำเร็จ' : 'Settings saved!', 'success');
+      showToast(lang === 'th' ? 'บันทึก deadline สำเร็จ' : 'Deadline saved!', 'success');
     } catch (e) { showToast(e.message, 'error'); }
   };
 
-  const getValue = (pid, midx) => planData[pid]?.[midx] ?? 0;
+  const getValue  = (pid, midx) => planData[pid]?.[midx] ?? 0;
   const getActual = (pid, midx) => actualData[pid]?.[midx] ?? 0;
-
-  const rowPlanTotal  = pid => MONTHS_TH.reduce((s,_,i) => s + getValue(pid,i), 0);
-  const rowActualTotal= pid => MONTHS_TH.reduce((s,_,i) => s + getActual(pid,i), 0);
-  const colPlanBaht   = midx => products.reduce((s,p) => s + getValue(p.id,midx)*(p.price||0), 0);
-  const colActualBaht = midx => products.reduce((s,p) => s + getActual(p.id,midx)*(p.price||0), 0);
+  const rowPlanTotal   = pid => MONTHS_TH.reduce((s,_,i) => s + getValue(pid,i), 0);
+  const rowActualTotal = pid => MONTHS_TH.reduce((s,_,i) => s + getActual(pid,i), 0);
+  const colPlanBaht    = midx => products.reduce((s,p) => s + getValue(p.id,midx)*(p.price||0), 0);
+  const colActualBaht  = midx => products.reduce((s,p) => s + getActual(p.id,midx)*(p.price||0), 0);
 
   const yearOptions = [currentYear-1, currentYear, currentYear+1].map(y => String(y));
 
@@ -180,14 +153,13 @@ const ProcurementPlanPage = ({
   return (
     <div className="max-w-full animate-in fade-in duration-500 pb-16">
 
-      {/* ── Header ── */}
+      {/* Header */}
       <div className="flex flex-col lg:flex-row justify-between lg:items-start gap-4 mb-6">
         <div className="flex-1">
-          <div className="flex items-center gap-3 mb-2">
+          <div className="flex items-center gap-3 mb-2 flex-wrap">
             <h2 className="text-[20px] font-black text-slate-900 tracking-tight">
               แผนการเบิกของที่ระลึกประจำปี
             </h2>
-            {/* year selector */}
             <div className="relative">
               <select value={selectedYear} onChange={e => setSelectedYear(e.target.value)}
                 className="text-[12px] font-bold border border-slate-200 rounded-[10px] px-3 py-1.5 bg-slate-50 outline-none focus:border-[#f56522] cursor-pointer appearance-none pr-7">
@@ -197,21 +169,19 @@ const ProcurementPlanPage = ({
             </div>
           </div>
 
-          {/* status + deadline */}
+          {/* status */}
           <div className="flex items-center gap-3 flex-wrap">
             <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1.5 rounded-full
-              ${isLocked ? 'bg-rose-50 text-rose-500 border border-rose-200' : 'bg-emerald-50 text-emerald-600 border border-emerald-200'}`}>
-              {isLocked ? <Lock size={11} /> : <Unlock size={11} />}
-              {isLocked ? 'ปิดรับแผนแล้ว' : 'อยู่ในช่วงกรอกแผน'}
+              ${isPlanLocked ? 'bg-rose-50 text-rose-500 border border-rose-200' : 'bg-emerald-50 text-emerald-600 border border-emerald-200'}`}>
+              {isPlanLocked ? <Lock size={11} /> : <Unlock size={11} />}
+              {isPlanLocked ? 'ปิดรับแผนแล้ว' : 'อยู่ในช่วงกรอกแผน'}
             </span>
-
-            {settings.deadline && (
+            {settings.planDeadline && (
               <span className="text-[11px] text-slate-400 flex items-center gap-1">
                 <Calendar size={11} />
-                Deadline: {new Date(settings.deadline).toLocaleDateString('th-TH', { day:'numeric', month:'long', year:'numeric' })}
+                Deadline กรอกแผน: {new Date(settings.planDeadline).toLocaleDateString('th-TH', { day:'numeric', month:'long', year:'numeric' })}
               </span>
             )}
-
             {isAdmin && !editDeadline && (
               <button onClick={() => setEditDeadline(true)}
                 className="text-[10px] font-bold text-[#f56522] underline">
@@ -220,20 +190,15 @@ const ProcurementPlanPage = ({
             )}
           </div>
 
-          {/* admin: edit deadline + budget */}
+          {/* admin: edit plan deadline only */}
           {isAdmin && editDeadline && (
-            <div className="mt-3 flex flex-wrap items-end gap-3 bg-white border border-slate-200 rounded-[14px] p-4">
+            <div className="mt-3 flex flex-wrap items-end gap-3 bg-white border border-orange-200 rounded-[14px] p-4">
               <div>
-                <p className="text-[10px] font-bold text-slate-400 mb-1 uppercase">Deadline</p>
-                <input type="date" value={deadlineInput} onChange={e => setDeadlineInput(e.target.value)}
+                <p className="text-[10px] font-bold text-slate-400 mb-1 uppercase tracking-widest">Deadline กรอกแผน</p>
+                <input type="date" value={planDLInput} onChange={e => setPlanDLInput(e.target.value)}
                   className="text-[13px] font-semibold border border-slate-200 rounded-[10px] px-3 py-2 outline-none focus:border-[#f56522]" />
               </div>
-              <div>
-                <p className="text-[10px] font-bold text-slate-400 mb-1 uppercase">งบทั้งปี (฿)</p>
-                <input type="number" value={budgetInput} onChange={e => setBudgetInput(e.target.value)}
-                  className="text-[13px] font-semibold border border-slate-200 rounded-[10px] px-3 py-2 outline-none focus:border-[#f56522] w-36" />
-              </div>
-              <button onClick={handleSaveSettings}
+              <button onClick={handleSaveDeadline}
                 className="flex items-center gap-2 bg-[#f56522] text-white text-[12px] font-bold px-4 py-2 rounded-[10px] active:scale-95 transition-all">
                 <Save size={13} /> บันทึก
               </button>
@@ -243,31 +208,44 @@ const ProcurementPlanPage = ({
           )}
         </div>
 
-        {/* งบมุมขวาบน */}
+        {/* งบมุมขวาบน — ดึงจาก yearlyQuotas */}
         <div className="shrink-0 w-full lg:w-56">
-          <div className="bg-slate-900 rounded-[20px] p-5 shadow-lg">
-            <p className="text-[9px] font-bold text-white/50 uppercase tracking-widest mb-1">งบทั้งปี (กำหนด)</p>
-            <p className="text-[22px] font-black text-white font-mono mb-3">฿{totalBudget.toLocaleString()}</p>
-
-            <div className="h-2 bg-white/10 rounded-full overflow-hidden mb-3">
-              <div className={`h-full rounded-full transition-all duration-500
-                ${budgetPct > 90 ? 'bg-rose-400' : budgetPct > 70 ? 'bg-amber-400' : 'bg-[#f56522]'}`}
-                style={{ width: `${budgetPct}%` }} />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <p className="text-[8px] text-white/40 font-bold uppercase mb-0.5">วางแผน</p>
-                <p className="text-[13px] font-black text-[#f56522] font-mono">฿{plannedSpend.toLocaleString()}</p>
+          {totalBudget > 0 ? (
+            <div className="bg-slate-900 rounded-[20px] p-5 shadow-lg">
+              <p className="text-[9px] font-bold text-white/50 uppercase tracking-widest mb-1">
+                งบประมาณปี {selectedYear}
+              </p>
+              <p className="text-[22px] font-black text-white font-mono mb-3">
+                ฿{totalBudget.toLocaleString()}
+              </p>
+              <div className="h-2 bg-white/10 rounded-full overflow-hidden mb-3">
+                <div className={`h-full rounded-full transition-all duration-500
+                  ${budgetPct > 90 ? 'bg-rose-400' : budgetPct > 70 ? 'bg-amber-400' : 'bg-[#f56522]'}`}
+                  style={{ width:`${budgetPct}%` }} />
               </div>
-              <div>
-                <p className="text-[8px] text-white/40 font-bold uppercase mb-0.5">คงเหลือ</p>
-                <p className={`text-[13px] font-black font-mono ${budgetRemaining < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
-                  {budgetRemaining < 0 ? `-฿${Math.abs(budgetRemaining).toLocaleString()}` : `฿${budgetRemaining.toLocaleString()}`}
-                </p>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <p className="text-[8px] text-white/40 font-bold uppercase mb-0.5">วางแผน</p>
+                  <p className="text-[13px] font-black text-[#f56522] font-mono">฿{plannedSpend.toLocaleString()}</p>
+                </div>
+                <div>
+                  <p className="text-[8px] text-white/40 font-bold uppercase mb-0.5">คงเหลือ</p>
+                  <p className={`text-[13px] font-black font-mono ${budgetRemaining < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                    {budgetRemaining < 0 ? `-฿${Math.abs(budgetRemaining).toLocaleString()}` : `฿${budgetRemaining.toLocaleString()}`}
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="bg-amber-50 border border-amber-200 rounded-[20px] p-5">
+              <p className="text-[12px] font-bold text-amber-700 flex items-center gap-2">
+                ⚠️ ยังไม่มีการตั้งงบประมาณ
+              </p>
+              <p className="text-[10px] text-amber-600 mt-1">
+                Admin ต้องตั้งงบใน Settings → งบประมาณรายปี ก่อน
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -288,13 +266,13 @@ const ProcurementPlanPage = ({
           </div>
         ))}
         {!canEdit && (
-          <span className="text-[11px] text-rose-500 font-semibold flex items-center gap-1">
+          <span className="text-[11px] text-rose-500 font-semibold flex items-center gap-1.5">
             <Lock size={11} /> ปิดรับแผนแล้ว — ดูได้อย่างเดียว
           </span>
         )}
       </div>
 
-      {/* ── Table ── */}
+      {/* Table */}
       <div className="bg-white rounded-[20px] border border-slate-100 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table style={{ width:'100%', borderCollapse:'collapse', minWidth:1300 }}>
@@ -308,10 +286,9 @@ const ProcurementPlanPage = ({
                   const isCur = i === currentMonth && selectedYear === String(currentYear);
                   return (
                     <th key={i} style={{
-                      ...TH, padding:'10px 3px',
+                      ...TH, padding:'10px 3px', minWidth:62,
                       background: isCur ? '#fff7ed' : '#f8fafc',
                       borderBottom: isCur ? '2px solid #f56522' : '2px solid #f1f5f9',
-                      minWidth: 62,
                     }}>
                       <div style={{ fontSize:11, fontWeight:800, color: isCur ? '#f56522' : '#64748b' }}>{m}</div>
                       {isCur && <div style={{ fontSize:8, color:'#f56522', fontWeight:700 }}>◉</div>}
@@ -324,22 +301,18 @@ const ProcurementPlanPage = ({
               </tr>
             </thead>
             <tbody>
-              {products.map((prod) => {
+              {products.map(prod => {
                 const planTotal   = rowPlanTotal(prod.id);
                 const actualTotal = rowActualTotal(prod.id);
                 const isOver = actualTotal > planTotal && actualTotal > 0;
-
                 return (
                   <tr key={prod.id} style={{ borderBottom:'1px solid #f4f6f9' }}>
-                    {/* product name */}
                     <td style={{ padding:'12px 12px 12px 20px', verticalAlign:'middle' }}>
                       <p style={{ fontSize:13, fontWeight:700, color:'#1e293b', margin:'0 0 2px' }}>{prod.name}</p>
                       <p style={{ fontSize:10, fontWeight:600, color:'#94a3b8', margin:0, fontFamily:'monospace' }}>
                         ฿{(prod.price||0).toLocaleString()}/{prod.unit}
                       </p>
                     </td>
-
-                    {/* month cells */}
                     {MONTHS_TH.map((_, midx) => {
                       const plan   = getValue(prod.id, midx);
                       const actual = getActual(prod.id, midx);
@@ -347,7 +320,6 @@ const ProcurementPlanPage = ({
                       const isPast = midx < currentMonth && selectedYear === String(currentYear);
                       const showActual = isPast || isCur;
                       const diff = actual - plan;
-
                       return (
                         <td key={midx} style={{
                           padding:'5px 3px', verticalAlign:'middle', textAlign:'center',
@@ -356,7 +328,6 @@ const ProcurementPlanPage = ({
                           borderLeft:  isCur ? '1px solid #fed7aa' : 'none',
                         }}>
                           <div style={{ display:'flex', flexDirection:'column', gap:3, alignItems:'center' }}>
-
                             {/* แผน */}
                             <div style={{
                               background:'#f8fafc', border:'1.5px solid #cbd5e1',
@@ -364,76 +335,50 @@ const ProcurementPlanPage = ({
                               display:'flex', alignItems:'center', justifyContent:'center',
                             }}>
                               {canEdit ? (
-                                <input
-                                  type="number" value={plan} min={0}
+                                <input type="number" value={plan} min={0}
                                   onChange={e => setPlan(prod.id, midx, e.target.value)}
                                   style={{
                                     width:36, textAlign:'center', border:'none',
                                     background:'transparent', fontSize:13,
                                     fontWeight:900, color:'#475569', fontFamily:'monospace',
                                     padding:0, outline:'none',
-                                  }}
-                                />
+                                  }} />
                               ) : (
-                                <span style={{ fontSize:13, fontWeight:900, color:'#475569', fontFamily:'monospace' }}>
-                                  {plan}
-                                </span>
+                                <span style={{ fontSize:13, fontWeight:900, color:'#475569', fontFamily:'monospace' }}>{plan}</span>
                               )}
                             </div>
-
                             {/* จริง */}
                             <div style={{
-                              background: showActual
-                                ? diff > 0 ? '#fef2f2' : diff < 0 ? '#f0fdf4' : '#eff6ff'
-                                : '#fafafa',
-                              border: `1.5px solid ${showActual
-                                ? diff > 0 ? '#fca5a5' : diff < 0 ? '#6ee7b7' : '#93c5fd'
-                                : '#e2e8f0'}`,
+                              background: showActual ? (diff>0?'#fef2f2':diff<0?'#f0fdf4':'#eff6ff') : '#fafafa',
+                              border:`1.5px solid ${showActual?(diff>0?'#fca5a5':diff<0?'#6ee7b7':'#93c5fd'):'#e2e8f0'}`,
                               borderRadius:7, width:40, height:28,
                               display:'flex', alignItems:'center', justifyContent:'center',
                             }}>
                               <span style={{
                                 fontSize:13, fontWeight:900, fontFamily:'monospace',
-                                color: showActual
-                                  ? diff > 0 ? '#ef4444' : diff < 0 ? '#10b981' : '#2563eb'
-                                  : '#d1d5db',
+                                color: showActual ? (diff>0?'#ef4444':diff<0?'#10b981':'#2563eb') : '#d1d5db',
                               }}>
                                 {showActual ? actual : '·'}
                               </span>
                             </div>
-
                           </div>
                         </td>
                       );
                     })}
-
-                    {/* yearly total */}
-                    <td style={{
-                      background:'#f8fafc', padding:'10px 14px',
-                      borderLeft:'2px solid #e2e8f0', verticalAlign:'middle',
-                    }}>
+                    <td style={{ background:'#f8fafc', padding:'10px 14px', borderLeft:'2px solid #e2e8f0', verticalAlign:'middle' }}>
                       <div style={{ display:'flex', flexDirection:'column', gap:5 }}>
                         <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
                           <span style={{ fontSize:9, fontWeight:700, color:'#94a3b8', textTransform:'uppercase' }}>แผน</span>
-                          <span style={{ fontSize:13, fontWeight:900, color:'#475569', fontFamily:'monospace' }}>
-                            {planTotal} {prod.unit}
-                          </span>
+                          <span style={{ fontSize:13, fontWeight:900, color:'#475569', fontFamily:'monospace' }}>{planTotal} {prod.unit}</span>
                         </div>
                         <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
                           <span style={{ fontSize:9, fontWeight:700, color:'#94a3b8', textTransform:'uppercase' }}>จริง</span>
-                          <span style={{
-                            fontSize:13, fontWeight:900, fontFamily:'monospace',
-                            color: isOver ? '#ef4444' : actualTotal < planTotal && actualTotal > 0 ? '#10b981' : '#2563eb',
-                          }}>
-                            {actualTotal} {prod.unit}
-                          </span>
+                          <span style={{ fontSize:13, fontWeight:900, fontFamily:'monospace', color:isOver?'#ef4444':actualTotal<planTotal&&actualTotal>0?'#10b981':'#2563eb' }}>{actualTotal} {prod.unit}</span>
                         </div>
                         <div style={{ height:1, background:'#e2e8f0', margin:'2px 0' }} />
                         <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
                           <span style={{ fontSize:9, fontWeight:700, color:'#94a3b8', textTransform:'uppercase' }}>มูลค่า</span>
-                          <span style={{ fontSize:12, fontWeight:900, color:'#f56522', fontFamily:'monospace' }}>
-                            ฿{(planTotal*(prod.price||0)).toLocaleString()}
-                          </span>
+                          <span style={{ fontSize:12, fontWeight:900, color:'#f56522', fontFamily:'monospace' }}>฿{(planTotal*(prod.price||0)).toLocaleString()}</span>
                         </div>
                       </div>
                     </td>
@@ -444,9 +389,7 @@ const ProcurementPlanPage = ({
               {/* footer */}
               <tr style={{ background:'#f8fafc', borderTop:'2px solid #e2e8f0' }}>
                 <td style={{ padding:'12px 12px 12px 20px' }}>
-                  <p style={{ fontSize:11, fontWeight:800, color:'#64748b', margin:'0 0 2px', textTransform:'uppercase', letterSpacing:'.07em' }}>
-                    งบ/เดือน
-                  </p>
+                  <p style={{ fontSize:11, fontWeight:800, color:'#64748b', margin:'0 0 2px', textTransform:'uppercase', letterSpacing:'.07em' }}>งบ/เดือน</p>
                   <p style={{ fontSize:9, fontWeight:600, color:'#94a3b8', margin:0 }}>แผน · จริง</p>
                 </td>
                 {MONTHS_TH.map((_, midx) => {
@@ -455,19 +398,13 @@ const ProcurementPlanPage = ({
                   const isCur  = midx === currentMonth && selectedYear === String(currentYear);
                   const isPast = midx < currentMonth && selectedYear === String(currentYear);
                   return (
-                    <td key={midx} style={{
-                      padding:'8px 3px', textAlign:'center',
-                      background: isCur ? '#fff7ed' : '#f8fafc',
-                    }}>
+                    <td key={midx} style={{ padding:'8px 3px', textAlign:'center', background:isCur?'#fff7ed':'#f8fafc' }}>
                       <p style={{ fontSize:11, fontWeight:900, color:'#f56522', fontFamily:'monospace', margin:'0 0 3px' }}>
-                        {ps >= 1000 ? `฿${(ps/1000).toFixed(1)}K` : `฿${ps}`}
+                        {ps>=1000?`฿${(ps/1000).toFixed(1)}K`:`฿${ps}`}
                       </p>
-                      {(isPast || isCur) && (
-                        <p style={{
-                          fontSize:10, fontWeight:700, fontFamily:'monospace', margin:0,
-                          color: as > ps ? '#ef4444' : as < ps ? '#10b981' : '#2563eb',
-                        }}>
-                          {as >= 1000 ? `฿${(as/1000).toFixed(1)}K` : `฿${as}`}
+                      {(isPast||isCur) && (
+                        <p style={{ fontSize:10, fontWeight:700, fontFamily:'monospace', margin:0, color:as>ps?'#ef4444':as<ps?'#10b981':'#2563eb' }}>
+                          {as>=1000?`฿${(as/1000).toFixed(1)}K`:`฿${as}`}
                         </p>
                       )}
                     </td>
@@ -477,16 +414,11 @@ const ProcurementPlanPage = ({
                   <div style={{ display:'flex', flexDirection:'column', gap:4 }}>
                     <div style={{ display:'flex', justifyContent:'space-between' }}>
                       <span style={{ fontSize:9, fontWeight:700, color:'#94a3b8', textTransform:'uppercase' }}>วางแผน</span>
-                      <span style={{ fontSize:13, fontWeight:900, color:'#f56522', fontFamily:'monospace' }}>
-                        ฿{plannedSpend.toLocaleString()}
-                      </span>
+                      <span style={{ fontSize:13, fontWeight:900, color:'#f56522', fontFamily:'monospace' }}>฿{plannedSpend.toLocaleString()}</span>
                     </div>
                     <div style={{ display:'flex', justifyContent:'space-between' }}>
                       <span style={{ fontSize:9, fontWeight:700, color:'#94a3b8', textTransform:'uppercase' }}>คงเหลือ</span>
-                      <span style={{
-                        fontSize:13, fontWeight:900, fontFamily:'monospace',
-                        color: budgetRemaining < 0 ? '#ef4444' : '#10b981',
-                      }}>
+                      <span style={{ fontSize:13, fontWeight:900, fontFamily:'monospace', color:budgetRemaining<0?'#ef4444':'#10b981' }}>
                         ฿{Math.abs(budgetRemaining).toLocaleString()}
                       </span>
                     </div>
@@ -498,30 +430,22 @@ const ProcurementPlanPage = ({
         </div>
       </div>
 
-      {/* Save button */}
       {canEdit && (
         <div className="flex justify-end mt-5">
           <button onClick={handleSavePlan} disabled={saving}
             className="flex items-center gap-2 bg-slate-900 hover:bg-black text-white font-black px-8 py-4 rounded-[14px] text-[12px] uppercase tracking-widest shadow-lg active:scale-95 transition-all disabled:opacity-50">
-            {saving ? (
-              <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-            ) : <Save size={16} />}
+            {saving ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Save size={16} />}
             {lang === 'th' ? 'บันทึกแผน' : 'Save Plan'}
           </button>
         </div>
       )}
-
     </div>
   );
 };
 
 const TH = {
-  padding: '10px 3px',
-  fontSize: 11,
-  fontWeight: 700,
-  color: '#64748b',
-  textAlign: 'center',
-  whiteSpace: 'nowrap',
+  padding:'10px 3px', fontSize:11, fontWeight:700,
+  color:'#64748b', textAlign:'center', whiteSpace:'nowrap',
 };
 
 export default ProcurementPlanPage;
