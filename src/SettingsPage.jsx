@@ -193,9 +193,14 @@ const SettingsPage = ({
   settingsTab, setSettingsTab,
   onUpdateQuota, onCreateUser, onDeleteUser, onEditUser,
   onAddDept, onEditDept, onDeleteDept,
-  requests,
+  requests, appSettings, onSaveSettings,
 }) => {
   const [openDepts, setOpenDepts] = useState(() => new Set(Object.keys(departments)));
+  const [sharedEmail, setSharedEmail] = useState(appSettings?.sharedAdminEmail || '');
+
+  React.useEffect(() => {
+    setSharedEmail(appSettings?.sharedAdminEmail || '');
+  }, [appSettings]);
 
   const toggleDept = (key) => {
     setOpenDepts(prev => {
@@ -213,6 +218,7 @@ const SettingsPage = ({
           { id: 'quota', icon: <Wallet size={15} />, label: lang === 'th' ? 'งบประมาณรายปี' : 'Yearly Budget' },
           { id: 'users', icon: <User2 size={15} />, label: t.usersTab },
           { id: 'depts', icon: <Layers size={15} />, label: lang === 'th' ? 'แผนก' : 'Depts' },
+          { id: 'general', icon: <Settings size={15} />, label: lang === 'th' ? 'ทั่วไป' : 'General' },
         ].map(tab => (
           <button key={tab.id} onClick={() => setSettingsTab(tab.id)}
             className={`px-4 py-3 rounded-[14px] font-bold text-[12px] transition-all flex items-center gap-2
@@ -366,6 +372,48 @@ const SettingsPage = ({
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---- TAB: GENERAL ---- */}
+      {settingsTab === 'general' && (
+        <div className="space-y-6 animate-in fade-in">
+          <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
+            <h3 className="text-[14px] font-bold text-slate-800 flex items-center gap-3 mb-1">
+              <Settings size={18} className="text-[#f56522]" />
+              {lang === 'th' ? 'อีเมลแจ้งเตือนกลาง' : 'Shared Notification Email'}
+            </h3>
+            <p className="text-[11px] text-slate-400 mb-5">
+              {lang === 'th'
+                ? 'เมลนี้จะได้รับแจ้งเตือนทุกครั้งที่มีการส่งใบเบิกพัสดุ (นอกเหนือจากเมลของ admin แต่ละคน)'
+                : 'This email receives all requisition notifications in addition to individual admin emails.'}
+            </p>
+            <div className="space-y-3">
+              <label className="block text-[12px] font-semibold text-slate-500">
+                {lang === 'th' ? 'อีเมลกลาง (ถ้ามี)' : 'Shared Admin Email (optional)'}
+              </label>
+              <input type="email" value={sharedEmail} onChange={e => setSharedEmail(e.target.value)}
+                placeholder="admin@yourorg.com"
+                className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3 text-[14px] outline-none focus:border-[#f56522] transition-all" />
+              {appSettings?.sharedAdminEmail && (
+                <p className="text-[11px] text-emerald-600 font-semibold">
+                  ✅ {lang === 'th' ? 'ปัจจุบันใช้' : 'Current'}: {appSettings.sharedAdminEmail}
+                </p>
+              )}
+              <div className="flex gap-3 pt-2">
+                {appSettings?.sharedAdminEmail && (
+                  <button onClick={() => { setSharedEmail(''); onSaveSettings({ sharedAdminEmail: '' }); }}
+                    className="flex items-center gap-2 px-4 py-3 rounded-[12px] text-rose-500 bg-rose-50 hover:bg-rose-100 text-[13px] font-semibold transition-all">
+                    <X size={14} /> {lang === 'th' ? 'ลบออก' : 'Remove'}
+                  </button>
+                )}
+                <button onClick={() => onSaveSettings({ sharedAdminEmail: sharedEmail })}
+                  className="flex items-center gap-2 px-5 py-3 rounded-[12px] bg-[#f56522] text-white text-[13px] font-bold transition-all active:scale-95 shadow-md">
+                  <Save size={14} /> {lang === 'th' ? 'บันทึก' : 'Save'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

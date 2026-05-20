@@ -82,6 +82,7 @@ const App = () => {
   const [rejectModal, setRejectModal] = useState({ open: false, orderId: null });
   const [rejectReason, setRejectReason] = useState('');
   const [editUserModal, setEditUserModal] = useState({ open: false, user: null });
+  const [appSettings, setAppSettings] = useState({});
 
   // POS / Cart state
   const [cart, setCart] = useState({});
@@ -571,7 +572,27 @@ const App = () => {
     finally { setProcessing(false); }
   };
 
-  // ── Resubmit rejected order ──
+  // ── Load app settings (shared admin email etc.) ──
+  useEffect(() => {
+    if (!db || !user || !fbFunctions.onSnapshot) return;
+    const { onSnapshot } = fbFunctions;
+    const unsub = onSnapshot(
+      firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'app'),
+      (snap) => { if (snap.exists()) setAppSettings(snap.data()); }
+    );
+    return () => unsub();
+  }, [db, user, fbFunctions]);
+
+  const handleSaveSettings = async ({ sharedAdminEmail }) => {
+    try {
+      await setDoc(
+        firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'app'),
+        { sharedAdminEmail: sharedAdminEmail || '' },
+        { merge: true }
+      );
+      showToast(lang === 'th' ? 'บันทึกการตั้งค่าสำเร็จ' : 'Settings saved!', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+  };
   const handleResubmit = async (orderId, editedItems) => {
     setProcessing(true);
     try {
@@ -615,28 +636,35 @@ const App = () => {
       // หา document จริง — ลอง docId ก่อน ถ้าไม่เจอลอง uid จริง
       let srcRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId);
       let srcSnap = await getDoc(srcRef);
-
-      // ถ้าไม่เจอด้วย docId → ลอง uid จริง
       if (!srcSnap.exists() && userUid && userUid !== docId) {
         srcRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', userUid);
         srcSnap = await getDoc(srcRef);
       }
+      if (!srcSnap.exists()) { showToast(lang === 'th' ? 'ไม่พบข้อมูลผู้ใช้' : 'User not found', 'error'); return; }
 
-      if (!srcSnap.exists()) {
-        showToast(lang === 'th' ? 'ไม่พบข้อมูลผู้ใช้' : 'User not found', 'error');
-        return;
-      }
+      const oldData = srcSnap.data();
 
       if (targetUserId) {
-        // link email ของ editUser ไปกับ preset ที่เลือก
+        // ดึงชื่อจาก preset ที่เลือก
         const tgtRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', targetUserId);
         const tgtSnap = await getDoc(tgtRef);
         if (!tgtSnap.exists()) throw new Error('ไม่พบข้อมูล preset');
         const tgtData = tgtSnap.data();
 
-        // อัพเดท document ของ user ที่ login → ชื่อจาก preset + แผนกใหม่
+        // สร้าง preset ชื่อเดิมคืน (เผื่อมีคนต้องการ login ด้วยชื่อนั้นในอนาคต)
+        const oldPresetId = 'preset_' + Date.now() + '_restored';
+        await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', oldPresetId), {
+          uid: oldPresetId,
+          name: oldData.name,
+          dept: oldData.dept,
+          createdAt: serverTimestamp(),
+          isPreset: true,
+          restoredFrom: srcRef.id,
+        });
+
+        // อัพเดท user ที่ login → ชื่อใหม่ + แผนกใหม่
         await updateDoc(srcRef, { name: tgtData.name, dept });
-        // ลบ preset ทิ้ง
+        // ลบ preset เก่า
         await dd(tgtRef);
       } else {
         // แค่เปลี่ยนแผนก
@@ -754,7 +782,17 @@ const App = () => {
       });
       const adminUsers = allUsers.filter(u => u.dept === 'pr' && (u.email || u.uid));
       const emailTargets = adminUsers.length > 0 ? adminUsers.filter(u => u.email) : [{ email: user.email, name: 'Admin' }];
-      for (const admin of emailTargets) {
+
+      // เพิ่ม shared admin email (ถ้ามีการตั้งค่าไว้)
+      const sharedAdminEmail = appSettings?.sharedAdminEmail;
+      const allEmailTargets = sharedAdminEmail
+        ? [...emailTargets, { email: sharedAdminEmail, name: 'Admin (Shared)' }]
+        : emailTargets;
+
+      // deduplicate emails
+      const uniqueTargets = allEmailTargets.filter((t, i, arr) => t.email && arr.findIndex(x => x.email === t.email) === i);
+
+      for (const admin of uniqueTargets) {
         if (!admin.email) continue;
         await sendEmail(EMAILJS_TEMPLATE_ADMIN, {
           to_email: admin.email, to_name: admin.name || 'Admin',
@@ -955,7 +993,7 @@ const App = () => {
               <Inventory products={products} archivedProducts={archivedProducts} requests={requests} t={t} lang={lang} onAdd={() => setModalOpen(true)} onDelete={handleDeleteProduct} />
             )}
             {activeTab === 'settings' && isAdmin && (
-              <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onEditUser={(u) => setEditUserModal({ open: true, user: u })} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} />
+              <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onEditUser={(u) => setEditUserModal({ open: true, user: u })} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} appSettings={appSettings} onSaveSettings={handleSaveSettings} />
             )}
             {activeTab === 'historyreport' && isAdmin && (
               <HistoryReportPage t={t} lang={lang} requests={requests} sales={sales} departments={departments} yearlyQuotas={yearlyQuotas} budgetHistory={budgetHistory} currentYear={currentYear} historyYearFilter={historyYearFilter} setHistoryYearFilter={setHistoryYearFilter} historyMonthFilter={historyMonthFilter} setHistoryMonthFilter={setHistoryMonthFilter} historyDeptFilter={historyDeptFilter} setHistoryDeptFilter={setHistoryDeptFilter} historyTab={historyTab} setViewOrderDetails={setViewOrderDetails} onPrint={(reqs) => printReport(reqs, departments, lang === 'th' ? 'รายงานการเบิกพัสดุ' : 'Requisition Report') || showToast(lang === 'th' ? 'ไม่มีข้อมูลที่จะพิมพ์' : 'No data to print', 'error')} />
