@@ -57,7 +57,8 @@ export const OrderDetailModal = ({
   const [productSearch, setProductSearch] = useState('');
   const [dispatchNote, setDispatchNote] = useState('');
   const [isEditing, setIsEditing] = useState(false);
-  const [editItems, setEditItems] = useState(null); // ← ย้ายมาก่อน early return
+  const [editItems, setEditItems] = useState(null);
+  const [userProductSearch, setUserProductSearch] = useState('');
 
   if (!order) return null;
 
@@ -146,6 +147,27 @@ export const OrderDetailModal = ({
   const searchResults = isAdminEditing && productSearch.length >= 1
     ? (products || []).filter(p => p.name.toLowerCase().includes(productSearch.toLowerCase()) && !dispatchItems?.find(i => i.productId === p.id)).slice(0, 5)
     : [];
+
+  // product search สำหรับ user edit (rejected)
+  const userSearchResults = editItems !== null && canUserResubmit && userProductSearch.length >= 1
+    ? (products || []).filter(p =>
+        p.name.toLowerCase().includes(userProductSearch.toLowerCase()) &&
+        !editItems?.find(i => i.productId === p.id) &&
+        p.stock > 0
+      ).slice(0, 5)
+    : [];
+
+  const addProductToUserEdit = (product) => {
+    setEditItems(prev => {
+      const existing = prev.findIndex(i => i.productId === product.id);
+      if (existing >= 0) {
+        return prev.map((item, i) => i === existing
+          ? { ...item, quantity: item.quantity + 1, totalPrice: item.price * (item.quantity + 1) } : item);
+      }
+      return [...prev, { productId: product.id, productName: product.name, quantity: 1, price: product.price || 0, totalPrice: product.price || 0, imageUrl: product.imageUrl || '' }];
+    });
+    setUserProductSearch('');
+  };
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[150] p-0 sm:p-4">
@@ -285,6 +307,36 @@ export const OrderDetailModal = ({
                   <textarea value={dispatchNote} onChange={e => setDispatchNote(e.target.value)} rows={2}
                     placeholder={lang === 'th' ? 'หมายเหตุ/เหตุผลที่แก้ไข...' : 'Note / reason for edit...'}
                     className="w-full bg-slate-50 border border-slate-200 rounded-[12px] px-3 py-2.5 text-[12px] outline-none focus:border-[#f56522] resize-none" />
+                </div>
+              )}
+
+              {/* User: เพิ่มสินค้าตอน edit rejected */}
+              {editItems !== null && canUserResubmit && (
+                <div className="mt-4 space-y-2">
+                  <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">{lang === 'th' ? '+ เพิ่มสินค้าอื่น' : '+ Add More Items'}</p>
+                  <div className="relative">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                    <input type="text" value={userProductSearch} onChange={e => setUserProductSearch(e.target.value)}
+                      placeholder={lang === 'th' ? 'ค้นหาพัสดุ...' : 'Search products...'}
+                      className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-rose-200 rounded-[12px] text-[13px] outline-none focus:border-rose-400" />
+                    {userProductSearch && <button onClick={() => setUserProductSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><X size={13} /></button>}
+                  </div>
+                  {userSearchResults.length > 0 && (
+                    <div className="bg-white border border-slate-200 rounded-[14px] shadow-md overflow-hidden">
+                      {userSearchResults.map(p => (
+                        <button key={p.id} onClick={() => addProductToUserEdit(p)} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-rose-50 transition-all text-left border-b border-slate-50 last:border-0">
+                          <div className="w-8 h-8 rounded-lg bg-slate-100 overflow-hidden flex items-center justify-center shrink-0">
+                            {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <Package size={12} className="text-slate-400" />}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[13px] font-semibold text-slate-800 truncate">{p.name}</p>
+                            <p className="text-[10px] text-slate-400">฿{(p.price || 0).toLocaleString()} · เหลือ {p.stock}</p>
+                          </div>
+                          <Plus size={16} className="text-rose-400 shrink-0" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
