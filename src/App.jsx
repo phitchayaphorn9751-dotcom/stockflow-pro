@@ -607,49 +607,40 @@ const App = () => {
   };
 
   // ── Admin แก้ชื่อ/แผนก user ──
-  const handleEditUser = async (docId, { name, dept }) => {
+  const handleEditUser = async (docId, { dept, targetUserId }) => {
     setProcessing(true);
     try {
-      const { getDocs, query, where, deleteDoc: dd } = await import('firebase/firestore');
-      const usersCol = collection(db, 'artifacts', APP_ID, 'public', 'data', 'users');
+      const { deleteDoc: dd } = await import('firebase/firestore');
 
-      const docRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId);
-      const docSnap = await getDoc(docRef);
-      if (!docSnap.exists()) {
-        showToast(lang === 'th' ? 'ไม่พบข้อมูลผู้ใช้' : 'User not found', 'error');
-        return;
-      }
-      const currentData = docSnap.data();
-      const email = currentData.email;
+      if (targetUserId) {
+        // link email ของ editUser ไปกับ preset ที่เลือก
+        // 1. ดึงข้อมูล editUser (คนที่ login แล้ว)
+        const srcRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId);
+        const srcSnap = await getDoc(srcRef);
+        if (!srcSnap.exists()) throw new Error('ไม่พบข้อมูลผู้ใช้');
+        const srcData = srcSnap.data(); // มี email, uid จริง
 
-      // หา document ทั้งหมดที่ใช้ email เดียวกัน
-      let realUidDoc = null;
-      if (email) {
-        const q = query(usersCol, where('email', '==', email));
-        const snap = await getDocs(q);
-        for (const d of snap.docs) {
-          if (d.id !== docId) {
-            // ถ้าเจอ document อื่นที่ email เดียวกัน = duplicate (uid จริง)
-            const isPresetId = docId.startsWith('preset_');
-            const isOtherPreset = d.id.startsWith('preset_');
-            if (isPresetId && !isOtherPreset) {
-              // docId เป็น preset, อีกอันเป็น uid จริง → update uid จริง แล้วลบ preset
-              realUidDoc = d;
-            } else {
-              // ลบ duplicate อื่นๆ
-              await dd(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', d.id));
-            }
-          }
-        }
-      }
+        // 2. ดึงข้อมูล target (preset ที่ชื่อถูกต้อง)
+        const tgtRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', targetUserId);
+        const tgtSnap = await getDoc(tgtRef);
+        if (!tgtSnap.exists()) throw new Error('ไม่พบข้อมูล preset');
+        const tgtData = tgtSnap.data(); // มีชื่อถูกต้อง
 
-      if (realUidDoc) {
-        // อัพเดท uid จริง + ลบ preset
-        await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', realUidDoc.id), { name, dept });
-        await dd(docRef); // ลบ preset
+        // 3. อัพเดท document ของ editUser ให้มีชื่อจาก preset + แผนกใหม่
+        await updateDoc(srcRef, {
+          name: tgtData.name,
+          dept: dept,
+        });
+
+        // 4. ลบ preset เก่าทิ้ง
+        await dd(tgtRef);
+
       } else {
-        // ไม่มี duplicate → update document นี้เลย
-        await updateDoc(docRef, { name, dept });
+        // แค่เปลี่ยนแผนก ไม่ได้เปลี่ยนชื่อ
+        const docRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId);
+        const docSnap = await getDoc(docRef);
+        if (!docSnap.exists()) throw new Error('ไม่พบข้อมูลผู้ใช้');
+        await updateDoc(docRef, { dept });
       }
 
       showToast(lang === 'th' ? 'แก้ไขข้อมูลสำเร็จ' : 'Updated!', 'success');
@@ -1008,7 +999,7 @@ const App = () => {
       <AddProductModal show={modalOpen} onClose={() => setModalOpen(false)} onSave={handleSaveProduct} t={t} lang={lang} />
       <CreateUserModal show={newUserModalOpen} onClose={() => setNewUserModalOpen(false)} onSave={handleCreateUser} processing={processing} t={t} departments={departments} />
       <ExportModal show={showExportModal} onClose={() => setShowExportModal(false)} departments={departments} requests={requests} onExport={doAdminExport} lang={lang} />
-      <EditUserModal show={editUserModal.open} editUser={editUserModal.user} departments={departments} onClose={() => setEditUserModal({ open: false, user: null })} onSave={handleEditUser} processing={processing} lang={lang} />
+      <EditUserModal show={editUserModal.open} editUser={editUserModal.user} departments={departments} allUsers={allUsers} onClose={() => setEditUserModal({ open: false, user: null })} onSave={handleEditUser} processing={processing} lang={lang} />
       <DeptModal show={deptModalOpen} editDept={editDept} onClose={() => { setDeptModalOpen(false); setEditDept(null); }} onSave={handleSaveDept} lang={lang} />
 
       <div id="print-area" />

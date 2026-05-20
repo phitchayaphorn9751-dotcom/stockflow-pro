@@ -640,21 +640,37 @@ export const CartSummaryModal = ({
 // ============================================
 // Edit User Modal (งาน 4) — admin แก้ชื่อ/แผนก
 // ============================================
-export const EditUserModal = ({ show, editUser, departments, onClose, onSave, processing, lang }) => {
-  const [name, setName] = React.useState('');
+export const EditUserModal = ({ show, editUser, departments, allUsers, onClose, onSave, processing, lang }) => {
   const [dept, setDept] = React.useState('');
+  const [selectedUid, setSelectedUid] = React.useState('');
 
   React.useEffect(() => {
-    if (editUser) { setName(editUser.name || ''); setDept(editUser.dept || ''); }
+    if (editUser) {
+      setDept(editUser.dept || '');
+      setSelectedUid('');
+    }
   }, [editUser]);
 
   if (!show || !editUser) return null;
 
+  // คนในแผนกที่เลือก (ยกเว้นตัวเอง)
+  const usersInDept = (allUsers || []).filter(u =>
+    u.dept === dept && u.id !== editUser.id
+  );
+
   const handleSave = (e) => {
     e.preventDefault();
-    if (!name.trim() || !dept) return;
-    onSave(editUser.id, { name: name.trim(), dept });
+    if (!dept) return;
+    if (selectedUid) {
+      // link email ของ editUser ไปกับ user ที่เลือก
+      onSave(editUser.id, { targetUserId: selectedUid, dept });
+    } else {
+      // แค่เปลี่ยนแผนก ไม่ได้เปลี่ยนชื่อ
+      onSave(editUser.id, { dept });
+    }
   };
+
+  const selectedUser = allUsers?.find(u => u.id === selectedUid);
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[200] p-0 sm:p-6 animate-in fade-in">
@@ -666,19 +682,19 @@ export const EditUserModal = ({ show, editUser, departments, onClose, onSave, pr
           </h3>
           <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full text-slate-400"><X size={18} /></button>
         </div>
+
+        {/* Email ที่จะเชื่อม */}
         <div className="bg-slate-50 rounded-[12px] px-4 py-3 mb-5 border border-slate-100">
-          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">Email</p>
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">Email (จะเชื่อมกับชื่อที่เลือก)</p>
           <p className="text-[13px] font-semibold text-slate-600 font-mono">{editUser.email || '—'}</p>
+          <p className="text-[11px] text-slate-400 mt-1">ชื่อปัจจุบัน: <span className="font-bold text-slate-600">{editUser.name}</span> · แผนก: <span className="font-bold text-[#f56522]">{departments[editUser.dept]?.name || editUser.dept || '—'}</span></p>
         </div>
+
         <form onSubmit={handleSave} className="space-y-4">
+          {/* เลือกแผนกใหม่ */}
           <div className="space-y-2">
-            <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ชื่อ-นามสกุล' : 'Full Name'} <span className="text-rose-400">*</span></label>
-            <input type="text" value={name} onChange={e => setName(e.target.value)} required
-              className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3 text-[14px] font-bold outline-none focus:border-[#f56522] transition-all" />
-          </div>
-          <div className="space-y-2">
-            <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'แผนก' : 'Department'} <span className="text-rose-400">*</span></label>
-            <select value={dept} onChange={e => setDept(e.target.value)} required
+            <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? '1. เลือกแผนกที่ถูกต้อง' : '1. Select correct dept'} <span className="text-rose-400">*</span></label>
+            <select value={dept} onChange={e => { setDept(e.target.value); setSelectedUid(''); }} required
               className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3 text-[14px] font-bold outline-none focus:border-[#f56522] transition-all cursor-pointer appearance-none">
               <option value="">-- {lang === 'th' ? 'เลือกแผนก' : 'Select Dept'} --</option>
               {Object.entries(departments || {}).map(([id, d]) => (
@@ -686,11 +702,49 @@ export const EditUserModal = ({ show, editUser, departments, onClose, onSave, pr
               ))}
             </select>
           </div>
+
+          {/* เลือกชื่อคนในแผนก (ถ้ามี preset ที่ถูกต้อง) */}
+          {dept && (
+            <div className="space-y-2">
+              <label className="block text-[12px] font-semibold text-slate-500">
+                {lang === 'th' ? '2. เลือกชื่อที่ถูกต้อง (ถ้ามี)' : '2. Select correct name (optional)'}
+              </label>
+              {usersInDept.length === 0 ? (
+                <div className="bg-amber-50 border border-amber-100 rounded-[12px] px-4 py-3">
+                  <p className="text-[12px] text-amber-700 font-semibold">
+                    {lang === 'th' ? 'ไม่มีชื่อ preset ในแผนกนี้ — จะย้ายแผนกโดยใช้ชื่อเดิม' : 'No preset in this dept — will move with current name'}
+                  </p>
+                </div>
+              ) : (
+                <select value={selectedUid} onChange={e => setSelectedUid(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3 text-[14px] font-bold outline-none focus:border-[#f56522] transition-all cursor-pointer appearance-none">
+                  <option value="">{lang === 'th' ? '— ใช้ชื่อเดิม —' : '— Keep current name —'}</option>
+                  {usersInDept.map(u => (
+                    <option key={u.id} value={u.id}>{u.name} {u.email ? `(${u.email})` : '(ยังไม่ login)'}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
+
+          {/* Preview */}
+          {dept && (
+            <div className="bg-emerald-50 rounded-[12px] px-4 py-3 border border-emerald-100">
+              <p className="text-[11px] font-black text-emerald-600 uppercase tracking-widest mb-1">ผลลัพธ์</p>
+              <p className="text-[13px] text-slate-700 font-semibold">
+                Email <span className="text-[#f56522]">{editUser.email}</span> จะเชื่อมกับ
+              </p>
+              <p className="text-[14px] font-black text-slate-800 mt-0.5">
+                {selectedUser ? selectedUser.name : editUser.name} · {departments[dept]?.name || dept}
+              </p>
+            </div>
+          )}
+
           <div className="flex gap-3 pt-2">
             <button type="button" onClick={onClose} className="flex-1 py-3.5 rounded-[14px] font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 text-[13px] transition-all">
               {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
             </button>
-            <button type="submit" disabled={processing}
+            <button type="submit" disabled={processing || !dept}
               className="flex-1 py-3.5 rounded-[14px] font-bold text-white bg-[#f56522] hover:bg-orange-600 text-[13px] transition-all active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50">
               {processing ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
               {lang === 'th' ? 'บันทึก' : 'Save'}
