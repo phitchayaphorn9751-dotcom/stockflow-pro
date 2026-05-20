@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Settings, Wallet, User2, Layers, Save, Trash2, UserPlus,
-  KeyRound, PlusCircle, AlertCircle, Calendar, Plus, X, ChevronDown, ChevronUp
+  KeyRound, PlusCircle, Calendar, Plus, X, ChevronDown, Pencil
 } from 'lucide-react';
 
 // ============================================
@@ -63,7 +63,7 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
         <div className="bg-white border border-slate-100 rounded-[24px] p-12 text-center shadow-sm">
           <Calendar size={32} className="mx-auto mb-3 text-slate-200" />
           <p className="text-[13px] font-bold text-slate-400">
-            {lang === 'th' ? 'ยังไม่มีการตั้งงบประมาณ กดปุ่ม "ตั้งงบประมาณ" เพื่อเริ่มต้น' : 'No budget set yet. Click "Set Budget" to start.'}
+            {lang === 'th' ? 'ยังไม่มีการตั้งงบประมาณ กดปุ่ม "ตั้งงบประมาณ" เพื่อเริ่มต้น' : 'No budget set yet.'}
           </p>
         </div>
       ) : Object.keys(byYear).sort((a, b) => b.localeCompare(a)).map(year => {
@@ -114,8 +114,7 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
                       </div>
                       {isOver && <p className="text-[10px] font-black text-rose-500 mt-0.5">เกินงบ ฿{(r.spent - r.quota).toLocaleString()}</p>}
                     </div>
-                    <button
-                      onClick={() => { setSelDept(r.deptId); setSelYear(r.yearKey); setAmount(String(r.quota)); setShowModal(true); }}
+                    <button onClick={() => { setSelDept(r.deptId); setSelYear(r.yearKey); setAmount(String(r.quota)); setShowModal(true); }}
                       className="shrink-0 p-2 bg-white border border-slate-200 rounded-lg text-slate-300 hover:text-[#f56522] hover:border-orange-200 transition-all">
                       <Save size={14} />
                     </button>
@@ -159,23 +158,20 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
                 <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'งบประมาณ (฿)' : 'Budget (฿)'} <span className="text-rose-400">*</span></label>
                 <div className="relative">
                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-mono text-sm">฿</span>
-                  <input type="number" min="0" required value={amount} onChange={e => setAmount(e.target.value)}
-                    placeholder="0"
+                  <input type="number" min="0" required value={amount} onChange={e => setAmount(e.target.value)} placeholder="0"
                     className="w-full pl-9 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-[14px] text-[16px] font-black font-mono text-slate-800 outline-none focus:border-[#f56522] transition-all" />
                 </div>
                 {selDept && selYear && (
-                  <p className="text-[11px] text-slate-400">
-                    {lang === 'th' ? 'ตั้งงบให้' : 'Budget for'} <strong>{departments[selDept]?.name}</strong> {lang === 'th' ? 'ปี' : 'year'} {selYear}
-                  </p>
+                  <p className="text-[11px] text-slate-400">{lang === 'th' ? 'ตั้งงบให้' : 'Budget for'} <strong>{departments[selDept]?.name}</strong> {lang === 'th' ? 'ปี' : 'year'} {selYear}</p>
                 )}
               </div>
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setShowModal(false)}
-                  className="flex-1 py-3.5 rounded-[14px] font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 text-[13px] transition-all">
+                  className="flex-1 py-3.5 rounded-[14px] font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 text-[13px]">
                   {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
                 </button>
                 <button type="submit"
-                  className="flex-1 py-3.5 rounded-[14px] font-bold text-white bg-[#f56522] hover:bg-orange-600 text-[13px] transition-all active:scale-95 flex items-center justify-center gap-2">
+                  className="flex-1 py-3.5 rounded-[14px] font-bold text-white bg-[#f56522] hover:bg-orange-600 text-[13px] active:scale-95 flex items-center justify-center gap-2">
                   <Save size={16} /> {lang === 'th' ? 'บันทึก' : 'Save'}
                 </button>
               </div>
@@ -195,21 +191,16 @@ const SettingsPage = ({
   departments, allUsers, yearlyQuotas, deptSpentThisMonth,
   currentYearKey, user, userData,
   settingsTab, setSettingsTab,
-  onUpdateQuota, onCreateUser, onDeleteUser,
+  onUpdateQuota, onCreateUser, onDeleteUser, onEditUser,
   onAddDept, onEditDept, onDeleteDept,
   requests,
 }) => {
-  // accordion state: set ของ deptKey ที่เปิดอยู่
-  const [openDepts, setOpenDepts] = useState(() => {
-    // เปิดทุกแผนกที่มีคนตั้งแต่แรก
-    return new Set(Object.keys(departments));
-  });
+  const [openDepts, setOpenDepts] = useState(() => new Set(Object.keys(departments)));
 
   const toggleDept = (key) => {
     setOpenDepts(prev => {
       const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+      if (next.has(key)) next.delete(key); else next.add(key);
       return next;
     });
   };
@@ -218,31 +209,25 @@ const SettingsPage = ({
     <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in duration-500">
       {/* Tab switcher */}
       <div className="flex flex-wrap gap-2 mb-6">
-        <button onClick={() => setSettingsTab('quota')}
-          className={`px-4 py-3 rounded-[14px] font-bold text-[12px] transition-all flex items-center gap-2 ${settingsTab === 'quota' ? 'bg-slate-900 text-white shadow-md' : 'bg-white text-slate-400 border border-slate-200'}`}>
-          <Wallet size={15} /> {lang === 'th' ? 'งบประมาณรายปี' : 'Yearly Budget'}
-        </button>
-        <button onClick={() => setSettingsTab('users')}
-          className={`px-4 py-3 rounded-[14px] font-bold text-[12px] transition-all flex items-center gap-2 ${settingsTab === 'users' ? 'bg-slate-900 text-white shadow-md' : 'bg-white text-slate-400 border border-slate-200'}`}>
-          <User2 size={15} /> {t.usersTab}
-        </button>
-        <button onClick={() => setSettingsTab('depts')}
-          className={`px-4 py-3 rounded-[14px] font-bold text-[12px] transition-all flex items-center gap-2 ${settingsTab === 'depts' ? 'bg-slate-900 text-white shadow-md' : 'bg-white text-slate-400 border border-slate-200'}`}>
-          <Layers size={15} /> {lang === 'th' ? 'แผนก' : 'Depts'}
-        </button>
+        {[
+          { id: 'quota', icon: <Wallet size={15} />, label: lang === 'th' ? 'งบประมาณรายปี' : 'Yearly Budget' },
+          { id: 'users', icon: <User2 size={15} />, label: t.usersTab },
+          { id: 'depts', icon: <Layers size={15} />, label: lang === 'th' ? 'แผนก' : 'Depts' },
+        ].map(tab => (
+          <button key={tab.id} onClick={() => setSettingsTab(tab.id)}
+            className={`px-4 py-3 rounded-[14px] font-bold text-[12px] transition-all flex items-center gap-2
+              ${settingsTab === tab.id ? 'bg-slate-900 text-white shadow-md' : 'bg-white text-slate-400 border border-slate-200'}`}>
+            {tab.icon} {tab.label}
+          </button>
+        ))}
       </div>
 
-      {/* ---- TAB: QUOTA ---- */}
-      {settingsTab === 'quota' && <QuotaTab
-        lang={lang} departments={departments} yearlyQuotas={yearlyQuotas}
-        deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey}
-        onUpdateQuota={onUpdateQuota} requests={requests}
-      />}
+      {settingsTab === 'quota' && <QuotaTab lang={lang} departments={departments} yearlyQuotas={yearlyQuotas}
+        deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} onUpdateQuota={onUpdateQuota} requests={requests} />}
 
       {/* ---- TAB: USERS ---- */}
       {settingsTab === 'users' && (
         <div className="space-y-3 animate-in fade-in">
-          {/* Header */}
           <div className="flex justify-between items-end mb-4 px-1">
             <div>
               <h3 className="text-[14px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-3">
@@ -256,7 +241,6 @@ const SettingsPage = ({
             </button>
           </div>
 
-          {/* Accordion per dept */}
           {Object.keys(departments).map(deptKey => {
             const usersInDept = allUsers.filter(u => u.dept === deptKey);
             if (usersInDept.length === 0) return null;
@@ -265,9 +249,8 @@ const SettingsPage = ({
 
             return (
               <div key={deptKey} className="bg-white border border-slate-100 rounded-[20px] shadow-sm overflow-hidden">
-                {/* Accordion header — clickable */}
-                <button
-                  onClick={() => toggleDept(deptKey)}
+                {/* Accordion header */}
+                <button onClick={() => toggleDept(deptKey)}
                   className={`w-full flex items-center justify-between px-5 py-4 transition-colors text-left
                     ${isPr ? 'bg-orange-50/60 hover:bg-orange-50' : 'bg-slate-50/50 hover:bg-slate-50'}`}>
                   <div className="flex items-center gap-3">
@@ -310,12 +293,19 @@ const SettingsPage = ({
                             {u.email && <p className="text-[10px] text-slate-400 font-mono">{u.email}</p>}
                           </div>
                         </div>
-                        {u.uid !== user?.uid && (
-                          <button onClick={() => onDeleteUser(u.id, u.name)}
-                            className="p-2 bg-white border border-slate-200 rounded-lg text-slate-300 hover:text-rose-500 hover:border-rose-200 transition-all shrink-0">
-                            <Trash2 size={14} />
+                        <div className="flex items-center gap-2 shrink-0">
+                          {/* ปุ่มแก้ไข — admin แก้ชื่อ/แผนก */}
+                          <button onClick={() => onEditUser && onEditUser(u)}
+                            className="p-2 bg-white border border-slate-200 rounded-lg text-slate-300 hover:text-blue-500 hover:border-blue-200 transition-all">
+                            <Pencil size={13} />
                           </button>
-                        )}
+                          {u.uid !== user?.uid && (
+                            <button onClick={() => onDeleteUser(u.id, u.name)}
+                              className="p-2 bg-white border border-slate-200 rounded-lg text-slate-300 hover:text-rose-500 hover:border-rose-200 transition-all">
+                              <Trash2 size={13} />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
