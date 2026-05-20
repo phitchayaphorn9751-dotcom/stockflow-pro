@@ -612,16 +612,37 @@ const App = () => {
     try {
       const { getDocs, query, where } = await import('firebase/firestore');
 
-      // เช็คว่า docId นี้มี document อยู่จริงไหม
+      // อัพเดท document หลัก (docId ที่ส่งมา)
       const docRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId);
       const docSnap = await getDoc(docRef);
+      const currentData = docSnap.exists() ? docSnap.data() : {};
 
-      if (docSnap.exists()) {
-        // document มีอยู่แล้ว — update ได้เลย
-        await updateDoc(docRef, { name, dept });
-      } else {
-        // document ไม่มี (preset ถูกลบหรือ id ผิด) — สร้างใหม่ด้วย setDoc
-        await setDoc(docRef, { name, dept, uid: docId }, { merge: true });
+      await setDoc(docRef, { ...currentData, name, dept, uid: currentData.uid || docId }, { merge: false });
+
+      // ถ้า document นี้มี email → หา document อื่นที่ใช้ email เดียวกัน (duplicate) แล้วลบทิ้ง
+      const email = currentData.email;
+      if (email) {
+        const usersCol = collection(db, 'artifacts', APP_ID, 'public', 'data', 'users');
+        const q = query(usersCol, where('email', '==', email));
+        const snap = await getDocs(q);
+        for (const d of snap.docs) {
+          if (d.id !== docId) {
+            // ลบ duplicate document
+            const { deleteDoc: dd } = await import('firebase/firestore');
+            await dd(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', d.id));
+          }
+        }
+      }
+
+      // ถ้า document นี้มี uid จริง (ไม่ใช่ preset) → หา preset ที่อาจซ้ำกัน
+      const uid = currentData.uid;
+      if (uid && uid !== docId) {
+        // docId อาจเป็น preset แต่ uid จริงมี document แยก → อัพเดท uid จริงด้วย
+        const uidRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', uid);
+        const uidSnap = await getDoc(uidRef);
+        if (uidSnap.exists()) {
+          await updateDoc(uidRef, { name, dept });
+        }
       }
 
       showToast(lang === 'th' ? 'แก้ไขข้อมูลสำเร็จ' : 'Updated!', 'success');
