@@ -433,6 +433,10 @@ const App = () => {
       }
       await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id), updateData);
       setViewOrderDetails(null);
+      // auto-jump ไปหน้า requests filter approved
+      setRequestFilter('approved');
+      setActiveTab('requests');
+      setIsSidebarOpen(false);
       showToast(lang === 'th' ? 'อนุมัติแล้ว!' : 'Approved!', 'success');
       const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
       if (requesterEmail) {

@@ -294,39 +294,42 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[3px] bg-blue-200 inline-block"/>แผน</span>
             </div>
           </div>
-          <div className="flex items-end gap-1 pt-7" style={{height:165}}>
+          <div className="flex items-end gap-1 pt-8" style={{height:'180px'}}>
             {monthlyChartData.map((d,i)=>{
+              const BAR_H = 130; // pixel สูงสุดของแท่ง
               const isCur=i===currentMonth;
-              const actualH  = maxBar>0 ? Math.max((d.actual /maxBar)*100, d.actual >0?4:0) : 0;
-              const plannedH = maxBar>0 ? Math.max((d.planned/maxBar)*100, d.planned>0?4:0) : 0;
+              const actualPx  = maxBar>0 ? Math.max((d.actual /maxBar)*BAR_H, d.actual >0?5:0) : 0;
+              const plannedPx = maxBar>0 ? Math.max((d.planned/maxBar)*BAR_H, d.planned>0?5:0) : 0;
               const fmtK = v => v>=1000?`฿${(v/1000).toFixed(1)}K`:v>0?`฿${v}`:'';
               return (
-                <div key={i} className="flex-1 flex flex-col items-center gap-0.5 group relative">
-                  <div className="w-full flex gap-0.5 items-end" style={{height:130}}>
+                <div key={i} className="flex-1 flex flex-col items-center gap-0.5 group">
+                  <div className="w-full flex gap-0.5 items-end" style={{height:`${BAR_H}px`}}>
                     {/* แท่งแผน */}
                     <div className="flex-1 flex flex-col items-center justify-end relative">
                       {d.planned>0&&(
-                        <span className={`absolute -top-5 left-1/2 -translate-x-1/2 text-[7px] font-bold text-blue-500 whitespace-nowrap
-                          ${isCur?'opacity-100':'opacity-0 group-hover:opacity-100'} transition-opacity`}>
+                        <span className={`absolute text-[7px] font-bold text-blue-500 whitespace-nowrap
+                          ${isCur?'opacity-100':'opacity-0 group-hover:opacity-100'} transition-opacity`}
+                          style={{bottom:`${plannedPx+3}px`}}>
                           {fmtK(d.planned)}
                         </span>
                       )}
                       <div className="w-full rounded-t-[3px] transition-all duration-700"
-                        style={{height:`${plannedH}%`,background:isCur?'#93c5fd':'#dbeafe',minHeight:d.planned>0?4:0}}/>
+                        style={{height:`${plannedPx}px`,background:isCur?'#93c5fd':'#dbeafe'}}/>
                     </div>
                     {/* แท่งจริง */}
                     <div className="flex-1 flex flex-col items-center justify-end relative">
                       {d.actual>0&&(
-                        <span className={`absolute -top-5 left-1/2 -translate-x-1/2 text-[7px] font-bold text-[#f56522] whitespace-nowrap
-                          ${isCur?'opacity-100':'opacity-0 group-hover:opacity-100'} transition-opacity`}>
+                        <span className={`absolute text-[7px] font-bold text-[#f56522] whitespace-nowrap
+                          ${isCur?'opacity-100':'opacity-0 group-hover:opacity-100'} transition-opacity`}
+                          style={{bottom:`${actualPx+3}px`}}>
                           {fmtK(d.actual)}
                         </span>
                       )}
                       <div className="w-full rounded-t-[3px] transition-all duration-700"
-                        style={{height:`${actualH}%`,background:isCur?'#f56522':'#fdba74',minHeight:d.actual>0?4:0}}/>
+                        style={{height:`${actualPx}px`,background:isCur?'#f56522':'#fdba74'}}/>
                     </div>
                   </div>
-                  <span className={`text-[8px] ${isCur?'font-black text-[#f56522]':'font-semibold text-slate-400'}`}>{d.label}</span>
+                  <span className={`text-[8px] mt-1 ${isCur?'font-black text-[#f56522]':'font-semibold text-slate-400'}`}>{d.label}</span>
                 </div>
               );
             })}
@@ -833,40 +836,41 @@ export const UserDashboard = ({
             </div>
           </div>
 
-          {/* กราฟ — เลขอยู่เหนือแท่ง */}
-          <div className="flex items-end gap-1 pt-6" style={{height:150}}>
+          {/* กราฟ — pixel heights */}
+          <div className="flex items-end gap-1 pt-8" style={{height:'180px'}}>
             {monthlyChartData.map((d,i)=>{
-              const isCur=i===currentMonth;
-              const actualH =maxBar>0?Math.max((d.actual /maxBar)*85,d.actual >0?3:0):0;
-              const plannedH=maxBar>0?Math.max((d.planned/maxBar)*85,d.planned>0?3:0):0;
+              const BAR_H = 130;
+              const isCur=i===currentMonth && filterYear===new Date().getFullYear();
+              const actualPx  = maxBar>0?Math.max((d.actual /maxBar)*BAR_H,d.actual >0?5:0):0;
+              const plannedPx = maxBar>0?Math.max((d.planned/maxBar)*BAR_H,d.planned>0?5:0):0;
               const fmtK = v => v>=1000?`฿${(v/1000).toFixed(1)}K`:v>0?`฿${v}`:'';
               return (
-                <div key={i} className="flex-1 flex flex-col items-center gap-0.5 group relative">
-                  <div className="w-full flex gap-0.5 items-end" style={{height:115}}>
-                    {/* แท่งแผน + เลขเหนือ */}
+                <div key={i} className="flex-1 flex flex-col items-center gap-0.5 group">
+                  <div className="w-full flex gap-0.5 items-end" style={{height:`${BAR_H}px`}}>
                     <div className="flex-1 flex flex-col items-center justify-end relative">
-                      {d.planned>0 && (
-                        <span className={`absolute -top-5 left-1/2 -translate-x-1/2 text-[7px] font-bold text-blue-500 whitespace-nowrap
-                          ${isCur?'opacity-100':'opacity-0 group-hover:opacity-100'} transition-opacity`}>
+                      {d.planned>0&&(
+                        <span className={`absolute text-[7px] font-bold text-blue-500 whitespace-nowrap
+                          ${isCur?'opacity-100':'opacity-0 group-hover:opacity-100'} transition-opacity`}
+                          style={{bottom:`${plannedPx+3}px`}}>
                           {fmtK(d.planned)}
                         </span>
                       )}
-                      <div className="w-full rounded-t-[3px] transition-all duration-500"
-                        style={{height:`${plannedH}%`,background:isCur?'#93c5fd':'#dbeafe',minHeight:d.planned>0?3:0}}/>
+                      <div className="w-full rounded-t-[3px] transition-all duration-700"
+                        style={{height:`${plannedPx}px`,background:isCur?'#93c5fd':'#dbeafe'}}/>
                     </div>
-                    {/* แท่งจริง + เลขเหนือ */}
                     <div className="flex-1 flex flex-col items-center justify-end relative">
-                      {d.actual>0 && (
-                        <span className={`absolute -top-5 left-1/2 -translate-x-1/2 text-[7px] font-bold text-[#f56522] whitespace-nowrap
-                          ${isCur?'opacity-100':'opacity-0 group-hover:opacity-100'} transition-opacity`}>
+                      {d.actual>0&&(
+                        <span className={`absolute text-[7px] font-bold text-[#f56522] whitespace-nowrap
+                          ${isCur?'opacity-100':'opacity-0 group-hover:opacity-100'} transition-opacity`}
+                          style={{bottom:`${actualPx+3}px`}}>
                           {fmtK(d.actual)}
                         </span>
                       )}
-                      <div className="w-full rounded-t-[3px] transition-all duration-500"
-                        style={{height:`${actualH}%`,background:isCur?'#f56522':'#fdba74',minHeight:d.actual>0?3:0}}/>
+                      <div className="w-full rounded-t-[3px] transition-all duration-700"
+                        style={{height:`${actualPx}px`,background:isCur?'#f56522':'#fdba74'}}/>
                     </div>
                   </div>
-                  <span className={`text-[8px] ${isCur?'font-black text-[#f56522]':'font-semibold text-slate-400'}`}>{d.label}</span>
+                  <span className={`text-[8px] mt-1 ${isCur?'font-black text-[#f56522]':'font-semibold text-slate-400'}`}>{d.label}</span>
                 </div>
               );
             })}
@@ -1106,7 +1110,7 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
         return nameMatch || deptMatch || itemMatch || dateMatch || projectMatch;
       });
     }
-    return list.sort((a, b) => { const rank = { pending: 0, APPROVED: 1, DISPATCHED: 2, rejected: 3, canceled: 3 }; const ra = rank[a.status] ?? 4; const rb = rank[b.status] ?? 4; if (ra !== rb) return ra - rb; return (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0); });
+    return list.sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
   }, [baseList, requestFilter, searchQuery, departments]);
   const tabs = [
     { id: 'all', label: t.all, count: stats.all, cls: 'bg-slate-900 text-white border-slate-900' },
