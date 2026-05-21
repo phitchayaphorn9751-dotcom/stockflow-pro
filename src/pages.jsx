@@ -259,19 +259,37 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
   const monthItemTotal    = monthItems.reduce((s,i)=>s+i.actual,0);
   const monthPlannedTotal = monthItems.reduce((s,i)=>s+i.planned,0);
 
-  // ตารางแผนรายปี — สินค้า × 12 เดือน
+  // ตารางแผนรายปี — สินค้า × 12 เดือน + จริงแต่ละเดือน
   const procurementTable = React.useMemo(()=>{
     if(!procurementPlan?.months || !products) return [];
+    // จริงแต่ละ productId แต่ละเดือน (นับจาก productName)
+    const actualByName = {}; // {productName: {month: qty}}
+    deptReqs.filter(r=>{
+      if(!r.timestamp?.seconds) return false;
+      const d=new Date(r.timestamp.seconds*1000);
+      return d.getFullYear()===filterYear && (r.status==='APPROVED'||r.status==='DISPATCHED');
+    }).forEach(r=>{
+      const midx=new Date(r.timestamp.seconds*1000).getMonth();
+      (r.items||[]).forEach(i=>{
+        if(!actualByName[i.productName])actualByName[i.productName]={};
+        actualByName[i.productName][midx]=(actualByName[i.productName][midx]||0)+i.quantity;
+      });
+    });
+
     return Object.keys(procurementPlan.months).map(pid=>{
       const p=products.find(pr=>pr.id===pid);
       if(!p) return null;
-      const months=Array.from({length:12},(_,midx)=>{
+      const planMonths=Array.from({length:12},(_,midx)=>{
         const monthData=procurementPlan.months[pid];
         return monthData?.[midx]??monthData?.[String(midx)]??0;
       });
-      return {name:p.name,unit:p.unit,months,total:months.reduce((s,v)=>s+v,0)};
-    }).filter(Boolean).filter(r=>r.total>0);
-  },[procurementPlan,products]);
+      const actualMonths=Array.from({length:12},(_,midx)=>actualByName[p.name]?.[midx]||0);
+      const planTotal=planMonths.reduce((s,v)=>s+v,0);
+      const actualTotal=actualMonths.reduce((s,v)=>s+v,0);
+      if(planTotal===0&&actualTotal===0) return null;
+      return {name:p.name,unit:p.unit,planMonths,actualMonths,planTotal,actualTotal};
+    }).filter(Boolean);
+  },[procurementPlan,products,deptReqs,filterYear]);
 
   // ประวัติล่าสุด
   const recentReqs = [...deptReqs].sort((a,b)=>(b.timestamp?.seconds||0)-(a.timestamp?.seconds||0)).slice(0,5);
@@ -374,6 +392,59 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
         </div>
       </div>
 
+      {/* ตารางแผนการเบิกประจำปี — ต่อจากกราฟ */}
+      {procurementTable.length > 0 && (
+        <div className="bg-white border border-slate-100 rounded-[22px] shadow-sm overflow-hidden">
+          <div className="px-6 pt-5 pb-3 flex items-center gap-2">
+            <BookOpen size={14} className="text-[#f56522]"/>
+            <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest">แผนการเบิกประจำปี {currentYearKey}</h4>
+            <div className="ml-auto flex gap-4 text-[10px] font-bold">
+              <span className="flex items-center gap-1.5 text-blue-500"><span className="w-2 h-2 rounded-sm bg-blue-200 inline-block"/>แผน</span>
+              <span className="flex items-center gap-1.5 text-[#f56522]"><span className="w-2 h-2 rounded-sm bg-[#f56522] inline-block"/>จริง</span>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[11px] min-w-[720px]">
+              <thead>
+                <tr className="bg-slate-50 border-y border-slate-100">
+                  <th className="text-left px-4 py-2.5 font-black text-slate-500 uppercase sticky left-0 bg-slate-50 min-w-[130px]">สินค้า</th>
+                  {MONTHS_TH.map((m,mi)=>(
+                    <th key={mi} className={`text-center px-1.5 py-2.5 font-bold w-11 ${mi===currentMonth?'text-[#f56522]':'text-slate-400'}`}>{m}</th>
+                  ))}
+                  <th className="text-center px-3 py-2.5 font-black text-slate-600 min-w-[48px]">รวม</th>
+                </tr>
+              </thead>
+              <tbody>
+                {procurementTable.map((row,ri)=>(
+                  <React.Fragment key={ri}>
+                    <tr className={`border-t border-slate-100 ${ri%2===0?'bg-white':'bg-slate-50/40'}`}>
+                      <td className="px-4 py-1.5 font-semibold text-slate-700 sticky left-0 bg-inherit" rowSpan={2}>
+                        <div className="text-[12px] leading-tight">{row.name}</div>
+                        <div className="text-[9px] text-slate-400 mt-0.5">{row.unit}</div>
+                      </td>
+                      {row.planMonths.map((qty,mi)=>(
+                        <td key={mi} className={`text-center px-1 py-1.5 font-mono font-bold ${mi===currentMonth?'bg-blue-50/70':''} ${qty>0?'text-blue-500':'text-slate-200'}`}>
+                          {qty>0?qty:'—'}
+                        </td>
+                      ))}
+                      <td className="text-center px-3 py-1.5 font-black font-mono text-blue-500">{row.planTotal>0?row.planTotal:'—'}</td>
+                    </tr>
+                    <tr className={`${ri%2===0?'bg-white':'bg-slate-50/40'}`}>
+                      {row.actualMonths.map((qty,mi)=>(
+                        <td key={mi} className={`text-center px-1 py-1.5 font-mono font-bold border-b border-slate-100 ${mi===currentMonth?'bg-orange-50/70':''} ${qty>0?'text-[#f56522]':'text-slate-200'}`}>
+                          {qty>0?qty:'—'}
+                        </td>
+                      ))}
+                      <td className="text-center px-3 py-1.5 font-black font-mono text-[#f56522] border-b border-slate-100">{row.actualTotal>0?row.actualTotal:'—'}</td>
+                    </tr>
+                  </React.Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* Row 2: 3 stat cards */}
       <div className="grid grid-cols-3 gap-3">
         {[
@@ -470,41 +541,6 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
         </div>
       </div>
 
-      {/* Row 4: ตารางแผนการเบิกรายปี */}
-      {procurementTable.length > 0 && (
-        <div className="bg-white border border-slate-100 rounded-[22px] shadow-sm overflow-hidden">
-          <div className="px-6 pt-5 pb-3 flex items-center gap-2">
-            <BookOpen size={14} className="text-[#f56522]"/>
-            <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest">แผนการเบิกประจำปี {currentYearKey}</h4>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-[11px] min-w-[700px]">
-              <thead>
-                <tr className="bg-slate-50 border-y border-slate-100">
-                  <th className="text-left px-4 py-2.5 font-black text-slate-500 uppercase tracking-wide sticky left-0 bg-slate-50 min-w-[140px]">สินค้า</th>
-                  {MONTHS_TH.map((m,i)=>(
-                    <th key={i} className={`text-center px-2 py-2.5 font-bold w-10 ${i===currentMonth?'text-[#f56522]':'text-slate-400'}`}>{m}</th>
-                  ))}
-                  <th className="text-center px-3 py-2.5 font-black text-slate-600 uppercase">รวม</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50">
-                {procurementTable.map((row,i)=>(
-                  <tr key={i} className="hover:bg-slate-50/50">
-                    <td className="px-4 py-2.5 font-semibold text-slate-700 sticky left-0 bg-white">{row.name}</td>
-                    {row.months.map((qty,midx)=>(
-                      <td key={midx} className={`text-center px-2 py-2.5 font-mono font-bold ${midx===currentMonth?'text-[#f56522] bg-orange-50/50':qty>0?'text-slate-700':'text-slate-200'}`}>
-                        {qty>0?qty:'—'}
-                      </td>
-                    ))}
-                    <td className="text-center px-3 py-2.5 font-black font-mono text-slate-800">{row.total}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
 
     </div>
   );
