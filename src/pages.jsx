@@ -407,7 +407,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
             <table className="w-full text-[11px] min-w-[960px]">
               <thead>
                 <tr className="bg-slate-50 border-y border-slate-100">
-                  <th className="text-left px-4 py-2.5 font-black text-slate-500 uppercase sticky left-0 bg-slate-50 min-w-[120px]">สินค้า</th>
+                  <th className="text-left px-3 py-2.5 font-black text-slate-500 uppercase sticky left-0 bg-slate-50 w-[90px] max-w-[90px]">สินค้า</th>
                   {MONTHS_TH.map((m,mi)=>(
                     <th key={mi} colSpan={2} className={`text-center py-2.5 font-bold border-l border-slate-100 ${mi===currentMonth?'text-[#f56522] bg-orange-50/30':'text-slate-400'}`}>{m}</th>
                   ))}
@@ -428,8 +428,8 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
               <tbody className="divide-y divide-slate-100">
                 {procurementTable.map((row,ri)=>(
                   <tr key={ri} className="hover:bg-slate-50/60">
-                    <td className="px-4 py-3 sticky left-0 bg-white hover:bg-slate-50/60">
-                      <div className="text-[12px] font-semibold text-slate-700 leading-tight">{row.name}</div>
+                    <td className="px-3 py-3 sticky left-0 bg-white hover:bg-slate-50/60 w-[90px] max-w-[90px]">
+                      <div className="text-[11px] font-semibold text-slate-700 leading-tight truncate">{row.name}</div>
                       <div className="text-[9px] text-slate-400 mt-0.5">{row.unit}</div>
                     </td>
                     {row.planMonths.map((plan,mi)=>{

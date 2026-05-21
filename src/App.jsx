@@ -59,7 +59,29 @@ const App = () => {
   const [processing, setProcessing] = useState(false);
 
   // App state
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTabRaw] = useState(() => {
+    const hash = window.location.hash.replace('#','');
+    return hash || 'dashboard';
+  });
+
+  // wrapper ที่ push history ด้วยทุกครั้ง
+  const setActiveTab = React.useCallback((tab) => {
+    setActiveTabRaw(prev => {
+      if (tab !== prev) window.history.pushState({ tab }, '', `#${tab}`);
+      return tab;
+    });
+  }, []);
+
+  // จับ popstate (กดย้อนกลับ/ไปข้างหน้าของ browser)
+  useEffect(() => {
+    const onPop = (e) => {
+      const tab = e.state?.tab || window.location.hash.replace('#','') || 'dashboard';
+      setActiveTabRaw(tab);
+    };
+    window.addEventListener('popstate', onPop);
+    window.history.replaceState({ tab: activeTab }, '', `#${activeTab}`);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [requestFilter, setRequestFilter] = useState('all');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
