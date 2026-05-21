@@ -602,8 +602,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   // ── Solid Pie — วงเทาเต็ม, วาดสีตาม spent จริงของแต่ละแผนก ──
   const PieSolid = () => {
     const cx=110, cy=110, r=100;
-    // วาด slice ตาม spent (ไม่ใช่ quota) ดังนั้นถ้าไม่ใช้ครบวงจะไม่เต็ม
-    const totalForSlice = totalBudget; // base = งบรวม ทำให้ % = spent/totalBudget
+    const totalForSlice = totalBudget;
     let cum=-90;
     const polar = (a,rad) => ({ x: cx+rad*Math.cos(a*Math.PI/180), y: cy+rad*Math.sin(a*Math.PI/180) });
     const mkSlice = (a1,a2) => {
@@ -612,28 +611,54 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
       const lg=a2-a1>180?1:0;
       return `M${cx},${cy} L${p1.x},${p1.y} A${r},${r},0,${lg},1,${p2.x},${p2.y}Z`;
     };
-    // slice size = spent ของแต่ละแผนก (เทียบ totalBudget)
-    const spentSlices = deptBudgets.map(d => {
+
+    // gradient pairs สำหรับแต่ละ slot
+    const GRAD_PAIRS = [
+      ['#ff7043','#f56522'],  // ส้มเข้ม → ส้ม
+      ['#5b8cff','#2563eb'],  // ฟ้าอ่อน → ฟ้าเข้ม
+      ['#2dd4bf','#0d9488'],  // เขียวมิ้นต์ → เขียว
+      ['#c084fc','#7c3aed'],  // ม่วงอ่อน → ม่วงเข้ม
+      ['#fbbf24','#d97706'],  // เหลืองทอง → น้ำตาลส้ม
+      ['#fb7185','#e11d48'],  // ชมพู → แดง
+    ];
+
+    const spentSlices = deptBudgets.map((d,i) => {
       const angle = totalForSlice>0 ? (d.spent/totalForSlice)*360 : 0;
-      const s = {...d, a1:cum, a2:cum+angle}; cum+=angle; return s;
+      const s = {...d, a1:cum, a2:cum+angle, gradId:`grad_${i}`, gradPair: GRAD_PAIRS[i%GRAD_PAIRS.length]};
+      cum+=angle; return s;
     });
     const sel = selectedDept ? deptBudgets.find(d=>d.id===selectedDept) : null;
 
     return (
       <div className="flex items-start gap-6">
         <svg width={220} height={220} style={{flexShrink:0,overflow:'visible'}}>
-          {/* วงเทาพื้นหลัง = งบรวมทั้งหมด */}
-          <circle cx={cx} cy={cy} r={r} fill="#f1f5f9"/>
-          {/* วาดสีตาม spent */}
+          <defs>
+            {spentSlices.map(s=>(
+              <radialGradient key={s.gradId} id={s.gradId} cx="35%" cy="35%" r="65%">
+                <stop offset="0%" stopColor={s.gradPair[0]}/>
+                <stop offset="100%" stopColor={s.gradPair[1]}/>
+              </radialGradient>
+            ))}
+            {/* วงเทา gradient */}
+            <radialGradient id="grad_bg" cx="40%" cy="35%" r="65%">
+              <stop offset="0%" stopColor="#e8edf5"/>
+              <stop offset="100%" stopColor="#dde3ed"/>
+            </radialGradient>
+          </defs>
+          {/* วงเทาพื้นหลัง */}
+          <circle cx={cx} cy={cy} r={r} fill="url(#grad_bg)"/>
+          {/* วาด slice ด้วย gradient */}
           {spentSlices.map(s=>{
             const d = mkSlice(s.a1,s.a2);
             if(!d) return null;
             return (
-              <path key={s.id} d={d} fill={s.color}
+              <path key={s.id} d={d} fill={`url(#${s.gradId})`}
                 opacity={selectedDept && selectedDept!==s.id ? 0.3 : 1}
                 style={{cursor:'pointer', transition:'opacity .2s, transform .2s',
-                  filter: selectedDept===s.id ? `drop-shadow(0 4px 14px ${s.color}80)` : 'none',
-                  transform: selectedDept===s.id ? 'scale(1.05)' : 'scale(1)',
+                  filter: selectedDept===s.id
+                    ? `drop-shadow(0 6px 16px ${s.color}90)`
+                    : `drop-shadow(0 2px 4px ${s.color}30)`,
+                  transform: selectedDept===s.id ? 'scale(1.06)' : 'scale(1)',
                   transformOrigin:`${cx}px ${cy}px`}}
                 onClick={()=>setSelectedDept(selectedDept===s.id ? null : s.id)}/>
             );
@@ -680,14 +705,15 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
               <p className="text-[24px] font-black font-mono text-slate-800 mb-1">฿{totalBudget.toLocaleString()}</p>
               <p className="text-[10px] text-slate-400 mb-4">ใช้รวม ฿{totalSpent.toLocaleString()} ({totalBudget>0?Math.round(totalSpent/totalBudget*100):0}%)</p>
               <div className="space-y-2">
-                {deptBudgets.map(d=>{
+                {deptBudgets.map((d,i)=>{
                   const spentPct = totalBudget>0 ? Math.round(d.spent/totalBudget*100) : 0;
+                  const gp = [['#ff7043','#f56522'],['#5b8cff','#2563eb'],['#2dd4bf','#0d9488'],['#c084fc','#7c3aed'],['#fbbf24','#d97706'],['#fb7185','#e11d48']][i%6];
                   return (
                     <div key={d.id} className="flex items-center gap-2.5 cursor-pointer py-1 px-2 rounded-[10px] hover:bg-slate-50 transition-all"
                       onClick={()=>setSelectedDept(d.id)}>
-                      <span className="w-3 h-3 rounded-full shrink-0" style={{background:d.color}}/>
+                      <span className="w-3 h-3 rounded-full shrink-0" style={{background:`linear-gradient(135deg,${gp[0]},${gp[1]})`}}/>
                       <span className="text-[12px] font-semibold text-slate-700 flex-1 truncate">{d.name}</span>
-                      <span className="text-[12px] font-black font-mono shrink-0" style={{color:d.color}}>
+                      <span className="text-[12px] font-black font-mono shrink-0" style={{color:gp[1]}}>
                         {spentPct}%
                       </span>
                     </div>
