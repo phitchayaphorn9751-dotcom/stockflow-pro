@@ -701,8 +701,6 @@ export const UserDashboard = ({
   onDownload, user, sales, setRequestFilter,
   procurementPlan, products, yearlyQuotas, currentYearKey,
 }) => {
-  if (!data) return null;
-
   const currentYear  = new Date().getFullYear();
   const currentMonth = new Date().getMonth();
   const deptId = userData?.dept;
@@ -711,10 +709,10 @@ export const UserDashboard = ({
 
   const totalBudget = React.useMemo(() => {
     const key = `${deptId}_${currentYearKey}`;
-    return yearlyQuotas?.[key]?.quota || data.quota || 0;
-  }, [yearlyQuotas, deptId, currentYearKey, data.quota]);
+    return yearlyQuotas?.[key]?.quota || data?.quota || 0;
+  }, [yearlyQuotas, deptId, currentYearKey, data?.quota]);
 
-  const pct = totalBudget > 0 ? Math.min(Math.round((data.spent/totalBudget)*100),100) : 0;
+  const pct = totalBudget > 0 ? Math.min(Math.round(((data?.spent||0)/totalBudget)*100),100) : 0;
   const circumference = 2*Math.PI*38;
   const filled = (pct/100)*circumference;
 
@@ -730,7 +728,6 @@ export const UserDashboard = ({
     if(procurementPlan?.months && products) {
       Object.keys(procurementPlan.months).forEach(pid=>{
         const monthData = procurementPlan.months[pid];
-        // key อาจเป็น string หรือ number — ลองทั้งสอง
         const qty = monthData?.[midx] ?? monthData?.[String(midx)] ?? 0;
         const p=products.find(pr=>pr.id===pid);
         planned+=qty*(p?.price||0);
@@ -762,6 +759,9 @@ export const UserDashboard = ({
     if(status==='canceled'||status==='rejected') return {label:'ยกเลิก',cls:'bg-slate-100 text-slate-400',dot:'bg-slate-300'};
     return {label:'รออนุมัติ',cls:'bg-orange-100 text-orange-600',dot:'bg-orange-500'};
   };
+
+  // early return หลัง hooks ทั้งหมด
+  if (!data) return null;
 
   return (
     <div className="max-w-6xl mx-auto animate-in fade-in duration-500 space-y-4 pb-16">
