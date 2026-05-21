@@ -177,6 +177,265 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 };
 
 // ============================================
+// DeptUserDashboard — UserDashboard เต็มรูปแบบสำหรับแผนกที่ admin เลือก
+// ============================================
+const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQuotas, deptSpentThisMonth, products, lang, t, currentYearKey }) => {
+  const MONTHS_TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  const currentMonth = new Date().getMonth();
+  const [selMonth, setSelMonth] = React.useState(String(currentMonth));
+
+  const quota = yearlyQuotas[`${deptId}_${currentYearKey}`]?.quota || 0;
+  const spent = deptSpentThisMonth[deptId] || 0;
+  const remaining = quota - spent;
+  const pct = quota > 0 ? Math.min(Math.round(spent/quota*100),100) : 0;
+  const circumference = 2*Math.PI*38;
+  const filled = (pct/100)*circumference;
+  const deptName = departments[deptId]?.name || deptId;
+
+  const deptReqs = requests.filter(r => r.dept === deptId);
+
+  const stats = {
+    all:        deptReqs.length,
+    pending:    deptReqs.filter(r=>r.status==='pending').length,
+    approved:   deptReqs.filter(r=>r.status==='APPROVED').length,
+    dispatched: deptReqs.filter(r=>r.status==='DISPATCHED').length,
+    rejected:   deptReqs.filter(r=>r.status==='rejected'||r.status==='canceled').length,
+  };
+
+  // กราฟจริง vs แผน
+  const monthlyChartData = React.useMemo(() => MONTHS_TH.map((label, midx) => {
+    const actual = deptReqs.filter(r => {
+      if(!r.timestamp?.seconds) return false;
+      const d = new Date(r.timestamp.seconds*1000);
+      return d.getFullYear()===filterYear && d.getMonth()===midx && (r.status==='APPROVED'||r.status==='DISPATCHED');
+    }).reduce((s,r)=>s+(r.totalPrice||0),0);
+    return { label, actual, planned: 0 }; // planned ดึงจาก procurementPlan ถ้ามี
+  }), [deptReqs, filterYear]);
+  const maxBar = Math.max(...monthlyChartData.map(d=>d.actual),1);
+
+  // สินค้าที่เบิกบ่อย
+  const topItems = React.useMemo(()=>{
+    const map={};
+    deptReqs.filter(r=>r.status==='APPROVED'||r.status==='DISPATCHED').forEach(r=>{
+      (r.items||[]).forEach(i=>{if(!map[i.productName])map[i.productName]=0;map[i.productName]+=i.quantity;});
+    });
+    return Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([name,cnt])=>({name,cnt}));
+  },[deptReqs]);
+  const topMax = Math.max(...topItems.map(i=>i.cnt),1);
+
+  // รายการเบิกเดือนที่เลือก
+  const monthItems = React.useMemo(()=>{
+    const midx=parseInt(selMonth); const map={};
+    deptReqs.filter(r=>{
+      if(!r.timestamp?.seconds) return false;
+      const d=new Date(r.timestamp.seconds*1000);
+      return d.getFullYear()===filterYear && d.getMonth()===midx
+        && (r.status==='APPROVED'||r.status==='DISPATCHED'||r.status==='pending');
+    }).forEach(r=>{(r.items||[]).forEach(i=>{if(!map[i.productName])map[i.productName]=0;map[i.productName]+=i.quantity;});});
+    return Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([name,qty])=>({name,qty}));
+  },[deptReqs,selMonth,filterYear]);
+  const monthItemTotal = monthItems.reduce((s,i)=>s+i.qty,0);
+
+  // ประวัติล่าสุด
+  const recentReqs = [...deptReqs].sort((a,b)=>(b.timestamp?.seconds||0)-(a.timestamp?.seconds||0)).slice(0,5);
+
+  const statusMeta = status => {
+    if(status==='DISPATCHED') return {label:'รับของแล้ว', cls:'bg-blue-100 text-blue-600',    dot:'bg-blue-500'};
+    if(status==='APPROVED')   return {label:'อนุมัติแล้ว',cls:'bg-emerald-100 text-emerald-600',dot:'bg-emerald-500'};
+    if(status==='canceled'||status==='rejected') return {label:'ยกเลิก',cls:'bg-slate-100 text-slate-400',dot:'bg-slate-300'};
+    return {label:'รออนุมัติ',cls:'bg-orange-100 text-orange-600',dot:'bg-orange-500'};
+  };
+
+  return (
+    <div className="space-y-4">
+
+      {/* Row 1: งบ + กราฟ */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+
+        {/* Donut งบ */}
+        <div className={`lg:col-span-2 rounded-[22px] p-6 shadow-sm flex flex-col ${remaining<0?'bg-rose-50 border border-rose-100':'bg-white border border-slate-100'}`}>
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">งบประมาณ — {deptName} ปี {currentYearKey}</p>
+          <div className="flex items-center gap-5 mb-4">
+            <div className="shrink-0 relative w-24 h-24">
+              <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
+                <circle cx="50" cy="50" r="38" fill="none" stroke="#f1f5f9" strokeWidth="13"/>
+                {quota>0 && <circle cx="50" cy="50" r="38" fill="none"
+                  stroke={remaining<0?'#e11d48':pct>=80?'#f59e0b':'#f56522'}
+                  strokeWidth="13" strokeDasharray={`${filled} ${circumference}`} strokeLinecap="round"
+                  style={{transition:'stroke-dasharray 1s ease'}}/>}
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className={`text-[14px] font-black ${remaining<0?'text-rose-500':'text-slate-700'}`}>{quota>0?`${pct}%`:'-'}</span>
+                <span className="text-[9px] text-slate-400">ใช้ไป</span>
+              </div>
+            </div>
+            <div className="flex-1">
+              <p className="text-[10px] font-bold text-slate-400 mb-1">คงเหลือ</p>
+              <p className={`text-[26px] font-black font-mono leading-none ${remaining<0?'text-rose-600':'text-slate-800'}`}>
+                ฿{Math.abs(remaining).toLocaleString()}
+              </p>
+              {remaining<0 && <span className="inline-block mt-1 text-[9px] bg-rose-500 text-white px-2 py-0.5 rounded-full font-black">เกินงบ!</span>}
+            </div>
+          </div>
+          <div className="mt-auto border-t border-slate-100 pt-3 grid grid-cols-2 gap-3">
+            <div><p className="text-[9px] font-black text-slate-400 uppercase">โควต้า</p><p className="text-[14px] font-black font-mono text-slate-700">฿{quota.toLocaleString()}</p></div>
+            <div><p className="text-[9px] font-black text-slate-400 uppercase">ใช้ไป</p><p className="text-[14px] font-black font-mono text-[#f56522]">฿{spent.toLocaleString()}</p></div>
+          </div>
+        </div>
+
+        {/* กราฟแท่งรายเดือน */}
+        <div className="lg:col-span-3 bg-white border border-slate-100 rounded-[22px] p-6 shadow-sm">
+          <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+            <TrendingUp size={13} className="text-[#f56522]"/> ยอดเบิกรายเดือน ปี {currentYearKey}
+          </p>
+          <div className="flex items-end gap-1" style={{height:120}}>
+            {monthlyChartData.map((d,i)=>{
+              const isCur = i===currentMonth && filterYear===new Date().getFullYear();
+              const h = maxBar>0?Math.max((d.actual/maxBar)*90,d.actual>0?4:0):0;
+              const fmtK = v => v>=1000?`฿${(v/1000).toFixed(1)}K`:v>0?`฿${v}`:'';
+              return (
+                <div key={i} className="flex-1 flex flex-col items-center gap-0.5 group relative">
+                  {d.actual>0&&(
+                    <span className={`absolute -top-5 left-1/2 -translate-x-1/2 text-[7px] font-bold text-[#f56522] whitespace-nowrap
+                      ${isCur?'opacity-100':'opacity-0 group-hover:opacity-100'} transition-opacity`}>
+                      {fmtK(d.actual)}
+                    </span>
+                  )}
+                  <div className="w-full rounded-t-[3px] transition-all duration-500"
+                    style={{height:`${h}%`,background:isCur?'#f56522':'#fdba74',minHeight:d.actual>0?3:0}}/>
+                  <span className={`text-[8px] ${isCur?'font-black text-[#f56522]':'font-semibold text-slate-400'}`}>{d.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Row 2: 3 stat cards */}
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          {label:'รออนุมัติ',   value:stats.pending,    color:'#f56522',bg:'bg-orange-50', border:'border-orange-100', text:'text-[#f56522]'},
+          {label:'อนุมัติแล้ว',value:stats.approved,   color:'#10b981',bg:'bg-emerald-50',border:'border-emerald-100',text:'text-emerald-600'},
+          {label:'รับของแล้ว', value:stats.dispatched, color:'#3b82f6',bg:'bg-blue-50',   border:'border-blue-100',  text:'text-blue-600'},
+        ].map((s,i)=>(
+          <div key={i} className={`${s.bg} border ${s.border} rounded-[18px] p-4 flex flex-col`}>
+            <div className="w-7 h-7 rounded-[8px] flex items-center justify-center mb-2" style={{background:s.color+'20'}}>
+              <div className="w-2.5 h-2.5 rounded-full" style={{background:s.color}}/>
+            </div>
+            <p className={`text-[28px] font-black font-mono leading-none ${s.text}`}>{s.value}</p>
+            <p className="text-[9px] font-black text-slate-500 uppercase tracking-wide mt-1.5">{s.label}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Row 3: ประวัติล่าสุด + รายการเบิกเดือนนี้ */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+        {/* ประวัติล่าสุด */}
+        <div className="bg-white border border-slate-100 rounded-[22px] p-6 shadow-sm">
+          <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 mb-4">
+            <History size={14} className="text-[#f56522]"/> ประวัติล่าสุด
+          </h4>
+          {recentReqs.length===0 ? (
+            <div className="py-8 text-center text-slate-300"><ClipboardList size={28} className="mx-auto opacity-40 mb-2"/><p className="text-[11px]">ไม่มีประวัติ</p></div>
+          ) : (
+            <div className="space-y-2">
+              {recentReqs.map(req=>{
+                const itemsList=req.items||[];
+                const meta=statusMeta(req.status);
+                const isDone=req.status==='canceled'||req.status==='rejected';
+                return (
+                  <div key={req.id} className={`flex items-center gap-3 p-3 rounded-[14px] border
+                    ${isDone?'border-slate-100 bg-slate-50/50 opacity-60':'border-slate-100 bg-slate-50/30'}`}>
+                    <div className={`w-2 h-2 rounded-full shrink-0 ${meta.dot}`}/>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[12px] font-bold text-slate-800 truncate">
+                        {req.requesterName} — {itemsList.slice(0,2).map(i=>`${i.productName} ×${i.quantity}`).join(', ')}
+                        {itemsList.length>2&&<span className="text-slate-400 text-[10px]"> +{itemsList.length-2}</span>}
+                      </p>
+                      <p className="text-[10px] text-slate-400 mt-0.5 font-mono">
+                        {req.timestamp?.seconds?new Date(req.timestamp.seconds*1000).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'}):'-'}
+                      </p>
+                    </div>
+                    <span className={`text-[9px] font-black px-2 py-0.5 rounded-full shrink-0 ${meta.cls}`}>{meta.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* รายการเบิกเดือนนี้ */}
+        <div className="bg-white border border-slate-100 rounded-[22px] p-6 shadow-sm">
+          <div className="flex justify-between items-center mb-4">
+            <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
+              <Calendar size={14} className="text-[#f56522]"/> รายการเบิกเดือนนี้
+            </h4>
+            <div className="relative">
+              <select value={selMonth} onChange={e=>setSelMonth(e.target.value)}
+                className="text-[11px] font-bold border border-slate-200 rounded-[10px] px-3 py-1.5 bg-slate-50 outline-none focus:border-[#f56522] cursor-pointer appearance-none pr-7">
+                {MONTHS_TH.map((m,i)=><option key={i} value={String(i)}>{m}</option>)}
+              </select>
+              <ChevronDown size={11} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"/>
+            </div>
+          </div>
+          {monthItems.length===0 ? (
+            <div className="py-8 text-center text-slate-300"><Package size={28} className="mx-auto opacity-40 mb-2"/><p className="text-[11px]">ไม่มีการเบิกเดือนนี้</p></div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-2 mb-4">
+                {monthItems.slice(0,6).map((item,i)=>(
+                  <div key={i} className="bg-slate-50 rounded-[12px] p-3 border border-slate-100">
+                    <p className="text-[11px] font-semibold text-slate-600 truncate mb-2">{item.name}</p>
+                    <div className="flex items-end justify-between gap-2">
+                      <div className="flex-1">
+                        <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                          <div className="h-full bg-[#f56522] rounded-full" style={{width:`${(item.qty/Math.max(...monthItems.map(i=>i.qty),1))*100}%`}}/>
+                        </div>
+                      </div>
+                      <span className="text-[14px] font-black font-mono text-[#f56522] shrink-0">{item.qty}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {monthItems.length>6&&<p className="text-[10px] text-slate-400 text-center mb-3">+{monthItems.length-6} รายการอื่นๆ</p>}
+              <div className="border-t border-slate-100 pt-3 flex justify-between">
+                <span className="text-[10px] font-bold text-slate-400 uppercase">รวม</span>
+                <span className="text-[16px] font-black font-mono text-slate-800">{monthItemTotal} <span className="text-[11px] text-slate-400">ชิ้น</span></span>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* สินค้าที่เบิกบ่อย */}
+      <div className="bg-white border border-slate-100 rounded-[22px] p-6 shadow-sm">
+        <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+          <BarChart2 size={13} className="text-[#f56522]"/> 🔥 สินค้าที่เบิกบ่อย
+        </p>
+        {topItems.length===0 ? (
+          <p className="text-[11px] text-slate-300 text-center py-4">ไม่มีข้อมูล</p>
+        ) : (
+          <div className="space-y-3">
+            {topItems.map((item,i)=>(
+              <div key={i} className="flex items-center gap-3">
+                <span className="w-6 h-6 bg-orange-50 text-[#f56522] rounded-full flex items-center justify-center text-[10px] font-black shrink-0">{i+1}</span>
+                <span className="flex-1 text-[13px] font-semibold text-slate-700 truncate">{item.name}</span>
+                <div className="w-24 h-2 bg-slate-100 rounded-full overflow-hidden shrink-0">
+                  <div className="h-full bg-[#f56522] rounded-full" style={{width:`${(item.cnt/topMax)*100}%`}}/>
+                </div>
+                <span className="text-[13px] font-black font-mono text-[#f56522] w-14 text-right shrink-0">{item.cnt} ชิ้น</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+    </div>
+  );
+};
+
+// ============================================
 // AdminDashboard
 // ============================================
 export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport }) => {
@@ -402,11 +661,19 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
             </div>
           </div>
         </div>
-        <MiniDeptDashboard
-          deptId={filterDept} filterYear={filterYear}
-          departments={departments} requests={requests}
-          yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth}
-          products={products} lang={lang} color={selDeptColor}
+
+        {/* UserDashboard เต็มรูปแบบของแผนกที่เลือก */}
+        <DeptUserDashboard
+          deptId={filterDept}
+          filterYear={parseInt(filterYear)}
+          departments={departments}
+          requests={requests}
+          yearlyQuotas={yearlyQuotas}
+          deptSpentThisMonth={deptSpentThisMonth}
+          products={products}
+          lang={lang}
+          t={t}
+          currentYearKey={filterYear}
         />
       </div>
     </div>
