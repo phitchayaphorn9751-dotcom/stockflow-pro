@@ -752,19 +752,40 @@ export const UserDashboard = ({
   const maxBar = Math.max(...monthlyChartData.map(d=>Math.max(d.actual,d.planned)),1);
 
   const monthItems = React.useMemo(()=>{
-    const midx=parseInt(selMonth); const map={};
+    const midx=parseInt(selMonth);
+    // จริง — รวมจากใบเบิก
+    const actualMap={};
     requests.filter(r=>{
       const check=isMyBudget?r.dept===deptId:r.requesterId===user?.uid;
       if(!check||!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
       return d.getFullYear()===currentYear && d.getMonth()===midx
         && (r.status==='APPROVED'||r.status==='DISPATCHED'||r.status==='pending');
-    }).forEach(r=>{(r.items||[]).forEach(item=>{if(!map[item.productName])map[item.productName]=0;map[item.productName]+=item.quantity;});});
-    return Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([name,qty])=>({name,qty}));
-  },[requests,selMonth,deptId,user,isMyBudget,currentYear]);
+    }).forEach(r=>{(r.items||[]).forEach(item=>{
+      if(!actualMap[item.productName])actualMap[item.productName]={actual:0,planned:0};
+      actualMap[item.productName].actual+=item.quantity;
+    });});
+    // แผน — รวมจาก procurementPlan
+    if(procurementPlan?.months && products){
+      Object.keys(procurementPlan.months).forEach(pid=>{
+        const monthData=procurementPlan.months[pid];
+        const qty=monthData?.[midx]??monthData?.[String(midx)]??0;
+        if(qty>0){
+          const p=products.find(pr=>pr.id===pid);
+          if(p){
+            if(!actualMap[p.name])actualMap[p.name]={actual:0,planned:0};
+            actualMap[p.name].planned+=qty;
+          }
+        }
+      });
+    }
+    return Object.entries(actualMap)
+      .sort((a,b)=>(b[1].actual+b[1].planned)-(a[1].actual+a[1].planned))
+      .map(([name,{actual,planned}])=>({name,actual,planned}));
+  },[requests,selMonth,deptId,user,isMyBudget,currentYear,procurementPlan,products]);
 
-  const monthItemMax   = Math.max(...monthItems.map(i=>i.qty),1);
-  const monthItemTotal = monthItems.reduce((s,i)=>s+i.qty,0);
+  const monthItemTotal  = monthItems.reduce((s,i)=>s+i.actual,0);
+  const monthPlannedTotal = monthItems.reduce((s,i)=>s+i.planned,0);
 
   const statusMeta = status => {
     if(status==='DISPATCHED') return {label:'รับของแล้ว',cls:'bg-blue-100 text-blue-600',   dot:'bg-blue-500'};
@@ -964,7 +985,7 @@ export const UserDashboard = ({
           )}
         </div>
 
-        {/* รายการเบิกเดือนนี้ — card grid */}
+        {/* รายการเบิกเดือนนี้ — table แผน vs จริง */}
         <div className="bg-white border border-slate-100 rounded-[22px] p-6 shadow-sm">
           <div className="flex justify-between items-center mb-4">
             <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
@@ -985,28 +1006,31 @@ export const UserDashboard = ({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-2 mb-4">
-                {monthItems.slice(0,6).map((item,i)=>{
-                  const p=Math.round((item.qty/monthItemMax)*100);
-                  return (
-                    <div key={i} className="bg-slate-50 rounded-[12px] p-3 border border-slate-100">
-                      <p className="text-[11px] font-semibold text-slate-600 truncate mb-2">{item.name}</p>
-                      <div className="flex items-end justify-between gap-2">
-                        <div className="flex-1">
-                          <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                            <div className="h-full bg-[#f56522] rounded-full transition-all duration-500" style={{width:`${p}%`}}/>
-                          </div>
-                        </div>
-                        <span className="text-[14px] font-black font-mono text-[#f56522] shrink-0">{item.qty}</span>
-                      </div>
-                    </div>
-                  );
-                })}
+              {/* Header */}
+              <div className="grid grid-cols-[1fr_56px_56px] gap-2 pb-2 border-b border-slate-100 mb-1">
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">สินค้า</span>
+                <span className="text-[10px] font-black text-blue-400 uppercase text-right">แผน</span>
+                <span className="text-[10px] font-black text-[#f56522] uppercase text-right">จริง</span>
               </div>
-              {monthItems.length>6 && <p className="text-[10px] text-slate-400 text-center mb-3">+{monthItems.length-6} รายการอื่นๆ</p>}
-              <div className="border-t border-slate-100 pt-3 flex justify-between items-center">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">รวม</span>
-                <span className="text-[16px] font-black font-mono text-slate-800">{monthItemTotal} <span className="text-[11px] text-slate-400">ชิ้น</span></span>
+              {/* Rows */}
+              <div className="space-y-0 max-h-[260px] overflow-y-auto custom-scrollbar">
+                {monthItems.map((item,i)=>(
+                  <div key={i} className="grid grid-cols-[1fr_56px_56px] gap-2 py-2 border-b border-slate-50 last:border-0 items-center">
+                    <span className="text-[12px] font-semibold text-slate-700 truncate pr-2">{item.name}</span>
+                    <span className={`text-[13px] font-black font-mono text-right ${item.planned>0?'text-blue-500':'text-slate-300'}`}>
+                      {item.planned>0?item.planned:'—'}
+                    </span>
+                    <span className={`text-[13px] font-black font-mono text-right ${item.actual>0?'text-[#f56522]':'text-slate-300'}`}>
+                      {item.actual>0?item.actual:'—'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {/* Footer รวม */}
+              <div className="grid grid-cols-[1fr_56px_56px] gap-2 pt-3 border-t-2 border-slate-100 mt-1">
+                <span className="text-[11px] font-black text-slate-500 uppercase tracking-widest">รวม</span>
+                <span className="text-[14px] font-black font-mono text-blue-500 text-right">{monthPlannedTotal>0?monthPlannedTotal:'—'}</span>
+                <span className="text-[14px] font-black font-mono text-[#f56522] text-right">{monthItemTotal>0?monthItemTotal:'—'}</span>
               </div>
             </>
           )}
