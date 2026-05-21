@@ -447,10 +447,8 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   const goTo = (tab, filter='all') => { setActiveTab(tab); setIsSidebarOpen(false); if(setRequestFilter) setRequestFilter(filter); if(setIsCartOpen) setIsCartOpen(false); };
   const goToPending = () => { setActiveTab('requests'); setIsSidebarOpen(false); if(setRequestFilter) setRequestFilter('pending'); if(setIsCartOpen) setIsCartOpen(false); };
 
-  if (!data) return null;
-
-  // ── state ──
-  const [selectedDept, setSelectedDept] = React.useState(null); // click to pin
+  // ── state — ต้องอยู่ก่อน early return ──
+  const [selectedDept, setSelectedDept] = React.useState(null);
   const [filterYear,   setFilterYear]   = React.useState(currentYearKey);
   const [filterDept,   setFilterDept]   = React.useState(Object.keys(departments)[0] || '');
 
@@ -467,6 +465,9 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   const totalBudget = deptBudgets.reduce((s,d)=>s+d.quota, 0);
   const totalSpent  = deptBudgets.reduce((s,d)=>s+d.spent, 0);
   const selDeptColor = COLORS[Object.keys(departments).indexOf(filterDept) % COLORS.length];
+
+  // early return หลัง hooks ทั้งหมด
+  if (!data) return null;
 
   // ── Solid Pie — วงเทาเต็ม, วาดสีตาม spent จริงของแต่ละแผนก ──
   const PieSolid = () => {
@@ -843,7 +844,7 @@ export const UserDashboard = ({
           <div className="flex items-end gap-1 pt-8" style={{height:'180px'}}>
             {monthlyChartData.map((d,i)=>{
               const BAR_H = 130;
-              const isCur=i===currentMonth && filterYear===new Date().getFullYear();
+              const isCur=i===currentMonth;
               const actualPx  = maxBar>0?Math.max((d.actual /maxBar)*BAR_H,d.actual >0?5:0):0;
               const plannedPx = maxBar>0?Math.max((d.planned/maxBar)*BAR_H,d.planned>0?5:0):0;
               const fmtK = v => v>=1000?`฿${(v/1000).toFixed(1)}K`:v>0?`฿${v}`:'';
