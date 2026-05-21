@@ -214,7 +214,8 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
     let planned = 0;
     if (procurementPlan?.months && products) {
       Object.keys(procurementPlan.months).forEach(pid => {
-        const qty = procurementPlan.months[pid]?.[midx] || 0;
+        const monthData = procurementPlan.months[pid];
+        const qty = monthData?.[midx] ?? monthData?.[String(midx)] ?? 0;
         const p = products.find(pr => pr.id === pid);
         planned += qty * (p?.price || 0);
       });
@@ -728,7 +729,9 @@ export const UserDashboard = ({
     let planned=0;
     if(procurementPlan?.months && products) {
       Object.keys(procurementPlan.months).forEach(pid=>{
-        const qty=procurementPlan.months[pid]?.[midx]||0;
+        const monthData = procurementPlan.months[pid];
+        // key อาจเป็น string หรือ number — ลองทั้งสอง
+        const qty = monthData?.[midx] ?? monthData?.[String(midx)] ?? 0;
         const p=products.find(pr=>pr.id===pid);
         planned+=qty*(p?.price||0);
       });
@@ -1110,7 +1113,14 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
         return nameMatch || deptMatch || itemMatch || dateMatch || projectMatch;
       });
     }
-    return list.sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
+    return list.sort((a, b) => {
+      // approved → เรียงตาม approvedAt ล่าสุด
+      if (requestFilter === 'approved') return (b.approvedAt?.seconds||b.timestamp?.seconds||0) - (a.approvedAt?.seconds||a.timestamp?.seconds||0);
+      // dispatched → เรียงตาม dispatchedAt ล่าสุด
+      if (requestFilter === 'dispatched') return (b.dispatchedAt?.seconds||b.timestamp?.seconds||0) - (a.dispatchedAt?.seconds||a.timestamp?.seconds||0);
+      // อื่นๆ → timestamp ล่าสุด
+      return (b.timestamp?.seconds||0) - (a.timestamp?.seconds||0);
+    });
   }, [baseList, requestFilter, searchQuery, departments]);
   const tabs = [
     { id: 'all', label: t.all, count: stats.all, cls: 'bg-slate-900 text-white border-slate-900' },
