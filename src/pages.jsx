@@ -224,18 +224,54 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
   }), [deptReqs, filterYear, procurementPlan, products]);
   const maxBar = Math.max(...monthlyChartData.map(d=>Math.max(d.actual,d.planned)),1);
 
-  // รายการเบิกเดือนที่เลือก
+  // รายการเบิกเดือนที่เลือก — รวมแผนด้วย
   const monthItems = React.useMemo(()=>{
-    const midx=parseInt(selMonth); const map={};
+    const midx=parseInt(selMonth);
+    const actualMap={};
     deptReqs.filter(r=>{
       if(!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
       return d.getFullYear()===filterYear && d.getMonth()===midx
         && (r.status==='APPROVED'||r.status==='DISPATCHED'||r.status==='pending');
-    }).forEach(r=>{(r.items||[]).forEach(i=>{if(!map[i.productName])map[i.productName]=0;map[i.productName]+=i.quantity;});});
-    return Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([name,qty])=>({name,qty}));
-  },[deptReqs,selMonth,filterYear]);
-  const monthItemTotal = monthItems.reduce((s,i)=>s+i.qty,0);
+    }).forEach(r=>{(r.items||[]).forEach(i=>{
+      if(!actualMap[i.productName])actualMap[i.productName]={actual:0,planned:0};
+      actualMap[i.productName].actual+=i.quantity;
+    });});
+    // แผน
+    if(procurementPlan?.months && products){
+      Object.keys(procurementPlan.months).forEach(pid=>{
+        const monthData=procurementPlan.months[pid];
+        const qty=monthData?.[midx]??monthData?.[String(midx)]??0;
+        if(qty>0){
+          const p=products.find(pr=>pr.id===pid);
+          if(p){
+            if(!actualMap[p.name])actualMap[p.name]={actual:0,planned:0};
+            actualMap[p.name].planned+=qty;
+          }
+        }
+      });
+    }
+    return Object.entries(actualMap)
+      .sort((a,b)=>(b[1].actual+b[1].planned)-(a[1].actual+a[1].planned))
+      .map(([name,{actual,planned}])=>({name,actual,planned}));
+  },[deptReqs,selMonth,filterYear,procurementPlan,products]);
+
+  const monthItemTotal    = monthItems.reduce((s,i)=>s+i.actual,0);
+  const monthPlannedTotal = monthItems.reduce((s,i)=>s+i.planned,0);
+
+  // ตารางแผนรายปี — สินค้า × 12 เดือน
+  const procurementTable = React.useMemo(()=>{
+    if(!procurementPlan?.months || !products) return [];
+    return Object.keys(procurementPlan.months).map(pid=>{
+      const p=products.find(pr=>pr.id===pid);
+      if(!p) return null;
+      const months=Array.from({length:12},(_,midx)=>{
+        const monthData=procurementPlan.months[pid];
+        return monthData?.[midx]??monthData?.[String(midx)]??0;
+      });
+      return {name:p.name,unit:p.unit,months,total:months.reduce((s,v)=>s+v,0)};
+    }).filter(Boolean).filter(r=>r.total>0);
+  },[procurementPlan,products]);
 
   // ประวัติล่าสุด
   const recentReqs = [...deptReqs].sort((a,b)=>(b.timestamp?.seconds||0)-(a.timestamp?.seconds||0)).slice(0,5);
@@ -392,7 +428,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
           )}
         </div>
 
-        {/* รายการเบิกเดือนนี้ */}
+        {/* รายการเบิกเดือนนี้ — table แผน vs จริง */}
         <div className="bg-white border border-slate-100 rounded-[22px] p-6 shadow-sm">
           <div className="flex justify-between items-center mb-4">
             <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
@@ -410,30 +446,65 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
             <div className="py-8 text-center text-slate-300"><Package size={28} className="mx-auto opacity-40 mb-2"/><p className="text-[11px]">ไม่มีการเบิกเดือนนี้</p></div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-2 mb-4">
-                {monthItems.slice(0,6).map((item,i)=>(
-                  <div key={i} className="bg-slate-50 rounded-[12px] p-3 border border-slate-100">
-                    <p className="text-[11px] font-semibold text-slate-600 truncate mb-2">{item.name}</p>
-                    <div className="flex items-end justify-between gap-2">
-                      <div className="flex-1">
-                        <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                          <div className="h-full bg-[#f56522] rounded-full" style={{width:`${(item.qty/Math.max(...monthItems.map(i=>i.qty),1))*100}%`}}/>
-                        </div>
-                      </div>
-                      <span className="text-[14px] font-black font-mono text-[#f56522] shrink-0">{item.qty}</span>
-                    </div>
+              <div className="grid grid-cols-[1fr_56px_56px] gap-2 pb-2 border-b border-slate-100 mb-1">
+                <span className="text-[10px] font-black text-slate-400 uppercase">สินค้า</span>
+                <span className="text-[10px] font-black text-blue-400 uppercase text-right">แผน</span>
+                <span className="text-[10px] font-black text-[#f56522] uppercase text-right">จริง</span>
+              </div>
+              <div className="max-h-[200px] overflow-y-auto custom-scrollbar">
+                {monthItems.map((item,i)=>(
+                  <div key={i} className="grid grid-cols-[1fr_56px_56px] gap-2 py-2 border-b border-slate-50 last:border-0 items-center">
+                    <span className="text-[12px] font-semibold text-slate-700 truncate pr-1">{item.name}</span>
+                    <span className={`text-[13px] font-black font-mono text-right ${item.planned>0?'text-blue-500':'text-slate-300'}`}>{item.planned>0?item.planned:'—'}</span>
+                    <span className={`text-[13px] font-black font-mono text-right ${item.actual>0?'text-[#f56522]':'text-slate-300'}`}>{item.actual>0?item.actual:'—'}</span>
                   </div>
                 ))}
               </div>
-              {monthItems.length>6&&<p className="text-[10px] text-slate-400 text-center mb-3">+{monthItems.length-6} รายการอื่นๆ</p>}
-              <div className="border-t border-slate-100 pt-3 flex justify-between">
-                <span className="text-[10px] font-bold text-slate-400 uppercase">รวม</span>
-                <span className="text-[16px] font-black font-mono text-slate-800">{monthItemTotal} <span className="text-[11px] text-slate-400">ชิ้น</span></span>
+              <div className="grid grid-cols-[1fr_56px_56px] gap-2 pt-3 border-t-2 border-slate-100 mt-1">
+                <span className="text-[11px] font-black text-slate-500 uppercase">รวม</span>
+                <span className="text-[14px] font-black font-mono text-blue-500 text-right">{monthPlannedTotal>0?monthPlannedTotal:'—'}</span>
+                <span className="text-[14px] font-black font-mono text-[#f56522] text-right">{monthItemTotal>0?monthItemTotal:'—'}</span>
               </div>
             </>
           )}
         </div>
       </div>
+
+      {/* Row 4: ตารางแผนการเบิกรายปี */}
+      {procurementTable.length > 0 && (
+        <div className="bg-white border border-slate-100 rounded-[22px] shadow-sm overflow-hidden">
+          <div className="px-6 pt-5 pb-3 flex items-center gap-2">
+            <BookOpen size={14} className="text-[#f56522]"/>
+            <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest">แผนการเบิกประจำปี {currentYearKey}</h4>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[11px] min-w-[700px]">
+              <thead>
+                <tr className="bg-slate-50 border-y border-slate-100">
+                  <th className="text-left px-4 py-2.5 font-black text-slate-500 uppercase tracking-wide sticky left-0 bg-slate-50 min-w-[140px]">สินค้า</th>
+                  {MONTHS_TH.map((m,i)=>(
+                    <th key={i} className={`text-center px-2 py-2.5 font-bold w-10 ${i===currentMonth?'text-[#f56522]':'text-slate-400'}`}>{m}</th>
+                  ))}
+                  <th className="text-center px-3 py-2.5 font-black text-slate-600 uppercase">รวม</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {procurementTable.map((row,i)=>(
+                  <tr key={i} className="hover:bg-slate-50/50">
+                    <td className="px-4 py-2.5 font-semibold text-slate-700 sticky left-0 bg-white">{row.name}</td>
+                    {row.months.map((qty,midx)=>(
+                      <td key={midx} className={`text-center px-2 py-2.5 font-mono font-bold ${midx===currentMonth?'text-[#f56522] bg-orange-50/50':qty>0?'text-slate-700':'text-slate-200'}`}>
+                        {qty>0?qty:'—'}
+                      </td>
+                    ))}
+                    <td className="text-center px-3 py-2.5 font-black font-mono text-slate-800">{row.total}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
     </div>
   );
