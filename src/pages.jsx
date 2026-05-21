@@ -152,20 +152,22 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
               <ChevronDown size={9} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"/>
             </div>
           </div>
-          {monthItems.length===0 ? <p className="text-[11px] text-slate-300 text-center py-4">ไม่มีการเบิกเดือนนี้</p>
+          {monthItems.length===0
+            ? <p className="text-[11px] text-slate-300 text-center py-4">ไม่มีการเบิกเดือนนี้</p>
             : (
-            <div className="grid grid-cols-2 gap-2">
-              {monthItems.slice(0,6).map((item,i)=>(
-                <div key={i} className="bg-slate-50 rounded-[10px] p-2.5 border border-slate-100">
-                  <p className="text-[10px] font-semibold text-slate-600 truncate mb-1">{item.name}</p>
-                  <div className="flex items-center justify-between gap-1">
-                    <div className="flex-1 h-1 bg-slate-200 rounded-full overflow-hidden">
-                      <div className="h-full rounded-full" style={{width:`${(item.qty/monthMax)*100}%`,background:color}}/>
-                    </div>
-                    <span className="text-[12px] font-black font-mono shrink-0" style={{color}}>{item.qty}</span>
+            <div className="space-y-1.5">
+              {monthItems.slice(0,8).map((item,i)=>(
+                <div key={i} className="flex items-center justify-between py-1.5 border-b border-slate-50 last:border-0">
+                  <div className="flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black text-white shrink-0" style={{background:color}}>{i+1}</span>
+                    <span className="text-[12px] font-semibold text-slate-700">{item.name}</span>
                   </div>
+                  <span className="text-[13px] font-black font-mono shrink-0" style={{color}}>
+                    {item.qty} <span className="text-[10px] text-slate-400 font-normal">ชิ้น</span>
+                  </span>
                 </div>
               ))}
+              {monthItems.length>8 && <p className="text-[10px] text-slate-400 text-center pt-1">+{monthItems.length-8} รายการอื่นๆ</p>}
             </div>
           )}
         </div>
@@ -185,9 +187,9 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   if (!data) return null;
 
   // ── state ──
-  const [hoveredDept, setHoveredDept] = React.useState(null);
-  const [filterYear,  setFilterYear]  = React.useState(currentYearKey);
-  const [filterDept,  setFilterDept]  = React.useState(Object.keys(departments)[0] || '');
+  const [selectedDept, setSelectedDept] = React.useState(null); // click to pin
+  const [filterYear,   setFilterYear]   = React.useState(currentYearKey);
+  const [filterDept,   setFilterDept]   = React.useState(Object.keys(departments)[0] || '');
 
   // ── Pie data ──
   const COLORS = ['#f56522','#2563eb','#0d9488','#7c3aed','#d97706','#e11d48'];
@@ -200,9 +202,10 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   [departments, yearlyQuotas, deptSpentThisMonth, currentYearKey]);
 
   const totalBudget = deptBudgets.reduce((s,d)=>s+d.quota, 0);
+  const totalSpent  = deptBudgets.reduce((s,d)=>s+d.spent, 0);
   const selDeptColor = COLORS[Object.keys(departments).indexOf(filterDept) % COLORS.length];
 
-  // ── Solid Pie ──
+  // ── Solid Pie — % = spent/totalBudget per dept, click to pin ──
   const PieSolid = () => {
     const cx=110, cy=110, r=100;
     let cum=-90;
@@ -212,74 +215,85 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
       const lg=a2-a1>180?1:0;
       return `M${cx},${cy} L${p1.x},${p1.y} A${r},${r},0,${lg},1,${p2.x},${p2.y}Z`;
     };
+    // Pie slice = สัดส่วนงบ (quota) — แต่ % ที่แสดงคือ spent/totalBudget
     const slices = deptBudgets.map(d => {
-      const angle=(d.quota/totalBudget)*360;
-      const s={...d,a1:cum,a2:cum+angle}; cum+=angle; return s;
+      const angle = (d.quota/totalBudget)*360;
+      const s = {...d, a1:cum, a2:cum+angle}; cum+=angle; return s;
     });
-    const hov = hoveredDept ? deptBudgets.find(d=>d.id===hoveredDept) : null;
+    const sel = selectedDept ? deptBudgets.find(d=>d.id===selectedDept) : null;
 
     return (
       <div className="flex items-start gap-6">
         <svg width={220} height={220} style={{flexShrink:0,overflow:'visible'}}>
           {slices.map(s=>(
             <path key={s.id} d={mkSlice(s.a1,s.a2)} fill={s.color}
-              opacity={hoveredDept&&hoveredDept!==s.id?0.35:1}
-              style={{cursor:'pointer',transition:'opacity .2s',
-                filter:hoveredDept===s.id?`drop-shadow(0 4px 14px ${s.color}80)`:'none',
-                transform:hoveredDept===s.id?'scale(1.04)':'scale(1)',
+              opacity={selectedDept && selectedDept!==s.id ? 0.3 : 1}
+              style={{cursor:'pointer', transition:'opacity .2s, transform .2s',
+                filter: selectedDept===s.id ? `drop-shadow(0 4px 14px ${s.color}80)` : 'none',
+                transform: selectedDept===s.id ? 'scale(1.05)' : 'scale(1)',
                 transformOrigin:`${cx}px ${cy}px`}}
-              onMouseEnter={()=>setHoveredDept(s.id)}
-              onMouseLeave={()=>setHoveredDept(null)}/>
+              onClick={()=>setSelectedDept(selectedDept===s.id ? null : s.id)}/>
           ))}
         </svg>
 
         <div className="flex-1 min-w-0 self-center">
-          {hov ? (
-            <div className="rounded-[16px] p-4 border-2 transition-all"
-              style={{background:`${hov.color}0d`,borderColor:`${hov.color}50`}}>
-              <div className="flex items-center gap-2 mb-3">
-                <span className="w-3 h-3 rounded-full" style={{background:hov.color}}/>
-                <span className="text-[14px] font-black" style={{color:hov.color}}>{hov.name}</span>
+          {sel ? (
+            // ── Detail panel เมื่อกด ──
+            <div className="rounded-[16px] p-4 border-2" style={{background:`${sel.color}0d`,borderColor:`${sel.color}50`}}>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <span className="w-3 h-3 rounded-full" style={{background:sel.color}}/>
+                  <span className="text-[14px] font-black" style={{color:sel.color}}>{sel.name}</span>
+                </div>
+                <button onClick={()=>setSelectedDept(null)}
+                  className="w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors">
+                  <X size={12} className="text-slate-500"/>
+                </button>
               </div>
               <div className="space-y-2.5">
                 {[
-                  {l:'งบทั้งหมด',   v:`฿${hov.quota.toLocaleString()}`,             c:'#1e293b'},
-                  {l:'% ของงบรวม', v:`${totalBudget>0?Math.round(hov.quota/totalBudget*100):0}%`, c:hov.color},
-                  {l:'ใช้ไปแล้ว',  v:`฿${hov.spent.toLocaleString()}`,              c:hov.color},
-                  {l:'% ที่ใช้',   v:`${hov.quota>0?Math.round(hov.spent/hov.quota*100):0}%`,    c:hov.quota>0&&hov.spent/hov.quota>0.8?'#ef4444':hov.color},
+                  {l:'งบทั้งหมด',   v:`฿${sel.quota.toLocaleString()}`,  c:'#1e293b'},
+                  {l:'ใช้ไปแล้ว',   v:`฿${sel.spent.toLocaleString()}`,  c:sel.color},
+                  {l:'% ของงบรวม', v:`${totalBudget>0?Math.round(sel.spent/totalBudget*100):0}%`, c:sel.color},
+                  {l:'% ที่ใช้',   v:`${sel.quota>0?Math.round(sel.spent/sel.quota*100):0}%`, c:sel.quota>0&&sel.spent/sel.quota>0.8?'#ef4444':sel.color},
                 ].map((x,i)=>(
                   <div key={i} className="flex justify-between items-center">
                     <span className="text-[11px] text-slate-500 font-semibold">{x.l}</span>
                     <span className="text-[14px] font-black font-mono" style={{color:x.c}}>{x.v}</span>
                   </div>
                 ))}
-                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div className="h-2 bg-white/60 rounded-full overflow-hidden">
                   <div className="h-full rounded-full transition-all duration-500"
-                    style={{width:`${hov.quota>0?Math.min(hov.spent/hov.quota*100,100):0}%`,background:hov.color}}/>
+                    style={{width:`${sel.quota>0?Math.min(sel.spent/sel.quota*100,100):0}%`,background:sel.color}}/>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-[11px] text-slate-500 font-semibold">คงเหลือ</span>
-                  <span className="text-[13px] font-black font-mono text-emerald-600">฿{(hov.quota-hov.spent).toLocaleString()}</span>
+                  <span className="text-[13px] font-black font-mono text-emerald-600">฿{(sel.quota-sel.spent).toLocaleString()}</span>
                 </div>
               </div>
             </div>
           ) : (
+            // ── Legend — % = spent/totalBudget ──
             <div>
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">งบรวมทั้งหมด</p>
-              <p className="text-[24px] font-black font-mono text-slate-800 mb-4">฿{totalBudget.toLocaleString()}</p>
-              <div className="space-y-2.5">
-                {deptBudgets.map(d=>(
-                  <div key={d.id} className="flex items-center gap-2.5 cursor-pointer py-1"
-                    onMouseEnter={()=>setHoveredDept(d.id)}
-                    onMouseLeave={()=>setHoveredDept(null)}>
-                    <span className="w-3 h-3 rounded-full shrink-0" style={{background:d.color}}/>
-                    <span className="text-[12px] font-semibold text-slate-700 flex-1 truncate">{d.name}</span>
-                    <span className="text-[12px] font-black font-mono shrink-0" style={{color:d.color}}>
-                      {totalBudget>0?Math.round(d.quota/totalBudget*100):0}%
-                    </span>
-                  </div>
-                ))}
+              <p className="text-[24px] font-black font-mono text-slate-800 mb-1">฿{totalBudget.toLocaleString()}</p>
+              <p className="text-[10px] text-slate-400 mb-4">ใช้รวม ฿{totalSpent.toLocaleString()} ({totalBudget>0?Math.round(totalSpent/totalBudget*100):0}%)</p>
+              <div className="space-y-2">
+                {deptBudgets.map(d=>{
+                  const spentPct = totalBudget>0 ? Math.round(d.spent/totalBudget*100) : 0;
+                  return (
+                    <div key={d.id} className="flex items-center gap-2.5 cursor-pointer py-1 px-2 rounded-[10px] hover:bg-slate-50 transition-all"
+                      onClick={()=>setSelectedDept(d.id)}>
+                      <span className="w-3 h-3 rounded-full shrink-0" style={{background:d.color}}/>
+                      <span className="text-[12px] font-semibold text-slate-700 flex-1 truncate">{d.name}</span>
+                      <span className="text-[12px] font-black font-mono shrink-0" style={{color:d.color}}>
+                        {spentPct}%
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
+              <p className="text-[9px] text-slate-400 mt-3">* % = สัดส่วนที่แผนกใช้จากงบรวม · กดที่สีเพื่อดูรายละเอียด</p>
             </div>
           )}
         </div>
