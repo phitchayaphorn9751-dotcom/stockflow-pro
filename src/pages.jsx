@@ -392,7 +392,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
         </div>
       </div>
 
-      {/* ตารางแผนการเบิกประจำปี — ต่อจากกราฟ */}
+      {/* ตารางแผนการเบิกประจำปี — แผน|จริง คู่กันแต่ละเดือน */}
       {procurementTable.length > 0 && (
         <div className="bg-white border border-slate-100 rounded-[22px] shadow-sm overflow-hidden">
           <div className="px-6 pt-5 pb-3 flex items-center gap-2">
@@ -404,40 +404,51 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-[11px] min-w-[720px]">
+            <table className="w-full text-[11px] min-w-[960px]">
               <thead>
                 <tr className="bg-slate-50 border-y border-slate-100">
-                  <th className="text-left px-4 py-2.5 font-black text-slate-500 uppercase sticky left-0 bg-slate-50 min-w-[130px]">สินค้า</th>
+                  <th className="text-left px-4 py-2.5 font-black text-slate-500 uppercase sticky left-0 bg-slate-50 min-w-[120px]">สินค้า</th>
                   {MONTHS_TH.map((m,mi)=>(
-                    <th key={mi} className={`text-center px-1.5 py-2.5 font-bold w-11 ${mi===currentMonth?'text-[#f56522]':'text-slate-400'}`}>{m}</th>
+                    <th key={mi} colSpan={2} className={`text-center py-2.5 font-bold border-l border-slate-100 ${mi===currentMonth?'text-[#f56522] bg-orange-50/30':'text-slate-400'}`}>{m}</th>
                   ))}
-                  <th className="text-center px-3 py-2.5 font-black text-slate-600 min-w-[48px]">รวม</th>
+                  <th colSpan={2} className="text-center py-2.5 font-black text-slate-700 border-l border-slate-200">รวม</th>
+                </tr>
+                <tr className="bg-slate-50 border-b border-slate-200">
+                  <th className="sticky left-0 bg-slate-50 py-1"/>
+                  {MONTHS_TH.map((_,mi)=>(
+                    <React.Fragment key={mi}>
+                      <th className={`text-center py-1 text-[9px] font-black text-blue-400 border-l border-slate-100 w-7 ${mi===currentMonth?'bg-blue-50/50':''}`}>แผน</th>
+                      <th className={`text-center py-1 text-[9px] font-black text-[#f56522]/80 w-7 ${mi===currentMonth?'bg-orange-50/50':''}`}>จริง</th>
+                    </React.Fragment>
+                  ))}
+                  <th className="text-center py-1 text-[9px] font-black text-blue-400 border-l border-slate-200 w-9">แผน</th>
+                  <th className="text-center py-1 text-[9px] font-black text-[#f56522]/80 w-9">จริง</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100">
                 {procurementTable.map((row,ri)=>(
-                  <React.Fragment key={ri}>
-                    <tr className={`border-t border-slate-100 ${ri%2===0?'bg-white':'bg-slate-50/40'}`}>
-                      <td className="px-4 py-1.5 font-semibold text-slate-700 sticky left-0 bg-inherit" rowSpan={2}>
-                        <div className="text-[12px] leading-tight">{row.name}</div>
-                        <div className="text-[9px] text-slate-400 mt-0.5">{row.unit}</div>
-                      </td>
-                      {row.planMonths.map((qty,mi)=>(
-                        <td key={mi} className={`text-center px-1 py-1.5 font-mono font-bold ${mi===currentMonth?'bg-blue-50/70':''} ${qty>0?'text-blue-500':'text-slate-200'}`}>
-                          {qty>0?qty:'—'}
-                        </td>
-                      ))}
-                      <td className="text-center px-3 py-1.5 font-black font-mono text-blue-500">{row.planTotal>0?row.planTotal:'—'}</td>
-                    </tr>
-                    <tr className={`${ri%2===0?'bg-white':'bg-slate-50/40'}`}>
-                      {row.actualMonths.map((qty,mi)=>(
-                        <td key={mi} className={`text-center px-1 py-1.5 font-mono font-bold border-b border-slate-100 ${mi===currentMonth?'bg-orange-50/70':''} ${qty>0?'text-[#f56522]':'text-slate-200'}`}>
-                          {qty>0?qty:'—'}
-                        </td>
-                      ))}
-                      <td className="text-center px-3 py-1.5 font-black font-mono text-[#f56522] border-b border-slate-100">{row.actualTotal>0?row.actualTotal:'—'}</td>
-                    </tr>
-                  </React.Fragment>
+                  <tr key={ri} className="hover:bg-slate-50/60">
+                    <td className="px-4 py-3 sticky left-0 bg-white hover:bg-slate-50/60">
+                      <div className="text-[12px] font-semibold text-slate-700 leading-tight">{row.name}</div>
+                      <div className="text-[9px] text-slate-400 mt-0.5">{row.unit}</div>
+                    </td>
+                    {row.planMonths.map((plan,mi)=>{
+                      const actual = row.actualMonths[mi];
+                      const isCur  = mi===currentMonth;
+                      return (
+                        <React.Fragment key={mi}>
+                          <td className={`text-center px-1 py-3 font-mono font-bold text-[11px] border-l border-slate-100 ${isCur?'bg-blue-50/50':''} ${plan>0?'text-blue-500':'text-slate-200'}`}>
+                            {plan>0?plan:'—'}
+                          </td>
+                          <td className={`text-center px-1 py-3 font-mono font-bold text-[11px] ${isCur?'bg-orange-50/50':''} ${actual>0?'text-[#f56522]':'text-slate-200'}`}>
+                            {actual>0?actual:'—'}
+                          </td>
+                        </React.Fragment>
+                      );
+                    })}
+                    <td className="text-center px-2 py-3 font-black font-mono text-[12px] text-blue-500 border-l border-slate-200">{row.planTotal>0?row.planTotal:'—'}</td>
+                    <td className="text-center px-2 py-3 font-black font-mono text-[12px] text-[#f56522]">{row.actualTotal>0?row.actualTotal:'—'}</td>
+                  </tr>
                 ))}
               </tbody>
             </table>
