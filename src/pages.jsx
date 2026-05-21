@@ -442,7 +442,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 // ============================================
 // AdminDashboard
 // ============================================
-export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport }) => {
+export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport, db, APP_ID, firestoreDoc, onSnapshot }) => {
 
   const goTo = (tab, filter='all') => { setActiveTab(tab); setIsSidebarOpen(false); if(setRequestFilter) setRequestFilter(filter); if(setIsCartOpen) setIsCartOpen(false); };
   const goToPending = () => { setActiveTab('requests'); setIsSidebarOpen(false); if(setRequestFilter) setRequestFilter('pending'); if(setIsCartOpen) setIsCartOpen(false); };
@@ -451,6 +451,18 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   const [selectedDept, setSelectedDept] = React.useState(null);
   const [filterYear,   setFilterYear]   = React.useState(currentYearKey);
   const [filterDept,   setFilterDept]   = React.useState(Object.keys(departments)[0] || '');
+  const [deptProcurementPlan, setDeptProcurementPlan] = React.useState(null);
+
+  // ── ดึง procurementPlan ของแผนกที่เลือก ──
+  React.useEffect(() => {
+    if (!db || !onSnapshot || !filterDept || !filterYear) return;
+    const planDocId = `${filterDept}_${filterYear}`;
+    const unsub = onSnapshot(
+      firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementPlans', planDocId),
+      (snap) => { setDeptProcurementPlan(snap.exists() ? snap.data() : null); }
+    );
+    return () => unsub();
+  }, [db, onSnapshot, filterDept, filterYear, firestoreDoc, APP_ID]);
 
   // ── Pie data ──
   const COLORS = ['#f56522','#2563eb','#0d9488','#7c3aed','#d97706','#e11d48'];
@@ -686,7 +698,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           lang={lang}
           t={t}
           currentYearKey={filterYear}
-          procurementPlan={null}
+          procurementPlan={deptProcurementPlan}
         />
       </div>
     </div>
