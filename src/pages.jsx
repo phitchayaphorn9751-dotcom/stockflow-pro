@@ -179,7 +179,7 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 // ============================================
 // DeptUserDashboard — UserDashboard เต็มรูปแบบสำหรับแผนกที่ admin เลือก
 // ============================================
-const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQuotas, deptSpentThisMonth, products, lang, t, currentYearKey }) => {
+const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQuotas, deptSpentThisMonth, products, lang, t, currentYearKey, procurementPlan }) => {
   const MONTHS_TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
   const currentMonth = new Date().getMonth();
   const [selMonth, setSelMonth] = React.useState(String(currentMonth));
@@ -209,19 +209,19 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
       const d = new Date(r.timestamp.seconds*1000);
       return d.getFullYear()===filterYear && d.getMonth()===midx && (r.status==='APPROVED'||r.status==='DISPATCHED');
     }).reduce((s,r)=>s+(r.totalPrice||0),0);
-    return { label, actual, planned: 0 }; // planned ดึงจาก procurementPlan ถ้ามี
-  }), [deptReqs, filterYear]);
-  const maxBar = Math.max(...monthlyChartData.map(d=>d.actual),1);
 
-  // สินค้าที่เบิกบ่อย
-  const topItems = React.useMemo(()=>{
-    const map={};
-    deptReqs.filter(r=>r.status==='APPROVED'||r.status==='DISPATCHED').forEach(r=>{
-      (r.items||[]).forEach(i=>{if(!map[i.productName])map[i.productName]=0;map[i.productName]+=i.quantity;});
-    });
-    return Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([name,cnt])=>({name,cnt}));
-  },[deptReqs]);
-  const topMax = Math.max(...topItems.map(i=>i.cnt),1);
+    // แผน — จาก procurementPlan ถ้าส่งมา
+    let planned = 0;
+    if (procurementPlan?.months && products) {
+      Object.keys(procurementPlan.months).forEach(pid => {
+        const qty = procurementPlan.months[pid]?.[midx] || 0;
+        const p = products.find(pr => pr.id === pid);
+        planned += qty * (p?.price || 0);
+      });
+    }
+    return { label, actual, planned };
+  }), [deptReqs, filterYear, procurementPlan, products]);
+  const maxBar = Math.max(...monthlyChartData.map(d=>Math.max(d.actual,d.planned)),1);
 
   // รายการเบิกเดือนที่เลือก
   const monthItems = React.useMemo(()=>{
@@ -283,26 +283,49 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
           </div>
         </div>
 
-        {/* กราฟแท่งรายเดือน */}
+        {/* กราฟแท่งรายเดือน จริง vs แผน */}
         <div className="lg:col-span-3 bg-white border border-slate-100 rounded-[22px] p-6 shadow-sm">
-          <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-            <TrendingUp size={13} className="text-[#f56522]"/> ยอดเบิกรายเดือน ปี {currentYearKey}
-          </p>
-          <div className="flex items-end gap-1" style={{height:120}}>
+          <div className="flex justify-between items-center mb-3">
+            <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+              <TrendingUp size={13} className="text-[#f56522]"/> ยอดเบิกจริง vs งบแผน ปี {currentYearKey}
+            </p>
+            <div className="flex gap-3 text-[10px] font-semibold">
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[3px] bg-[#f56522] inline-block"/>จริง</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[3px] bg-blue-200 inline-block"/>แผน</span>
+            </div>
+          </div>
+          <div className="flex items-end gap-1 pt-7" style={{height:165}}>
             {monthlyChartData.map((d,i)=>{
-              const isCur = i===currentMonth && filterYear===new Date().getFullYear();
-              const h = maxBar>0?Math.max((d.actual/maxBar)*90,d.actual>0?4:0):0;
+              const isCur=i===currentMonth;
+              const actualH  = maxBar>0 ? Math.max((d.actual /maxBar)*100, d.actual >0?4:0) : 0;
+              const plannedH = maxBar>0 ? Math.max((d.planned/maxBar)*100, d.planned>0?4:0) : 0;
               const fmtK = v => v>=1000?`฿${(v/1000).toFixed(1)}K`:v>0?`฿${v}`:'';
               return (
                 <div key={i} className="flex-1 flex flex-col items-center gap-0.5 group relative">
-                  {d.actual>0&&(
-                    <span className={`absolute -top-5 left-1/2 -translate-x-1/2 text-[7px] font-bold text-[#f56522] whitespace-nowrap
-                      ${isCur?'opacity-100':'opacity-0 group-hover:opacity-100'} transition-opacity`}>
-                      {fmtK(d.actual)}
-                    </span>
-                  )}
-                  <div className="w-full rounded-t-[3px] transition-all duration-500"
-                    style={{height:`${h}%`,background:isCur?'#f56522':'#fdba74',minHeight:d.actual>0?3:0}}/>
+                  <div className="w-full flex gap-0.5 items-end" style={{height:130}}>
+                    {/* แท่งแผน */}
+                    <div className="flex-1 flex flex-col items-center justify-end relative">
+                      {d.planned>0&&(
+                        <span className={`absolute -top-5 left-1/2 -translate-x-1/2 text-[7px] font-bold text-blue-500 whitespace-nowrap
+                          ${isCur?'opacity-100':'opacity-0 group-hover:opacity-100'} transition-opacity`}>
+                          {fmtK(d.planned)}
+                        </span>
+                      )}
+                      <div className="w-full rounded-t-[3px] transition-all duration-700"
+                        style={{height:`${plannedH}%`,background:isCur?'#93c5fd':'#dbeafe',minHeight:d.planned>0?4:0}}/>
+                    </div>
+                    {/* แท่งจริง */}
+                    <div className="flex-1 flex flex-col items-center justify-end relative">
+                      {d.actual>0&&(
+                        <span className={`absolute -top-5 left-1/2 -translate-x-1/2 text-[7px] font-bold text-[#f56522] whitespace-nowrap
+                          ${isCur?'opacity-100':'opacity-0 group-hover:opacity-100'} transition-opacity`}>
+                          {fmtK(d.actual)}
+                        </span>
+                      )}
+                      <div className="w-full rounded-t-[3px] transition-all duration-700"
+                        style={{height:`${actualH}%`,background:isCur?'#f56522':'#fdba74',minHeight:d.actual>0?4:0}}/>
+                    </div>
+                  </div>
                   <span className={`text-[8px] ${isCur?'font-black text-[#f56522]':'font-semibold text-slate-400'}`}>{d.label}</span>
                 </div>
               );
@@ -408,29 +431,6 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
         </div>
       </div>
 
-      {/* สินค้าที่เบิกบ่อย */}
-      <div className="bg-white border border-slate-100 rounded-[22px] p-6 shadow-sm">
-        <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-          <BarChart2 size={13} className="text-[#f56522]"/> 🔥 สินค้าที่เบิกบ่อย
-        </p>
-        {topItems.length===0 ? (
-          <p className="text-[11px] text-slate-300 text-center py-4">ไม่มีข้อมูล</p>
-        ) : (
-          <div className="space-y-3">
-            {topItems.map((item,i)=>(
-              <div key={i} className="flex items-center gap-3">
-                <span className="w-6 h-6 bg-orange-50 text-[#f56522] rounded-full flex items-center justify-center text-[10px] font-black shrink-0">{i+1}</span>
-                <span className="flex-1 text-[13px] font-semibold text-slate-700 truncate">{item.name}</span>
-                <div className="w-24 h-2 bg-slate-100 rounded-full overflow-hidden shrink-0">
-                  <div className="h-full bg-[#f56522] rounded-full" style={{width:`${(item.cnt/topMax)*100}%`}}/>
-                </div>
-                <span className="text-[13px] font-black font-mono text-[#f56522] w-14 text-right shrink-0">{item.cnt} ชิ้น</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
     </div>
   );
 };
@@ -464,19 +464,22 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   const totalSpent  = deptBudgets.reduce((s,d)=>s+d.spent, 0);
   const selDeptColor = COLORS[Object.keys(departments).indexOf(filterDept) % COLORS.length];
 
-  // ── Solid Pie — % = spent/totalBudget per dept, click to pin ──
+  // ── Solid Pie — วงเทาเต็ม, วาดสีตาม spent จริงของแต่ละแผนก ──
   const PieSolid = () => {
     const cx=110, cy=110, r=100;
+    // วาด slice ตาม spent (ไม่ใช่ quota) ดังนั้นถ้าไม่ใช้ครบวงจะไม่เต็ม
+    const totalForSlice = totalBudget; // base = งบรวม ทำให้ % = spent/totalBudget
     let cum=-90;
     const polar = (a,rad) => ({ x: cx+rad*Math.cos(a*Math.PI/180), y: cy+rad*Math.sin(a*Math.PI/180) });
     const mkSlice = (a1,a2) => {
+      if(a2-a1<0.01) return '';
       const p1=polar(a1,r), p2=polar(a2,r);
       const lg=a2-a1>180?1:0;
       return `M${cx},${cy} L${p1.x},${p1.y} A${r},${r},0,${lg},1,${p2.x},${p2.y}Z`;
     };
-    // Pie slice = สัดส่วนงบ (quota) — แต่ % ที่แสดงคือ spent/totalBudget
-    const slices = deptBudgets.map(d => {
-      const angle = (d.quota/totalBudget)*360;
+    // slice size = spent ของแต่ละแผนก (เทียบ totalBudget)
+    const spentSlices = deptBudgets.map(d => {
+      const angle = totalForSlice>0 ? (d.spent/totalForSlice)*360 : 0;
       const s = {...d, a1:cum, a2:cum+angle}; cum+=angle; return s;
     });
     const sel = selectedDept ? deptBudgets.find(d=>d.id===selectedDept) : null;
@@ -484,20 +487,26 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
     return (
       <div className="flex items-start gap-6">
         <svg width={220} height={220} style={{flexShrink:0,overflow:'visible'}}>
-          {slices.map(s=>(
-            <path key={s.id} d={mkSlice(s.a1,s.a2)} fill={s.color}
-              opacity={selectedDept && selectedDept!==s.id ? 0.3 : 1}
-              style={{cursor:'pointer', transition:'opacity .2s, transform .2s',
-                filter: selectedDept===s.id ? `drop-shadow(0 4px 14px ${s.color}80)` : 'none',
-                transform: selectedDept===s.id ? 'scale(1.05)' : 'scale(1)',
-                transformOrigin:`${cx}px ${cy}px`}}
-              onClick={()=>setSelectedDept(selectedDept===s.id ? null : s.id)}/>
-          ))}
+          {/* วงเทาพื้นหลัง = งบรวมทั้งหมด */}
+          <circle cx={cx} cy={cy} r={r} fill="#f1f5f9"/>
+          {/* วาดสีตาม spent */}
+          {spentSlices.map(s=>{
+            const d = mkSlice(s.a1,s.a2);
+            if(!d) return null;
+            return (
+              <path key={s.id} d={d} fill={s.color}
+                opacity={selectedDept && selectedDept!==s.id ? 0.3 : 1}
+                style={{cursor:'pointer', transition:'opacity .2s, transform .2s',
+                  filter: selectedDept===s.id ? `drop-shadow(0 4px 14px ${s.color}80)` : 'none',
+                  transform: selectedDept===s.id ? 'scale(1.05)' : 'scale(1)',
+                  transformOrigin:`${cx}px ${cy}px`}}
+                onClick={()=>setSelectedDept(selectedDept===s.id ? null : s.id)}/>
+            );
+          })}
         </svg>
 
         <div className="flex-1 min-w-0 self-center">
           {sel ? (
-            // ── Detail panel เมื่อกด ──
             <div className="rounded-[16px] p-4 border-2" style={{background:`${sel.color}0d`,borderColor:`${sel.color}50`}}>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
@@ -505,14 +514,14 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
                   <span className="text-[14px] font-black" style={{color:sel.color}}>{sel.name}</span>
                 </div>
                 <button onClick={()=>setSelectedDept(null)}
-                  className="w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors">
+                  className="w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center">
                   <X size={12} className="text-slate-500"/>
                 </button>
               </div>
               <div className="space-y-2.5">
                 {[
-                  {l:'งบทั้งหมด',   v:`฿${sel.quota.toLocaleString()}`,  c:'#1e293b'},
-                  {l:'ใช้ไปแล้ว',   v:`฿${sel.spent.toLocaleString()}`,  c:sel.color},
+                  {l:'งบทั้งหมด',  v:`฿${sel.quota.toLocaleString()}`,  c:'#1e293b'},
+                  {l:'ใช้ไปแล้ว',  v:`฿${sel.spent.toLocaleString()}`,  c:sel.color},
                   {l:'% ของงบรวม', v:`${totalBudget>0?Math.round(sel.spent/totalBudget*100):0}%`, c:sel.color},
                   {l:'% ที่ใช้',   v:`${sel.quota>0?Math.round(sel.spent/sel.quota*100):0}%`, c:sel.quota>0&&sel.spent/sel.quota>0.8?'#ef4444':sel.color},
                 ].map((x,i)=>(
@@ -522,8 +531,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
                   </div>
                 ))}
                 <div className="h-2 bg-white/60 rounded-full overflow-hidden">
-                  <div className="h-full rounded-full transition-all duration-500"
-                    style={{width:`${sel.quota>0?Math.min(sel.spent/sel.quota*100,100):0}%`,background:sel.color}}/>
+                  <div className="h-full rounded-full" style={{width:`${sel.quota>0?Math.min(sel.spent/sel.quota*100,100):0}%`,background:sel.color,transition:'width .5s'}}/>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-[11px] text-slate-500 font-semibold">คงเหลือ</span>
@@ -532,7 +540,6 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
               </div>
             </div>
           ) : (
-            // ── Legend — % = spent/totalBudget ──
             <div>
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">งบรวมทั้งหมด</p>
               <p className="text-[24px] font-black font-mono text-slate-800 mb-1">฿{totalBudget.toLocaleString()}</p>
@@ -552,7 +559,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
                   );
                 })}
               </div>
-              <p className="text-[9px] text-slate-400 mt-3">* % = สัดส่วนที่แผนกใช้จากงบรวม · กดที่สีเพื่อดูรายละเอียด</p>
+              <p className="text-[9px] text-slate-400 mt-3">* % = spent ÷ งบรวม · สีในวง = ยอดที่ใช้จริง · พื้นเทา = ยังไม่ได้ใช้ · กดสีเพื่อดูรายละเอียด</p>
             </div>
           )}
         </div>
@@ -674,6 +681,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           lang={lang}
           t={t}
           currentYearKey={filterYear}
+          procurementPlan={null}
         />
       </div>
     </div>
