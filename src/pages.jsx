@@ -670,8 +670,8 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
     const sel = selectedDept ? spentSlices.find(d=>d.id===selectedDept) : null;
 
     return (
-      <div className="flex items-start gap-6">
-        <svg width={220} height={220} style={{flexShrink:0,overflow:'visible'}}>
+      <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
+        <svg width="100%" viewBox="0 0 220 220" style={{maxWidth:200,flexShrink:0,overflow:'visible'}}>
           <defs>
             {spentSlices.map(s=>(
               <radialGradient key={s.gradId} id={s.gradId} cx="38%" cy="32%" r="70%">
@@ -703,20 +703,20 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           })}
         </svg>
 
-        <div className="flex-1 min-w-0 self-center">
+        <div className="w-full min-w-0 self-center">
           {sel ? (
-            <div className="rounded-[16px] p-4 border-2" style={{background:`${sel.rb.solid}10`,borderColor:`${sel.rb.solid}40`}}>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full shadow-sm" style={{background:`linear-gradient(135deg,${sel.rb.light},${sel.rb.dark})`}}/>
-                  <span className="text-[14px] font-black" style={{color:sel.rb.solid}}>{sel.name}</span>
+            <div className="rounded-[16px] p-3 border-2" style={{background:`${sel.rb.solid}10`,borderColor:`${sel.rb.solid}40`}}>
+              <div className="flex items-start justify-between mb-2 gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-3 h-3 rounded-full shadow-sm shrink-0" style={{background:`linear-gradient(135deg,${sel.rb.light},${sel.rb.dark})`}}/>
+                  <span className="text-[13px] font-black leading-tight" style={{color:sel.rb.solid}}>{sel.name}</span>
                 </div>
                 <button onClick={()=>setSelectedDept(null)}
-                  className="w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center">
+                  className="w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center shrink-0">
                   <X size={12} className="text-slate-500"/>
                 </button>
               </div>
-              <div className="space-y-2.5">
+              <div className="space-y-1.5">
                 {(()=>{
                   const fmtB = v => v>=1000000?`฿${(v/1000000).toFixed(2)}M`:v>=1000?`฿${(v/1000).toFixed(1)}K`:`฿${v.toLocaleString()}`;
                   return [
@@ -725,37 +725,37 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
                   {l:'% ของงบรวม', v:`${totalBudget>0?Math.round(sel.spent/totalBudget*100):0}%`, c:sel.rb.solid},
                   {l:'% ที่ใช้',   v:`${sel.quota>0?Math.round(sel.spent/sel.quota*100):0}%`, c:sel.quota>0&&sel.spent/sel.quota>0.8?'#ef4444':sel.rb.solid},
                   ].map((x,i)=>(
-                    <div key={i} className="flex justify-between items-center">
-                      <span className="text-[11px] text-slate-500 font-semibold">{x.l}</span>
-                      <span className="text-[14px] font-black font-mono" style={{color:x.c}}>{x.v}</span>
+                    <div key={i} className="flex justify-between items-center gap-2">
+                      <span className="text-[11px] text-slate-500 font-semibold shrink-0">{x.l}</span>
+                      <span className="text-[13px] font-black font-mono" style={{color:x.c}}>{x.v}</span>
                     </div>
                   ));
                 })()}
-                <div className="h-2 rounded-full overflow-hidden" style={{background:`${sel.rb.solid}20`}}>
+                <div className="h-1.5 rounded-full overflow-hidden mt-1" style={{background:`${sel.rb.solid}20`}}>
                   <div className="h-full rounded-full transition-all duration-500"
                     style={{width:`${sel.quota>0?Math.min(sel.spent/sel.quota*100,100):0}%`,
                       background:`linear-gradient(90deg,${sel.rb.light},${sel.rb.dark})`}}/>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-[11px] text-slate-500 font-semibold">คงเหลือ</span>
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-[11px] text-slate-500 font-semibold shrink-0">คงเหลือ</span>
                   <span className="text-[13px] font-black font-mono text-emerald-600">{(sel.quota-sel.spent)>=1000000?`฿${((sel.quota-sel.spent)/1000000).toFixed(2)}M`:(sel.quota-sel.spent)>=1000?`฿${((sel.quota-sel.spent)/1000).toFixed(1)}K`:`฿${(sel.quota-sel.spent).toLocaleString()}`}</span>
                 </div>
               </div>
             </div>
           ) : (
-            <div>
+            <div className="w-full">
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">งบรวมทั้งหมด</p>
-              <p className="font-black font-mono text-slate-800 mb-1" style={{fontSize: totalBudget >= 1000000 ? '16px' : totalBudget >= 100000 ? '18px' : '24px'}}>฿{totalBudget.toLocaleString()}</p>
-              <p className="text-[10px] text-slate-400 mb-4">ใช้รวม {totalSpent>=1000000?`฿${(totalSpent/1000000).toFixed(1)}M`:totalSpent>=1000?`฿${(totalSpent/1000).toFixed(1)}K`:`฿${totalSpent.toLocaleString()}`} ({totalBudget>0?Math.round(totalSpent/totalBudget*100):0}%)</p>
-              <div className="space-y-2">
+              <p className="font-black font-mono text-slate-800 mb-1" style={{fontSize: totalBudget >= 1000000 ? '16px' : totalBudget >= 100000 ? '18px' : '22px'}}>฿{totalBudget.toLocaleString()}</p>
+              <p className="text-[10px] text-slate-400 mb-3">ใช้รวม {totalSpent>=1000000?`฿${(totalSpent/1000000).toFixed(1)}M`:totalSpent>=1000?`฿${(totalSpent/1000).toFixed(1)}K`:`฿${totalSpent.toLocaleString()}`} ({totalBudget>0?Math.round(totalSpent/totalBudget*100):0}%)</p>
+              <div className="space-y-1.5">
                 {spentSlices.map(d=>{
                   const spentPct = totalBudget>0 ? Math.round(d.spent/totalBudget*100) : 0;
                   return (
-                    <div key={d.id} className="flex items-center gap-2.5 cursor-pointer py-1 px-2 rounded-[10px] hover:bg-slate-50 transition-all"
+                    <div key={d.id} className="flex items-center gap-2 cursor-pointer py-1 px-2 rounded-[10px] hover:bg-slate-50 transition-all"
                       onClick={()=>setSelectedDept(d.id)}>
                       <span className="w-3 h-3 rounded-full shrink-0 shadow-sm"
                         style={{background:`linear-gradient(135deg,${d.rb.light},${d.rb.dark})`}}/>
-                      <span className="text-[12px] font-semibold text-slate-700 flex-1 truncate">{d.name}</span>
+                      <span className="text-[11px] font-semibold text-slate-700 flex-1 truncate">{d.name}</span>
                       <span className="text-[12px] font-black font-mono shrink-0" style={{color:d.rb.solid}}>
                         {spentPct}%
                       </span>
@@ -763,7 +763,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
                   );
                 })}
               </div>
-              <p className="text-[9px] text-slate-400 mt-3">* % = spent ÷ งบรวม · สีในวง = ยอดที่ใช้จริง · พื้นเทา = ยังไม่ได้ใช้ · กดสีเพื่อดูรายละเอียด</p>
+              <p className="text-[9px] text-slate-400 mt-2">* กดสีเพื่อดูรายละเอียด</p>
             </div>
           )}
         </div>
@@ -789,7 +789,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
 
       {/* Row 1: Pie + Pending */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <div className="lg:col-span-3 bg-white border border-slate-100 rounded-[22px] p-5 shadow-sm">
+        <div className="lg:col-span-3 bg-white border border-slate-100 rounded-[22px] p-4 sm:p-5 shadow-sm overflow-hidden">
           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">📊 ภาพรวมงบประมาณทุกแผนก</p>
           {totalBudget===0
             ? <p className="text-[12px] text-slate-300 text-center py-8">ยังไม่มีการตั้งงบประมาณ</p>
@@ -832,7 +832,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">📦 สินค้าคงคลัง</p>
           <button onClick={()=>goTo('inventory')} className="text-[10px] font-bold text-[#f56522] hover:underline">ดูทั้งหมด →</button>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2" style={{gridTemplateColumns:'repeat(auto-fill,minmax(100px,1fr))'}}>
           {products.length===0
             ? <p className="text-[11px] text-slate-300 col-span-6 text-center py-4">ไม่มีสินค้า</p>
             : [...products].sort((a,b)=>a.stock-b.stock).map(p=>{
