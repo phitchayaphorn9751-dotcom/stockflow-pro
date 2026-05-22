@@ -792,16 +792,36 @@ export const EditUserModal = ({ show, editUser, departments, allUsers, onClose, 
 // POS Item Qty Modal
 // ============================================
 export const PosItemModal = ({ posItemModal, onClose, onUpdateQty, onSetQty, onConfirm, lang }) => {
+  const [imgIdx, setImgIdx] = React.useState(0);
+  React.useEffect(() => { setImgIdx(0); }, [posItemModal.product?.id]);
   if (!posItemModal.isOpen || !posItemModal.product) return null;
   const p = posItemModal.product;
+  const imgs = p.images?.length > 0 ? p.images : (p.imageUrl ? [p.imageUrl] : []);
   return (
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-[110] p-4 animate-in fade-in" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="bg-white w-full max-w-sm rounded-[28px] shadow-2xl overflow-hidden">
         <div className="relative bg-gradient-to-br from-orange-50 to-slate-50 px-6 pt-7 pb-5 text-center">
           <button onClick={onClose} className="absolute top-4 right-4 p-2 bg-white/80 hover:bg-white rounded-full text-slate-400 shadow-sm"><X size={16} /></button>
-          <div className="w-16 h-16 rounded-[16px] overflow-hidden mx-auto mb-3 shadow-md border-2 border-white">
-            {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-orange-100 flex items-center justify-center"><Package size={28} className="text-[#f56522]" /></div>}
+          {/* Gallery */}
+          <div className="relative w-24 h-24 rounded-[16px] overflow-hidden mx-auto mb-3 shadow-md border-2 border-white">
+            {imgs.length > 0
+              ? <img src={imgs[imgIdx]} className="w-full h-full object-cover"/>
+              : <div className="w-full h-full bg-orange-100 flex items-center justify-center"><Package size={28} className="text-[#f56522]"/></div>}
+            {imgs.length > 1 && (
+              <>
+                <button onClick={() => setImgIdx(i => (i-1+imgs.length)%imgs.length)}
+                  className="absolute left-0.5 top-1/2 -translate-y-1/2 w-5 h-5 bg-black/40 hover:bg-black/60 rounded-full flex items-center justify-center text-white text-[10px]">‹</button>
+                <button onClick={() => setImgIdx(i => (i+1)%imgs.length)}
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 w-5 h-5 bg-black/40 hover:bg-black/60 rounded-full flex items-center justify-center text-white text-[10px]">›</button>
+              </>
+            )}
           </div>
+          {/* dots */}
+          {imgs.length > 1 && (
+            <div className="flex justify-center gap-1 mb-2">
+              {imgs.map((_,i) => <span key={i} className={`w-1.5 h-1.5 rounded-full transition-all ${i===imgIdx?'bg-[#f56522]':'bg-slate-200'}`}/>)}
+            </div>
+          )}
           <h3 className="font-bold text-[16px] text-slate-800 mb-1">{p.name}</h3>
           <div className="flex items-center justify-center gap-2 text-[12px]">
             <span className="font-bold font-mono text-[#f56522]">฿{(p.price || 0).toLocaleString()} / {p.unit}</span>
@@ -838,10 +858,134 @@ export const PosItemModal = ({ posItemModal, onClose, onUpdateQty, onSetQty, onC
 // Add Product Modal
 // ============================================
 export const AddProductModal = ({ show, onClose, onSave, t, lang }) => {
-  const [imgBase64, setImgBase64] = React.useState('');
-  const [imgPreview, setImgPreview] = React.useState('');
+  const MAX_IMGS = 3;
+  const [images, setImages] = React.useState([]); // [{b64, preview}]
   const [imgError, setImgError] = React.useState('');
   const fileRef = React.useRef();
+
+  const compressFile = (file) => new Promise((res, rej) => {
+    if (!file.type.startsWith('image/')) { rej('กรุณาเลือกไฟล์รูปภาพเท่านั้น'); return; }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX = 600;
+        let w = img.width, h = img.height;
+        if (w > MAX || h > MAX) {
+          if (w > h) { h = Math.round(h * MAX / w); w = MAX; }
+          else { w = Math.round(w * MAX / h); h = MAX; }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        const b64 = canvas.toDataURL('image/jpeg', 0.75);
+        const kb = Math.round(b64.length * 0.75 / 1024);
+        if (kb > 500) { rej(`รูปใหญ่เกินไป (${kb}KB)`); return; }
+        res(b64);
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  const handleFiles = async (e) => {
+    const files = Array.from(e.target.files);
+    if (!files.length) return;
+    const remaining = MAX_IMGS - images.length;
+    if (remaining <= 0) { setImgError(`เพิ่มได้สูงสุด ${MAX_IMGS} รูป`); return; }
+    setImgError('');
+    const toProcess = files.slice(0, remaining);
+    const results = [];
+    for (const file of toProcess) {
+      try {
+        const b64 = await compressFile(file);
+        results.push({ b64, preview: b64 });
+      } catch (err) { setImgError(String(err)); }
+    }
+    setImages(prev => [...prev, ...results]);
+    if (fileRef.current) fileRef.current.value = '';
+  };
+
+  const removeImg = (idx) => setImages(prev => prev.filter((_,i) => i !== idx));
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onSave(e, images.map(i => i.b64));
+  };
+
+  const handleClose = () => { setImages([]); setImgError(''); onClose(); };
+
+  if (!show) return null;
+  return (
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[100] p-0 sm:p-6 animate-in fade-in">
+      <div className="bg-white w-full sm:rounded-[28px] p-6 sm:p-8 sm:max-w-lg shadow-2xl relative text-slate-800 max-h-[92vh] overflow-y-auto custom-scrollbar">
+        <div className="flex justify-between items-center mb-6">
+          <h3 className="text-[18px] font-bold flex items-center gap-2"><Package className="text-[#f56522]" /> {t.addProductTitle}</h3>
+          <button onClick={handleClose} className="p-2 hover:bg-slate-50 rounded-xl text-slate-400 transition-all"><X size={22} /></button>
+        </div>
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="space-y-2">
+            <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ชื่อพัสดุ' : 'Item Name'} <span className="text-rose-400">*</span></label>
+            <input name="name" required placeholder={t.productNamePlaceholder} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] outline-none focus:border-[#f56522] transition-all text-slate-800" />
+          </div>
+
+          {/* รูปภาพ — สูงสุด 3 รูป */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="block text-[12px] font-semibold text-slate-500">
+                {lang === 'th' ? 'รูปภาพสินค้า (สูงสุด 3 รูป)' : 'Product images (max 3)'}
+              </label>
+              <span className="text-[11px] text-slate-400">{images.length}/{MAX_IMGS}</span>
+            </div>
+
+            {/* grid รูปที่เพิ่มแล้ว + slot เพิ่ม */}
+            <div className="grid grid-cols-3 gap-2">
+              {images.map((img, idx) => (
+                <div key={idx} className="relative aspect-square rounded-[12px] overflow-hidden border border-slate-200 group">
+                  <img src={img.preview} className="w-full h-full object-cover"/>
+                  {idx === 0 && <span className="absolute bottom-1 left-1 bg-[#f56522] text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">หลัก</span>}
+                  <button type="button" onClick={() => removeImg(idx)}
+                    className="absolute top-1 right-1 w-5 h-5 bg-black/60 hover:bg-red-500 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all">
+                    <X size={10} className="text-white"/>
+                  </button>
+                </div>
+              ))}
+              {images.length < MAX_IMGS && (
+                <div onClick={() => fileRef.current?.click()}
+                  className="aspect-square rounded-[12px] border-2 border-dashed border-slate-200 hover:border-[#f56522] flex flex-col items-center justify-center cursor-pointer transition-all bg-slate-50 hover:bg-orange-50">
+                  <Upload size={18} className="text-slate-300 mb-1"/>
+                  <span className="text-[10px] text-slate-400">{lang === 'th' ? 'เพิ่มรูป' : 'Add'}</span>
+                </div>
+              )}
+            </div>
+
+            <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={handleFiles}/>
+            {imgError && <p className="text-[11px] text-rose-500">{imgError}</p>}
+            {images.length > 0 && <p className="text-[11px] text-slate-400">รูปแรก = รูปหลักที่แสดงในการ์ดสินค้า · กด × เพื่อลบ</p>}
+          </div>
+
+          <div className="grid grid-cols-3 gap-4">
+            <div className="space-y-2">
+              <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'หน่วยนับ' : 'Unit'} <span className="text-rose-400">*</span></label>
+              <input name="unit" required placeholder={lang === 'th' ? 'เช่น ชิ้น' : 'e.g. piece'} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] outline-none focus:border-[#f56522] transition-all text-slate-800" />
+            </div>
+            <div className="space-y-2">
+              <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ราคา/หน่วย (฿)' : 'Price/unit (฿)'} <span className="text-rose-400">*</span></label>
+              <input name="price" type="number" step="0.01" min="0" required placeholder="0.00" className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
+            </div>
+            <div className="space-y-2">
+              <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'จำนวนเริ่มต้น' : 'Initial Stock'} <span className="text-rose-400">*</span></label>
+              <input name="stock" type="number" min="0" defaultValue="0" required className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
+            </div>
+          </div>
+          <button type="submit" className="w-full bg-slate-900 hover:bg-[#f56522] py-4 rounded-[16px] font-bold text-white text-[14px] transition-all mt-4 shadow-lg active:scale-95 flex items-center justify-center gap-2">
+            <Save size={18} /> {t.saveBtn}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+};
 
   const handleFile = (e) => {
     const file = e.target.files[0];
@@ -944,7 +1088,7 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang }) => {
       </div>
     </div>
   );
-};
+
 
 // ============================================
 // Create User Modal
