@@ -1089,7 +1089,6 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang }) => {
     </div>
   );
 
-
 // ============================================
 // Create User Modal
 // ============================================
