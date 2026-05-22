@@ -749,7 +749,7 @@ const App = () => {
     } catch { return `PRD-${Date.now().toString().slice(-4)}`; }
   };
 
-  const handleSaveProduct = async (e) => {
+  const handleSaveProduct = async (e, imgBase64 = '') => {
     e.preventDefault();
     const fd = new FormData(e.target);
     try {
@@ -759,7 +759,7 @@ const App = () => {
 
       await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'products'), {
         productCode, name: fd.get('name'), price,
-        unit: fd.get('unit'), imageUrl: fd.get('imageUrl') || '',
+        unit: fd.get('unit'), imageUrl: imgBase64 || fd.get('imageUrl') || '',
         stock, updatedAt: serverTimestamp()
       });
 
