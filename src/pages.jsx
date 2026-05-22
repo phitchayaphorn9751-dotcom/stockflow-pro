@@ -782,9 +782,6 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           </h3>
           <p className="text-[12px] font-bold text-slate-400 mt-1">{t.realtimeOverview}</p>
         </div>
-        <button onClick={onExport} className="bg-white border border-slate-200 text-slate-600 hover:text-slate-900 px-5 py-3 rounded-[14px] font-black text-[11px] uppercase tracking-widest shadow-sm flex items-center gap-2 transition-all active:scale-95 shrink-0">
-          <Download size={14}/> {t.exportCSV}
-        </button>
       </div>
 
       {/* Row 1: Pie + Pending */}

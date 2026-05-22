@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 
 // Config & utils
 import { translations, APP_ID, EMAILJS_TEMPLATE_ADMIN, EMAILJS_TEMPLATE_USER, sendEmail } from './config';
-import { buildCSV, downloadCSV, printOrder, printReport } from './utils';
+import { buildCSV, printOrder, printReport } from './utils';
 
 // Hooks
 import { useUI, useFirebase, useAppData } from './hooks';
@@ -17,7 +17,7 @@ import { Sidebar, Header, MobileBottomNav, CartSidebar } from './layout';
 // Modals
 import {
   OrderDetailModal, RejectModal, CartSummaryModal, PosItemModal,
-  AddProductModal, CreateUserModal, ExportModal, DeptModal, EditUserModal
+  AddProductModal, CreateUserModal, DeptModal, EditUserModal
 } from './modals';
 
 // Pages
@@ -98,7 +98,6 @@ const App = () => {
   }, [activeTab, pendingOrderToOpen]);
 
   const [showSummaryModal, setShowSummaryModal] = useState(false);
-  const [showExportModal, setShowExportModal] = useState(false);
   const [newUserModalOpen, setNewUserModalOpen] = useState(false);
   const [deptModalOpen, setDeptModalOpen] = useState(false);
   const [editDept, setEditDept] = useState(null);
@@ -1008,27 +1007,6 @@ const App = () => {
     catch (e) { showToast(e.message, 'error'); }
   };
 
-  // ============================================
-  // Export / Download
-  // ============================================
-  const handleDownloadReport = () => {
-    const myReqs = requests.filter(r => r.requesterId === user?.uid);
-    if (myReqs.length === 0) { showToast(lang === 'th' ? 'ยังไม่มีข้อมูลการเบิกพัสดุ' : 'No requisition data yet.', 'error'); return; }
-    const csv = buildCSV(myReqs, lang, departments);
-    downloadCSV(csv, `Report_${departments[userData?.dept]?.name || userData?.dept || 'user'}_${new Date().toISOString().slice(0, 10)}.csv`);
-    showToast(lang === 'th' ? 'ดาวน์โหลดรายงานสำเร็จ' : 'Report downloaded!', 'success');
-  };
-
-  const doAdminExport = (deptId) => {
-    const filtered = deptId === 'all' ? requests : requests.filter(r => r.dept === deptId);
-    if (filtered.length === 0) { showToast(lang === 'th' ? 'ไม่มีข้อมูลของแผนกนี้' : 'No data for this dept.', 'error'); return; }
-    const csv = buildCSV(filtered, lang, departments);
-    const deptLabel = deptId === 'all' ? 'AllDepts' : (departments[deptId]?.name || deptId).replace(/\s+/g, '_');
-    downloadCSV(csv, `Report_${deptLabel}_${new Date().toISOString().slice(0, 10)}.csv`);
-    setShowExportModal(false);
-    showToast(lang === 'th' ? 'ดาวน์โหลดรายงานสำเร็จ' : 'Report downloaded!', 'success');
-  };
-
   const getTabTitle = () => {
     if (activeTab === 'dashboard') return isAdmin ? t.controlCenter : t.overview;
     if (activeTab === 'mybudget') return lang === 'th' ? 'งบประมาณและการเบิกของฉัน' : 'My Budget & Requisitions';
@@ -1078,10 +1056,10 @@ const App = () => {
 
           <div className="flex-1 overflow-y-auto px-4 lg:px-12 py-4 lg:py-6 pb-20 lg:pb-6 custom-scrollbar">
             {activeTab === 'dashboard' && isAdmin && (
-              <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} sales={sales} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} onExport={() => setShowExportModal(true)} db={db} APP_ID={APP_ID} firestoreDoc={firestoreDoc} onSnapshot={fbFunctions.onSnapshot} />
+              <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} sales={sales} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} db={db} APP_ID={APP_ID} firestoreDoc={firestoreDoc} onSnapshot={fbFunctions.onSnapshot} />
             )}
             {((activeTab === 'dashboard' && !isAdmin) || activeTab === 'mybudget') && (
-              <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} onDownload={handleDownloadReport} user={user} sales={sales} procurementPlan={procurementPlan} products={products} yearlyQuotas={yearlyQuotas} currentYearKey={currentYearKey} setRequestFilter={setRequestFilter} />
+              <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} user={user} sales={sales} procurementPlan={procurementPlan} products={products} yearlyQuotas={yearlyQuotas} currentYearKey={currentYearKey} setRequestFilter={setRequestFilter} />
             )}
             {activeTab === 'catalog' && (
               <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} />
@@ -1157,7 +1135,6 @@ const App = () => {
       <PosItemModal posItemModal={posItemModal} onClose={closePosModal} onUpdateQty={(d) => setPosItemModal(prev => { let q = (prev.qty || 1) + d; if (q < 1) q = 1; if (q > prev.product.stock) q = prev.product.stock; return { ...prev, qty: q }; })} onSetQty={(v) => setPosItemModal(prev => ({ ...prev, qty: v }))} onConfirm={confirmPosModal} lang={lang} />
       <AddProductModal show={modalOpen} onClose={() => setModalOpen(false)} onSave={handleSaveProduct} t={t} lang={lang} />
       <CreateUserModal show={newUserModalOpen} onClose={() => setNewUserModalOpen(false)} onSave={handleCreateUser} processing={processing} t={t} departments={departments} />
-      <ExportModal show={showExportModal} onClose={() => setShowExportModal(false)} departments={departments} requests={requests} onExport={doAdminExport} lang={lang} />
       <EditUserModal show={editUserModal.open} editUser={editUserModal.user} departments={departments} allUsers={allUsers} onClose={() => setEditUserModal({ open: false, user: null })} onSave={handleEditUser} processing={processing} lang={lang} />
       <DeptModal show={deptModalOpen} editDept={editDept} onClose={() => { setDeptModalOpen(false); setEditDept(null); }} onSave={handleSaveDept} lang={lang} />
 
