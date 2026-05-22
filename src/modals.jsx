@@ -472,7 +472,13 @@ export const CartSummaryModal = ({
 
   const filteredSuggestions = React.useMemo(() => [...new Set(projectSuggestions || [])].sort(), [projectSuggestions]);
 
-  if (!show) return null;
+  // reset เฉพาะตอน submit สำเร็จ ไม่ reset ตอนปิด modal
+  const handleClose = () => { onClose(); };
+
+  // ซ่อน modal โดยไม่ unmount (ป้องกัน state หาย)
+  if (!show) return (
+    <div style={{display:'none'}} aria-hidden="true"/>
+  );
 
   // admin self หรือ sale → บังคับ category+project
   // non-admin self → แค่ note ไม่บังคับ
@@ -488,6 +494,8 @@ export const CartSummaryModal = ({
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
     setErrors({});
     onSubmit({ projectName: projectName.trim() || note.trim(), category, buyerName: buyerName.trim(), note: note.trim() });
+    // reset หลัง submit
+    setCategory(''); setProjectName(''); setBuyerName(''); setNote(''); setErrors({});
   };
 
   return (
@@ -501,7 +509,7 @@ export const CartSummaryModal = ({
               : isProxy ? (lang === 'th' ? 'สรุปใบเบิกแทน' : 'Proxy Requisition')
               : (lang === 'th' ? 'สรุปใบเบิกพัสดุ' : 'Requisition Summary')}
           </h3>
-          <button onClick={onClose} className="p-2 hover:bg-slate-50 rounded-xl text-slate-400"><X size={22} /></button>
+          <button onClick={handleClose} className="p-2 hover:bg-slate-50 rounded-xl text-slate-400"><X size={22} /></button>
         </div>
 
         <div className="overflow-y-auto custom-scrollbar flex-1 px-7 space-y-4">
@@ -625,7 +633,7 @@ export const CartSummaryModal = ({
             <span className="text-[16px] font-black font-mono text-slate-700">฿{cartTotalAmount.toLocaleString()}</span>
           </div>
           <div className="flex gap-3">
-            <button onClick={onClose} className="flex-1 py-4 rounded-[14px] font-black text-slate-400 bg-slate-50 hover:bg-slate-100 text-[12px] uppercase tracking-widest transition-all">
+            <button onClick={handleClose} className="flex-1 py-4 rounded-[14px] font-black text-slate-400 bg-slate-50 hover:bg-slate-100 text-[12px] uppercase tracking-widest transition-all">
               {lang === 'th' ? 'กลับไปแก้ไข' : 'Back'}
             </button>
             <button onClick={handleSubmit} disabled={processing}
