@@ -203,12 +203,6 @@ export const RequestPage = ({
                   {errors.proxy && <p className="text-[11px] text-rose-500 mt-1">{errors.proxy}</p>}
                 </div>
               </div>
-              <div>
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'หมายเหตุ (ถ้ามี)' : 'Note (optional)'}</label>
-                <input type="text" value={note} onChange={e => setNote(e.target.value)}
-                  placeholder={lang === 'th' ? 'หมายเหตุเพิ่มเติม...' : 'Additional note...'}
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-[12px] text-[13px] font-semibold outline-none focus:border-[#f56522] transition-all" />
-              </div>
             </div>
           )}
 
