@@ -388,7 +388,61 @@ const ProcurementPlanPage = ({
                 );
               })}
 
-              {/* footer */}
+              {/* แถวรวมจำนวนชิ้นแต่ละเดือน — แผน */}
+              <tr style={{ background:'#eff6ff', borderTop:'2px solid #bfdbfe' }}>
+                <td style={{ padding:'10px 12px 10px 20px' }}>
+                  <p style={{ fontSize:10, fontWeight:800, color:'#1d4ed8', margin:'0 0 2px', textTransform:'uppercase', letterSpacing:'.07em' }}>รวมแผน</p>
+                  <p style={{ fontSize:9, fontWeight:600, color:'#60a5fa', margin:0 }}>ทุกชิ้น/เดือน</p>
+                </td>
+                {MONTHS_TH.map((_, midx) => {
+                  const total = products.reduce((s,p)=>s+getValue(p.id,midx),0);
+                  const isCur = midx === currentMonth && selectedYear === String(currentYear);
+                  return (
+                    <td key={midx} style={{ padding:'8px 3px', textAlign:'center', background:isCur?'#dbeafe':'#eff6ff' }}>
+                      <span style={{ fontSize:13, fontWeight:900, color:total>0?'#1d4ed8':'#cbd5e1', fontFamily:'monospace' }}>
+                        {total>0?total:'—'}
+                      </span>
+                    </td>
+                  );
+                })}
+                <td style={{ padding:'10px 14px', borderLeft:'2px solid #bfdbfe', background:'#dbeafe', textAlign:'center' }}>
+                  <span style={{ fontSize:14, fontWeight:900, color:'#1d4ed8', fontFamily:'monospace' }}>
+                    {products.reduce((s,p)=>s+rowPlanTotal(p.id),0)}
+                  </span>
+                  <p style={{ fontSize:9, color:'#60a5fa', margin:'2px 0 0', fontWeight:600 }}>ชิ้น</p>
+                </td>
+              </tr>
+
+              {/* แถวรวมจำนวนชิ้นแต่ละเดือน — จริง */}
+              <tr style={{ background:'#fff7ed', borderBottom:'2px solid #fed7aa' }}>
+                <td style={{ padding:'10px 12px 10px 20px' }}>
+                  <p style={{ fontSize:10, fontWeight:800, color:'#f56522', margin:'0 0 2px', textTransform:'uppercase', letterSpacing:'.07em' }}>รวมจริง</p>
+                  <p style={{ fontSize:9, fontWeight:600, color:'#fdba74', margin:0 }}>ทุกชิ้น/เดือน</p>
+                </td>
+                {MONTHS_TH.map((_, midx) => {
+                  const total  = products.reduce((s,p)=>s+getActual(p.id,midx),0);
+                  const plan   = products.reduce((s,p)=>s+getValue(p.id,midx),0);
+                  const isCur  = midx === currentMonth && selectedYear === String(currentYear);
+                  const isPast = midx < currentMonth && selectedYear === String(currentYear);
+                  const show   = isPast || isCur;
+                  const color  = total>plan?'#ef4444':total<plan&&total>0?'#10b981':'#f56522';
+                  return (
+                    <td key={midx} style={{ padding:'8px 3px', textAlign:'center', background:isCur?'#ffedd5':'#fff7ed' }}>
+                      <span style={{ fontSize:13, fontWeight:900, fontFamily:'monospace', color:show&&total>0?color:'#cbd5e1' }}>
+                        {show ? (total>0?total:'—') : '·'}
+                      </span>
+                    </td>
+                  );
+                })}
+                <td style={{ padding:'10px 14px', borderLeft:'2px solid #fed7aa', background:'#ffedd5', textAlign:'center' }}>
+                  <span style={{ fontSize:14, fontWeight:900, color:'#f56522', fontFamily:'monospace' }}>
+                    {products.reduce((s,p)=>s+rowActualTotal(p.id),0)}
+                  </span>
+                  <p style={{ fontSize:9, color:'#fdba74', margin:'2px 0 0', fontWeight:600 }}>ชิ้น</p>
+                </td>
+              </tr>
+
+              {/* footer งบ/เดือน */}
               <tr style={{ background:'#f8fafc', borderTop:'2px solid #e2e8f0' }}>
                 <td style={{ padding:'12px 12px 12px 20px' }}>
                   <p style={{ fontSize:11, fontWeight:800, color:'#64748b', margin:'0 0 2px', textTransform:'uppercase', letterSpacing:'.07em' }}>งบ/เดือน</p>

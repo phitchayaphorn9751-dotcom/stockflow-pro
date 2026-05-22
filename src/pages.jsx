@@ -450,6 +450,43 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
                     <td className="text-center px-2 py-3 font-black font-mono text-[12px] text-[#f56522]">{row.actualTotal>0?row.actualTotal:'—'}</td>
                   </tr>
                 ))}
+                {/* แถวรวมทุกชิ้นแต่ละเดือน */}
+                {procurementTable.length>0 && (()=>{
+                  const monthPlanTotals   = Array.from({length:12},(_,mi)=>procurementTable.reduce((s,r)=>s+r.planMonths[mi],0));
+                  const monthActualTotals = Array.from({length:12},(_,mi)=>procurementTable.reduce((s,r)=>s+r.actualMonths[mi],0));
+                  const grandPlan   = monthPlanTotals.reduce((s,v)=>s+v,0);
+                  const grandActual = monthActualTotals.reduce((s,v)=>s+v,0);
+                  return (
+                    <>
+                      {/* แผนรวม */}
+                      <tr className="bg-blue-50/40 border-t-2 border-blue-100">
+                        <td className="px-3 py-2.5 sticky left-0 bg-blue-50/40 w-[90px]">
+                          <div className="text-[10px] font-black text-blue-600 uppercase tracking-wide">รวมแผน</div>
+                          <div className="text-[9px] text-blue-400">ทุกชิ้น/เดือน</div>
+                        </td>
+                        {monthPlanTotals.map((v,mi)=>(
+                          <td key={mi} colSpan={2} className={`text-center px-1 py-2.5 font-black font-mono text-[12px] border-l border-blue-100 ${mi===currentMonth?'bg-blue-100/60':''} ${v>0?'text-blue-600':'text-slate-300'}`}>
+                            {v>0?v:'—'}
+                          </td>
+                        ))}
+                        <td colSpan={2} className="text-center px-2 py-2.5 font-black font-mono text-[13px] text-blue-700 border-l border-blue-200">{grandPlan>0?grandPlan:'—'}</td>
+                      </tr>
+                      {/* จริงรวม */}
+                      <tr className="bg-orange-50/40">
+                        <td className="px-3 py-2.5 sticky left-0 bg-orange-50/40 w-[90px]">
+                          <div className="text-[10px] font-black text-[#f56522] uppercase tracking-wide">รวมจริง</div>
+                          <div className="text-[9px] text-orange-300">ทุกชิ้น/เดือน</div>
+                        </td>
+                        {monthActualTotals.map((v,mi)=>(
+                          <td key={mi} colSpan={2} className={`text-center px-1 py-2.5 font-black font-mono text-[12px] border-l border-orange-100 ${mi===currentMonth?'bg-orange-100/60':''} ${v>0?'text-[#f56522]':'text-slate-300'}`}>
+                            {v>0?v:'—'}
+                          </td>
+                        ))}
+                        <td colSpan={2} className="text-center px-2 py-2.5 font-black font-mono text-[13px] text-[#f56522] border-l border-orange-200">{grandActual>0?grandActual:'—'}</td>
+                      </tr>
+                    </>
+                  );
+                })()}
               </tbody>
             </table>
           </div>
