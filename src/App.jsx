@@ -904,6 +904,31 @@ const App = () => {
           app_url: window.location.href,
         });
       }
+
+      // ── เช็คงบเกิน → ส่ง email แจ้ง Admin พิเศษ ──
+      const deptQuotaKey = `${requester.dept}_${currentYearKey}`;
+      const deptQuota = yearlyQuotas[deptQuotaKey]?.quota ?? departments[requester.dept]?.quota ?? 0;
+      const deptSpent = Object.values(requests)
+        .filter(r => r.dept === requester.dept && (r.status === 'APPROVED' || r.status === 'DISPATCHED'))
+        .reduce((s, r) => s + (r.totalPrice || 0), 0);
+      const overAmount = (deptSpent + cartTotalAmount) - deptQuota;
+      if (deptQuota > 0 && overAmount > 0) {
+        for (const admin of emailTargets) {
+          if (!admin.email) continue;
+          await sendEmail(EMAILJS_TEMPLATE_ADMIN, {
+            to_email: admin.email, to_name: admin.name || 'Admin',
+            requester_name: requester.name,
+            dept_name: departments[requester.dept]?.name || requester.dept,
+            items_list: orderItems.map(i => `${i.productName} ×${i.quantity}`).join('\n'),
+            items_rows: buildItemsRows(orderItems),
+            total_qty: orderItems.reduce((s, i) => s + (i.quantity || 0), 0).toString(),
+            total_price: cartTotalAmount.toLocaleString(),
+            request_date: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' }),
+            app_url: window.location.href,
+            status_text: `⚠️ ใบเบิกนี้เกินงบประมาณ ฿${overAmount.toLocaleString()} — งบคงเหลือก่อนเบิก: ฿${Math.max(0, deptQuota - deptSpent).toLocaleString()} — ยอดเบิกครั้งนี้: ฿${cartTotalAmount.toLocaleString()}`,
+          });
+        }
+      }
       setCart({}); setShowSummaryModal(false); setIsCartOpen(false); setActiveTab('requests');
       setProxyUser(null);
       showToast(lang === 'th' ? 'ส่งใบเบิกพัสดุสำเร็จ! รอการอนุมัติ' : 'Requisition submitted!', 'success');
