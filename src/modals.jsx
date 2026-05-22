@@ -177,7 +177,16 @@ export const OrderDetailModal = ({
         <div className={`px-6 py-4 flex justify-between items-center shrink-0 ${statusBg}`}>
           <div>
             <p className="text-white/75 text-[11px] font-semibold tracking-wide">{statusLabel}</p>
-            <p className="text-white font-black text-[18px] tracking-tight">Order #{order.id.substring(0, 8).toUpperCase()}</p>
+            <p className="text-white font-black text-[16px] tracking-tight">
+              {order.timestamp?.seconds
+                ? new Date(order.timestamp.seconds*1000).toLocaleDateString('th-TH',{day:'numeric',month:'long',year:'numeric'})
+                : '-'}
+            </p>
+            <p className="text-white/80 text-[12px] font-semibold">
+              {order.timestamp?.seconds
+                ? new Date(order.timestamp.seconds*1000).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'}) + ' น.'
+                : ''}
+            </p>
           </div>
           <button onClick={onClose} className="p-2 bg-white/20 hover:bg-white/30 rounded-full text-white transition-all"><X size={18} /></button>
         </div>
@@ -197,9 +206,12 @@ export const OrderDetailModal = ({
                 {order.orderedByAdmin && <p className="text-[10px] text-slate-500 font-semibold mt-0.5">เบิกแทนโดย {order.orderedByAdmin}</p>}
               </div>
               <div className="text-right shrink-0">
-                <p className="text-[10px] text-slate-400">{lang === 'th' ? 'วันที่' : 'Date'}</p>
+                <p className="text-[10px] text-slate-400">{lang === 'th' ? 'วันที่/เวลา' : 'Date/Time'}</p>
                 <p className="text-[12px] font-semibold text-slate-700 font-mono">
-                  {order.timestamp?.seconds ? new Date(order.timestamp.seconds * 1000).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { day: 'numeric', month: 'short' }) : '-'}
+                  {order.timestamp?.seconds ? new Date(order.timestamp.seconds * 1000).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : '-'}
+                </p>
+                <p className="text-[11px] text-slate-500 font-mono">
+                  {order.timestamp?.seconds ? new Date(order.timestamp.seconds * 1000).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.' : ''}
                 </p>
               </div>
             </div>
