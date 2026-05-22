@@ -625,6 +625,19 @@ export const CartSummaryModal = ({
               );
             })}
           </div>
+
+          {/* แสดงหมายเหตุที่พิมไว้ */}
+          {note.trim() && (
+            <div className="bg-amber-50 border border-amber-200 rounded-[12px] px-4 py-3 flex items-start gap-2.5">
+              <span className="text-amber-500 mt-0.5 shrink-0">📝</span>
+              <div>
+                <p className="text-[10px] font-black text-amber-600 uppercase tracking-widest mb-0.5">
+                  {lang === 'th' ? 'หมายเหตุ' : 'Note'}
+                </p>
+                <p className="text-[13px] font-semibold text-amber-800">{note.trim()}</p>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="px-7 pb-7 pt-4 shrink-0 border-t border-slate-100">
