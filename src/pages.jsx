@@ -852,20 +852,26 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
 
       {/* Section: ข้อมูลรายแผนก */}
       <div className="border-t-2 border-slate-100 pt-4">
-        <div className="flex items-center gap-3 mb-5">
-          <div className="w-1 h-6 bg-[#f56522] rounded-full"/>
-          <span className="text-[13px] font-black text-slate-800 uppercase tracking-widest">ข้อมูลรายแผนก</span>
-          <div className="flex gap-2 ml-auto">
-            <div className="relative">
+        <div className="mb-5">
+          {/* Header row */}
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-1 h-6 bg-[#f56522] rounded-full shrink-0"/>
+            <span className="text-[13px] font-black text-slate-800 uppercase tracking-widest">ข้อมูลรายแผนก</span>
+          </div>
+          {/* Filter row — แยกบรรทัดเพื่อให้ select พอดี */}
+          <div className="flex gap-2 flex-wrap">
+            {/* ปีเลือก */}
+            <div className="relative shrink-0">
               <select value={filterYear} onChange={e=>setFilterYear(e.target.value)}
-                className="text-[11px] font-bold border border-slate-200 rounded-[10px] px-3 py-1.5 bg-white outline-none focus:border-[#f56522] cursor-pointer appearance-none pr-6">
+                className="text-[11px] font-bold border border-slate-200 rounded-[10px] px-3 py-2 bg-white outline-none focus:border-[#f56522] cursor-pointer appearance-none pr-7">
                 {[currentYearKey, String(Number(currentYearKey)-1)].map(y=><option key={y}>{y}</option>)}
               </select>
               <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"/>
             </div>
-            <div className="relative">
+            {/* แผนกเลือก — ขยายเต็มความกว้างที่เหลือ */}
+            <div className="relative flex-1 min-w-0">
               <select value={filterDept} onChange={e=>setFilterDept(e.target.value)}
-                className="text-[11px] font-bold border border-slate-200 rounded-[10px] px-3 py-1.5 bg-white outline-none focus:border-[#f56522] cursor-pointer appearance-none pr-6">
+                className="w-full text-[11px] font-bold border border-slate-200 rounded-[10px] px-3 py-2 bg-white outline-none focus:border-[#f56522] cursor-pointer appearance-none pr-7 truncate">
                 {Object.entries(departments).map(([id,d])=><option key={id} value={id}>{d.name||id}</option>)}
               </select>
               <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"/>
