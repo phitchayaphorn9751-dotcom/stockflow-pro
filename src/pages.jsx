@@ -717,17 +717,20 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
                 </button>
               </div>
               <div className="space-y-2.5">
-                {[
-                  {l:'งบทั้งหมด',  v:`฿${sel.quota.toLocaleString()}`,  c:'#1e293b'},
-                  {l:'ใช้ไปแล้ว',  v:`฿${sel.spent.toLocaleString()}`,  c:sel.rb.solid},
+                {(()=>{
+                  const fmtB = v => v>=1000000?`฿${(v/1000000).toFixed(2)}M`:v>=1000?`฿${(v/1000).toFixed(1)}K`:`฿${v.toLocaleString()}`;
+                  return [
+                  {l:'งบทั้งหมด',  v:fmtB(sel.quota),  c:'#1e293b'},
+                  {l:'ใช้ไปแล้ว',  v:fmtB(sel.spent),  c:sel.rb.solid},
                   {l:'% ของงบรวม', v:`${totalBudget>0?Math.round(sel.spent/totalBudget*100):0}%`, c:sel.rb.solid},
                   {l:'% ที่ใช้',   v:`${sel.quota>0?Math.round(sel.spent/sel.quota*100):0}%`, c:sel.quota>0&&sel.spent/sel.quota>0.8?'#ef4444':sel.rb.solid},
-                ].map((x,i)=>(
-                  <div key={i} className="flex justify-between items-center">
-                    <span className="text-[11px] text-slate-500 font-semibold">{x.l}</span>
-                    <span className="text-[14px] font-black font-mono" style={{color:x.c}}>{x.v}</span>
-                  </div>
-                ))}
+                  ].map((x,i)=>(
+                    <div key={i} className="flex justify-between items-center">
+                      <span className="text-[11px] text-slate-500 font-semibold">{x.l}</span>
+                      <span className="text-[14px] font-black font-mono" style={{color:x.c}}>{x.v}</span>
+                    </div>
+                  ));
+                })()}
                 <div className="h-2 rounded-full overflow-hidden" style={{background:`${sel.rb.solid}20`}}>
                   <div className="h-full rounded-full transition-all duration-500"
                     style={{width:`${sel.quota>0?Math.min(sel.spent/sel.quota*100,100):0}%`,
@@ -735,15 +738,15 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-[11px] text-slate-500 font-semibold">คงเหลือ</span>
-                  <span className="text-[13px] font-black font-mono text-emerald-600">฿{(sel.quota-sel.spent).toLocaleString()}</span>
+                  <span className="text-[13px] font-black font-mono text-emerald-600">{(sel.quota-sel.spent)>=1000000?`฿${((sel.quota-sel.spent)/1000000).toFixed(2)}M`:(sel.quota-sel.spent)>=1000?`฿${((sel.quota-sel.spent)/1000).toFixed(1)}K`:`฿${(sel.quota-sel.spent).toLocaleString()}`}</span>
                 </div>
               </div>
             </div>
           ) : (
             <div>
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">งบรวมทั้งหมด</p>
-              <p className="text-[24px] font-black font-mono text-slate-800 mb-1">฿{totalBudget.toLocaleString()}</p>
-              <p className="text-[10px] text-slate-400 mb-4">ใช้รวม ฿{totalSpent.toLocaleString()} ({totalBudget>0?Math.round(totalSpent/totalBudget*100):0}%)</p>
+              <p className="font-black font-mono text-slate-800 mb-1" style={{fontSize: totalBudget >= 1000000 ? '16px' : totalBudget >= 100000 ? '18px' : '24px'}}>฿{totalBudget.toLocaleString()}</p>
+              <p className="text-[10px] text-slate-400 mb-4">ใช้รวม {totalSpent>=1000000?`฿${(totalSpent/1000000).toFixed(1)}M`:totalSpent>=1000?`฿${(totalSpent/1000).toFixed(1)}K`:`฿${totalSpent.toLocaleString()}`} ({totalBudget>0?Math.round(totalSpent/totalBudget*100):0}%)</p>
               <div className="space-y-2">
                 {spentSlices.map(d=>{
                   const spentPct = totalBudget>0 ? Math.round(d.spent/totalBudget*100) : 0;
