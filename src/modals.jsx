@@ -202,6 +202,15 @@ export const OrderDetailModal = ({
                 <p className="text-[12px] text-slate-500">{departments[order.dept]?.name || order.dept}</p>
                 {order.projectName && <p className="text-[11px] font-semibold text-[#f56522] mt-0.5 flex items-center gap-1">📋 {order.projectName}</p>}
                 {order.orderedByAdmin && <p className="text-[10px] text-slate-500 font-semibold mt-0.5">เบิกแทนโดย {order.orderedByAdmin}</p>}
+                {order.isOverBudget && (
+                  <div className="mt-1.5 flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] bg-rose-50 border border-rose-200">
+                    <span className="text-rose-500 text-[13px]">⚠</span>
+                    <div>
+                      <p className="text-[11px] font-black text-rose-600">ใบเบิกนี้เกินงบประมาณ</p>
+                      {order.overBudgetAmount > 0 && <p className="text-[10px] text-rose-400 font-mono">เกิน ฿{order.overBudgetAmount.toLocaleString()}</p>}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 

@@ -870,6 +870,15 @@ const App = () => {
         email: user.email,
         uid: user.uid,
       };
+      // ── เช็คงบเกินก่อน addDoc ──
+      const deptQKey = `${requester.dept}_${currentYearKey}`;
+      const deptQ = yearlyQuotas[deptQKey]?.quota ?? departments[requester.dept]?.quota ?? 0;
+      const deptSpentSoFar = requests
+        .filter(r => r.dept === requester.dept && (r.status === 'APPROVED' || r.status === 'DISPATCHED'))
+        .reduce((s, r) => s + (r.totalPrice || 0), 0);
+      const overAmt = deptQ > 0 ? Math.max(0, (deptSpentSoFar + cartTotalAmount) - deptQ) : 0;
+      const isOverBudget = overAmt > 0;
+
       await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'requests'), {
         items: orderItems, totalItems: cartItemCount, totalPrice: cartTotalAmount,
         dept: requester.dept,
@@ -880,6 +889,8 @@ const App = () => {
         projectName: projectName || '',
         category: category || '',
         status: 'pending',
+        isOverBudget,
+        overBudgetAmount: isOverBudget ? overAmt : 0,
         timestamp: serverTimestamp(),
       });
       const sharedAdminEmail = appSettings?.sharedAdminEmail;
