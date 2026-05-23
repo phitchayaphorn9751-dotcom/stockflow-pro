@@ -760,6 +760,7 @@ const App = () => {
       await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'products'), {
         productCode, name: fd.get('name'), price,
         unit: fd.get('unit'), imageUrl: images[0] || fd.get('imageUrl') || '', images: images.length > 0 ? images : [],
+        description: fd.get('description') || '',
         stock, updatedAt: serverTimestamp()
       });
 

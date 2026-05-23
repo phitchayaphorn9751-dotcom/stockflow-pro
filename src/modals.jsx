@@ -823,6 +823,7 @@ export const PosItemModal = ({ posItemModal, onClose, onUpdateQty, onSetQty, onC
             </div>
           )}
           <h3 className="font-bold text-[16px] text-slate-800 mb-1">{p.name}</h3>
+          {p.description && <p className="text-[12px] text-slate-500 mb-1 px-2 leading-relaxed">{p.description}</p>}
           <div className="flex items-center justify-center gap-2 text-[12px]">
             <span className="font-bold font-mono text-[#f56522]">฿{(p.price || 0).toLocaleString()} / {p.unit}</span>
             <span className="text-slate-300">·</span>
@@ -962,6 +963,12 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang }) => {
             <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={handleFiles}/>
             {imgError && <p className="text-[11px] text-rose-500">{imgError}</p>}
             {images.length > 0 && <p className="text-[11px] text-slate-400">รูปแรก = รูปหลักที่แสดงในการ์ดสินค้า · กด × เพื่อลบ</p>}
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'รายละเอียดสินค้า (ไม่บังคับ)' : 'Description (optional)'}</label>
+            <textarea name="description" rows={3} placeholder={lang === 'th' ? 'เช่น สี, ขนาด, วัสดุ, หมายเหตุเพิ่มเติม...' : 'e.g. color, size, material...'}
+              className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3 text-[13px] outline-none focus:border-[#f56522] transition-all text-slate-800 resize-none leading-relaxed"/>
           </div>
 
           <div className="grid grid-cols-3 gap-4">

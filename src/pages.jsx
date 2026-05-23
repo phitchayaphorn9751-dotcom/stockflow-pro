@@ -1257,7 +1257,8 @@ export const Catalog = ({ products, cart, posSearch, setPosSearch, remainingBudg
           {p.images?.length > 1 && <span className="absolute bottom-1 right-1 bg-black/50 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">{p.images.length} รูป</span>}
         </div>
         <div className="flex-1 flex flex-col">
-          <p className="font-semibold text-[13px] text-slate-800 leading-snug line-clamp-2 mb-3">{p.name}</p>
+          <p className="font-semibold text-[13px] text-slate-800 leading-snug line-clamp-2 mb-1">{p.name}</p>
+          {p.description && <p className="text-[11px] text-slate-400 line-clamp-2 mb-2 leading-relaxed">{p.description}</p>}
           <div className="mt-auto flex items-end justify-between gap-1 pt-2 border-t border-slate-100">
             <div><p className="text-[10px] text-slate-400 mb-0.5">{lang === 'th' ? 'ราคา/หน่วย' : 'Price/unit'}</p><p className="text-[14px] font-bold font-mono text-[#f56522]">฿{(p.price || 0).toLocaleString()}</p></div>
             <span className={`text-[10px] font-semibold px-2 py-1 rounded-lg shrink-0 ${isOut ? 'bg-rose-50 text-rose-500' : p.stock < 10 ? 'bg-orange-50 text-orange-500' : 'bg-emerald-50 text-emerald-600'}`}>
