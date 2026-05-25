@@ -12,7 +12,7 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
   const [selDept, setSelDept] = useState('');
   const [amount, setAmount] = useState('');
   const [editBudgetDL, setEditBudgetDL] = useState(false);
-  const [showAllYears, setShowAllYears] = useState(false);
+  const [viewYear, setViewYear] = useState('');
 
   const currentYear = Number(currentYearKey);
   // ใช้ปีงบประมาณปัจจุบันเสมอ ไม่ต้องเลือก
@@ -26,6 +26,11 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
     const ys = procurementSettings?.[selYear] || procurementSettings || {};
     setBudgetDL((ys?.budgetDeadline || '').split('T')[0]);
   }, [procurementSettings, selYear]);
+
+  React.useEffect(() => {
+    const pastYears = Object.keys(byYear).filter(y => y !== selYear).sort((a,b) => b.localeCompare(a));
+    if (pastYears.length > 0 && !viewYear) setViewYear(pastYears[0]);
+  }, [byYear]);
 
   const isBudgetLocked = yearSettings?.budgetDeadline
     ? new Date() > new Date(yearSettings.budgetDeadline) : false;
@@ -139,84 +144,115 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
         </div>
       ) : (
         <>
-          <div className="flex justify-end">
-            <button onClick={() => setShowAllYears(v => !v)}
-              className="flex items-center gap-1.5 text-[11px] font-bold text-[#f56522] bg-orange-50 hover:bg-orange-100 border border-orange-200 px-3 py-1.5 rounded-[8px] transition-all">
-              {showAllYears
-                ? '← ดูเฉพาะปีปัจจุบัน'
-                : `📋 ดูประวัติงบทุกปี${Object.keys(byYear).length > 1 ? ` (${Object.keys(byYear).length} ปี)` : ''}`}
-            </button>
-          </div>
-          {(showAllYears
-            ? Object.keys(byYear).sort((a,b) => b.localeCompare(a))
-            : Object.keys(byYear).filter(y => y === selYear)
-          ).length === 0 && (
+          {/* งบปีปัจจุบัน */}
+          {byYear[selYear] ? (
+            <div className={`bg-white border-2 border-orange-200 rounded-[24px] shadow-sm overflow-hidden`}>
+              <div className="px-6 py-4 flex justify-between items-center bg-orange-50">
+                <div className="flex items-center gap-3">
+                  <Calendar size={16} className="text-[#f56522]" />
+                  <h4 className="font-black text-[15px] text-orange-700">
+                    ปี {selYear} <span className="ml-2 text-[10px] bg-[#f56522] text-white px-2 py-0.5 rounded-full font-bold">ปัจจุบัน</span>
+                  </h4>
+                </div>
+                <div className="flex gap-4 text-[11px] font-bold">
+                  <span className="text-slate-500">งบรวม: <span className="font-black text-slate-700 font-mono">฿{byYear[selYear].reduce((s,r)=>s+(r.quota||0),0).toLocaleString()}</span></span>
+                  <span className="text-slate-500">ใช้ไป: <span className="font-black text-[#f56522] font-mono">฿{byYear[selYear].reduce((s,r)=>s+(r.spent||0),0).toLocaleString()}</span></span>
+                </div>
+              </div>
+              <div className="divide-y divide-slate-50">
+                {byYear[selYear].map((r,i) => {
+                  const pct = r.quota > 0 ? Math.min(100,(r.spent/r.quota)*100) : 0;
+                  const isOver = r.spent > r.quota;
+                  return (
+                    <div key={i} className="px-6 py-4 flex items-center gap-5">
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 ${r.deptId==='pr'?'bg-[#f56522] text-white':'bg-slate-100 text-[#f56522]'}`}>
+                        {(r.deptName||r.deptId||'').substring(0,2)}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex justify-between items-center mb-1.5">
+                          <span className="text-[13px] font-bold text-slate-700">{r.deptName||r.deptId}</span>
+                          <div className="flex items-center gap-2 text-[12px] font-mono">
+                            <span className={`font-black ${isOver?'text-rose-500':'text-[#f56522]'}`}>฿{r.spent.toLocaleString()}</span>
+                            <span className="text-slate-300">/</span>
+                            <span className="text-slate-500">฿{(r.quota||0).toLocaleString()}</span>
+                          </div>
+                        </div>
+                        <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                          <div className={`h-full rounded-full transition-all ${isOver?'bg-rose-500':pct>=80?'bg-amber-500':'bg-emerald-500'}`} style={{width:`${Math.min(pct,100)}%`}}/>
+                        </div>
+                        {isOver && <p className="text-[10px] font-black text-rose-500 mt-0.5">เกินงบ ฿{(r.spent-r.quota).toLocaleString()}</p>}
+                      </div>
+                      <button onClick={() => { setSelDept(r.deptId); setAmount(String(r.quota)); setShowModal(true); }}
+                        className="shrink-0 p-2 bg-white border border-slate-200 rounded-lg text-slate-300 hover:text-[#f56522] hover:border-orange-200 transition-all">
+                        <Save size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
             <div className="bg-white border border-slate-100 rounded-[24px] p-8 text-center shadow-sm">
               <p className="text-[13px] font-bold text-slate-400">ยังไม่มีการตั้งงบปี {selYear}</p>
             </div>
           )}
-          {(showAllYears
-            ? Object.keys(byYear).sort((a,b) => b.localeCompare(a))
-            : Object.keys(byYear).filter(y => y === selYear).sort((a,b) => b.localeCompare(a))
-          ).map(year => {
-            const recs = byYear[year];
-            const totalQuota = recs.reduce((s,r) => s+(r.quota||0), 0);
-            const totalSpent = recs.reduce((s,r) => s+(r.spent||0), 0);
-            const isCurrentYear = year === currentYearKey;
-            return (
-              <div key={year} className={`bg-white border rounded-[24px] shadow-sm overflow-hidden ${isCurrentYear ? 'border-orange-200' : 'border-slate-100'}`}>
-                <div className={`px-6 py-4 flex justify-between items-center ${isCurrentYear ? 'bg-orange-50' : 'bg-slate-50'}`}>
-                  <div className="flex items-center gap-3">
-                    <Calendar size={16} className={isCurrentYear ? 'text-[#f56522]' : 'text-slate-400'} />
-                    <h4 className={`font-black text-[15px] ${isCurrentYear ? 'text-orange-700' : 'text-slate-700'}`}>
-                      {lang === 'th' ? `ปี ${year}` : `Year ${year}`}
-                      {isCurrentYear && <span className="ml-2 text-[10px] bg-[#f56522] text-white px-2 py-0.5 rounded-full font-bold">ปัจจุบัน</span>}
-                    </h4>
-                  </div>
-                  <div className="flex gap-4 text-[11px] font-bold">
-                    <span className="text-slate-500">{lang === 'th' ? 'งบรวม' : 'Budget'}:
-                      <span className="font-black text-slate-700 font-mono ml-1">฿{totalQuota.toLocaleString()}</span>
-                    </span>
-                    <span className="text-slate-500">{lang === 'th' ? 'ใช้ไป' : 'Spent'}:
-                      <span className={`font-black font-mono ml-1 ${totalSpent > totalQuota ? 'text-rose-500' : 'text-[#f56522]'}`}>฿{totalSpent.toLocaleString()}</span>
-                    </span>
-                  </div>
+
+          {/* ประวัติงบปีก่อนหน้า */}
+          {Object.keys(byYear).filter(y => y !== selYear).length > 0 && (
+            <div className="border-t border-slate-100 pt-4">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-[12px] font-black text-slate-500 uppercase tracking-widest">ประวัติงบปีก่อนหน้า</span>
                 </div>
-                <div className="divide-y divide-slate-50">
-                  {recs.map((r, i) => {
-                    const pct = r.quota > 0 ? Math.min(100, (r.spent/r.quota)*100) : 0;
-                    const isOver = r.spent > r.quota;
-                    return (
-                      <div key={i} className="px-6 py-4 flex items-center gap-5">
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 ${r.deptId === 'pr' ? 'bg-[#f56522] text-white' : 'bg-slate-100 text-[#f56522]'}`}>
-                          {(r.deptName||r.deptId||'').substring(0,2)}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex justify-between items-center mb-1.5">
-                            <span className="text-[13px] font-bold text-slate-700">{r.deptName||r.deptId}</span>
-                            <div className="flex items-center gap-2 text-[12px] font-mono">
-                              <span className={`font-black ${isOver ? 'text-rose-500' : 'text-[#f56522]'}`}>฿{r.spent.toLocaleString()}</span>
-                              <span className="text-slate-300">/</span>
-                              <span className="text-slate-500">฿{(r.quota||0).toLocaleString()}</span>
+                <select value={viewYear} onChange={e => setViewYear(e.target.value)}
+                  className="text-[12px] font-bold border border-slate-200 rounded-[8px] px-3 py-1.5 outline-none focus:border-[#f56522] bg-white cursor-pointer">
+                  {Object.keys(byYear).filter(y => y !== selYear).sort((a,b) => b.localeCompare(a)).map(y => (
+                    <option key={y} value={y}>ปี {y}</option>
+                  ))}
+                </select>
+              </div>
+              {byYear[viewYear] && (
+                <div className="bg-white border border-slate-100 rounded-[24px] shadow-sm overflow-hidden">
+                  <div className="px-6 py-4 flex justify-between items-center bg-slate-50">
+                    <div className="flex items-center gap-3">
+                      <Calendar size={16} className="text-slate-400"/>
+                      <h4 className="font-black text-[15px] text-slate-700">ปี {viewYear}</h4>
+                    </div>
+                    <div className="flex gap-4 text-[11px] font-bold">
+                      <span className="text-slate-500">งบรวม: <span className="font-black text-slate-700 font-mono">฿{byYear[viewYear].reduce((s,r)=>s+(r.quota||0),0).toLocaleString()}</span></span>
+                      <span className="text-slate-500">ใช้ไป: <span className="font-black text-[#f56522] font-mono">฿{byYear[viewYear].reduce((s,r)=>s+(r.spent||0),0).toLocaleString()}</span></span>
+                    </div>
+                  </div>
+                  <div className="divide-y divide-slate-50">
+                    {byYear[viewYear].map((r,i) => {
+                      const pct = r.quota > 0 ? Math.min(100,(r.spent/r.quota)*100) : 0;
+                      const isOver = r.spent > r.quota;
+                      return (
+                        <div key={i} className="px-6 py-4 flex items-center gap-5">
+                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 ${r.deptId==='pr'?'bg-[#f56522] text-white':'bg-slate-100 text-[#f56522]'}`}>
+                            {(r.deptName||r.deptId||'').substring(0,2)}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex justify-between items-center mb-1.5">
+                              <span className="text-[13px] font-bold text-slate-700">{r.deptName||r.deptId}</span>
+                              <div className="flex items-center gap-2 text-[12px] font-mono">
+                                <span className={`font-black ${isOver?'text-rose-500':'text-[#f56522]'}`}>฿{r.spent.toLocaleString()}</span>
+                                <span className="text-slate-300">/</span>
+                                <span className="text-slate-500">฿{(r.quota||0).toLocaleString()}</span>
+                              </div>
+                            </div>
+                            <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                              <div className={`h-full rounded-full transition-all ${isOver?'bg-rose-500':pct>=80?'bg-amber-500':'bg-emerald-500'}`} style={{width:`${Math.min(pct,100)}%`}}/>
                             </div>
                           </div>
-                          <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                            <div className={`h-full rounded-full transition-all ${isOver ? 'bg-rose-500' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'}`}
-                              style={{width:`${Math.min(pct,100)}%`}}/>
-                          </div>
-                          {isOver && <p className="text-[10px] font-black text-rose-500 mt-0.5">เกินงบ ฿{(r.spent-r.quota).toLocaleString()}</p>}
                         </div>
-                        <button onClick={() => { setSelDept(r.deptId); setAmount(String(r.quota)); setShowModal(true); }}
-                          className="shrink-0 p-2 bg-white border border-slate-200 rounded-lg text-slate-300 hover:text-[#f56522] hover:border-orange-200 transition-all">
-                          <Save size={14} />
-                        </button>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              )}
+            </div>
+          )}
         </>
       )}
 
