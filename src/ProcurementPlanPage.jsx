@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Save, Lock, Unlock, Calendar, ChevronDown } from 'lucide-react';
 
-const MONTHS_TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const MONTHS_TH = ['พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.','ม.ค.','ก.พ.','มี.ค.','เม.ย.'];
+// fiscal index 0=พ.ค., 7=ธ.ค., 8=ม.ค., 11=เม.ย.
+const fiscalToCalMonth = (fi) => (fi + 4) % 12;
+const calToFiscalMonth = (cm) => (cm - 4 + 12) % 12;
 
 const ProcurementPlanPage = ({
   products, requests, userData, departments, yearlyQuotas,
@@ -10,7 +13,8 @@ const ProcurementPlanPage = ({
   serverTimestamp, onSnapshot, showToast,
 }) => {
   const currentYear  = new Date().getFullYear();
-  const currentMonth = new Date().getMonth();
+  const fiscalYear   = new Date().getMonth() >= 4 ? currentYear : currentYear - 1;
+  const currentMonth = calToFiscalMonth(new Date().getMonth()); // fiscal index
 
   const [planData,      setPlanData]      = useState({});
   const [settings,      setSettings]      = useState({});
@@ -86,8 +90,14 @@ const ProcurementPlanPage = ({
       if (r.status !== 'APPROVED' && r.status !== 'DISPATCHED') return;
       if (!r.timestamp?.seconds) return;
       const d = new Date(r.timestamp.seconds * 1000);
-      if (String(d.getFullYear()) !== selectedYear) return;
-      const midx = d.getMonth();
+      if (String(d.getFullYear()) !== selectedYear && !(d.getMonth() < 4 && String(d.getFullYear()) === String(parseInt(selectedYear)+1))) return;
+      const calM = d.getMonth();
+      const midx = calToFiscalMonth(calM);
+      // ม.ค.-เม.ย. ต้องเป็นปีถัดไปของ selectedYear
+      const isNextYearMonths = calM < 4;
+      const docYear = d.getFullYear();
+      if (isNextYearMonths && docYear !== parseInt(selectedYear)+1) return;
+      if (!isNextYearMonths && docYear !== parseInt(selectedYear)) return;
       (r.items || []).forEach(item => {
         if (result[item.productId] !== undefined) {
           result[item.productId][midx] = (result[item.productId][midx] || 0) + item.quantity;
@@ -301,7 +311,7 @@ const ProcurementPlanPage = ({
                   <div style={{ fontSize:9, fontWeight:600, color:'#94a3b8' }}>ราคา/หน่วย</div>
                 </th>
                 {MONTHS_TH.map((m, i) => {
-                  const isCur = i === currentMonth && selectedYear === String(currentYear);
+                  const isCur = i === currentMonth && selectedYear === String(fiscalYear);
                   return (
                     <th key={i} style={{
                       ...TH, padding:'10px 3px', minWidth:62,

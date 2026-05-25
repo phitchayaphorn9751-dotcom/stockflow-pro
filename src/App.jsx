@@ -166,7 +166,11 @@ const App = () => {
   const [historyTab, setHistoryTab] = useState('requests');
 
   const currentYear = new Date().getFullYear();
-  const currentYearKey = String(currentYear);
+  const currentMonth = new Date().getMonth(); // 0=ม.ค., 4=พ.ค.
+  // ปีงบประมาณ: พ.ค.(เดือน4) → เม.ย.(เดือน3) ของปีถัดไป
+  // ถ้าเดือนปัจจุบัน < พฤษภาคม (0-3) = ยังอยู่ในปีงบประมาณปีก่อน
+  const fiscalYear = currentMonth >= 4 ? currentYear : currentYear - 1;
+  const currentYearKey = String(fiscalYear);
   const isAdmin = userData?.dept === 'pr';
 
   // Firestore data

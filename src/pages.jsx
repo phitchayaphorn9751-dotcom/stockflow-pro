@@ -11,8 +11,11 @@ import {
 // MiniDeptDashboard
 // ============================================
 const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQuotas, deptSpentThisMonth, products, lang, color }) => {
-  const MONTHS_TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
-  const currentMonth = new Date().getMonth();
+  // ปีงบประมาณ พ.ค. → เม.ย. (fiscal index 0=พ.ค. ... 11=เม.ย.)
+  const MONTHS_TH = ['พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.','ม.ค.','ก.พ.','มี.ค.','เม.ย.'];
+  const fiscalToCalMonth = (fi) => (fi + 4) % 12;
+  const calToFiscalMonth = (cm) => (cm - 4 + 12) % 12;
+  const currentMonth = calToFiscalMonth(new Date().getMonth()); // fiscal index
   const [selMonth, setSelMonth] = React.useState(String(currentMonth));
 
   const quota     = yearlyQuotas[`${deptId}_${filterYear}`]?.quota || 0;
@@ -30,12 +33,14 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
     dispatched: deptReqs.filter(r=>r.status==='DISPATCHED').length,
   };
 
-  const monthlyData = React.useMemo(() => MONTHS_TH.map((label, midx) => {
-    const yr = parseInt(filterYear);
+  const monthlyData = React.useMemo(() => MONTHS_TH.map((label, fi) => {
+    const calM = fiscalToCalMonth(fi);
+    // fiscal month 0-7 = พ.ค.-ธ.ค. ของ filterYear, fiscal month 8-11 = ม.ค.-เม.ย. ของ filterYear+1
+    const yr = fi < 8 ? parseInt(filterYear) : parseInt(filterYear) + 1;
     const actual = deptReqs.filter(r => {
       if (!r.timestamp?.seconds) return false;
       const d = new Date(r.timestamp.seconds*1000);
-      return d.getFullYear()===yr && d.getMonth()===midx && (r.status==='APPROVED'||r.status==='DISPATCHED');
+      return d.getFullYear()===yr && d.getMonth()===calM && (r.status==='APPROVED'||r.status==='DISPATCHED');
     }).reduce((s,r)=>s+(r.totalPrice||0),0);
     return { label, actual };
   }), [deptReqs, filterYear]);
@@ -180,8 +185,10 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 // DeptUserDashboard — UserDashboard เต็มรูปแบบสำหรับแผนกที่ admin เลือก
 // ============================================
 const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQuotas, deptSpentThisMonth, products, lang, t, currentYearKey, procurementPlan }) => {
-  const MONTHS_TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
-  const currentMonth = new Date().getMonth();
+  const MONTHS_TH = ['พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.','ม.ค.','ก.พ.','มี.ค.','เม.ย.'];
+  const fiscalToCalMonth = (fi) => (fi + 4) % 12;
+  const calToFiscalMonth = (cm) => (cm - 4 + 12) % 12;
+  const currentMonth = calToFiscalMonth(new Date().getMonth());
   const [selMonth, setSelMonth] = React.useState(String(currentMonth));
 
   const quota = yearlyQuotas[`${deptId}_${currentYearKey}`]?.quota || 0;
@@ -203,11 +210,13 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
   };
 
   // กราฟจริง vs แผน
-  const monthlyChartData = React.useMemo(() => MONTHS_TH.map((label, midx) => {
+  const monthlyChartData = React.useMemo(() => MONTHS_TH.map((label, fi) => {
+    const calM = fiscalToCalMonth(fi);
+    const yr = fi < 8 ? parseInt(filterYear) : parseInt(filterYear) + 1;
     const actual = deptReqs.filter(r => {
       if(!r.timestamp?.seconds) return false;
       const d = new Date(r.timestamp.seconds*1000);
-      return d.getFullYear()===filterYear && d.getMonth()===midx && (r.status==='APPROVED'||r.status==='DISPATCHED');
+      return d.getFullYear()===yr && d.getMonth()===calM && (r.status==='APPROVED'||r.status==='DISPATCHED');
     }).reduce((s,r)=>s+(r.totalPrice||0),0);
 
     // แผน — จาก procurementPlan ถ้าส่งมา
