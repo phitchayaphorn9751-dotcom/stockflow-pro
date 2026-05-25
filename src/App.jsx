@@ -765,7 +765,11 @@ const App = () => {
       });
 
       // ── เพิ่มงบ PR อัตโนมัติ = stock × price ──
-      if (stock > 0 && price > 0) {
+      // เพิ่มงบเฉพาะเมื่อหมด deadline ตั้งงบแล้วเท่านั้น
+      const budgetDeadline = procurementSettings?.budgetDeadline;
+      const isPastDeadline = budgetDeadline ? new Date() > new Date(budgetDeadline) : false;
+
+      if (stock > 0 && price > 0 && isPastDeadline) {
         const addedValue = stock * price;
         const prQuotaId  = `pr_${currentYearKey}`;
         const prQuotaRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'yearlyQuotas', prQuotaId);
@@ -780,7 +784,6 @@ const App = () => {
           updatedAt: serverTimestamp(),
           updatedBy: userData?.name || 'Admin',
         }, { merge: true });
-        // บันทึก history
         await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'budgetHistory'), {
           deptId: 'pr',
           deptName: departments['pr']?.name || 'PR',
@@ -799,6 +802,14 @@ const App = () => {
         );
       } else {
         showToast(lang === 'th' ? 'เพิ่มพัสดุสำเร็จ!' : 'Item added!', 'success');
+        if (stock > 0 && price > 0 && !isPastDeadline) {
+          showToast(
+            lang === 'th'
+              ? 'งบ PR จะถูกคำนวณหลัง Deadline ตั้งงบผ่านไปแล้ว'
+              : 'PR budget will be updated after budget deadline.',
+            'info'
+          );
+        }
       }
 
       setModalOpen(false);
