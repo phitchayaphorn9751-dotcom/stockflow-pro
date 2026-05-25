@@ -139,14 +139,14 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
         </div>
       ) : (
         <>
-          {Object.keys(byYear).length > 1 && (
-            <div className="flex justify-end">
-              <button onClick={() => setShowAllYears(v => !v)}
-                className="text-[11px] font-bold text-[#f56522] underline">
-                {showAllYears ? '← ดูเฉพาะปีที่เลือก' : `ดูทุกปี (${Object.keys(byYear).length} ปี)`}
-              </button>
-            </div>
-          )}
+          <div className="flex justify-end">
+            <button onClick={() => setShowAllYears(v => !v)}
+              className="flex items-center gap-1.5 text-[11px] font-bold text-[#f56522] bg-orange-50 hover:bg-orange-100 border border-orange-200 px-3 py-1.5 rounded-[8px] transition-all">
+              {showAllYears
+                ? '← ดูเฉพาะปีปัจจุบัน'
+                : `📋 ดูประวัติงบทุกปี${Object.keys(byYear).length > 1 ? ` (${Object.keys(byYear).length} ปี)` : ''}`}
+            </button>
+          </div>
           {(showAllYears
             ? Object.keys(byYear).sort((a,b) => b.localeCompare(a))
             : Object.keys(byYear).filter(y => y === selYear)
