@@ -75,7 +75,7 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
           {/* เดือนเริ่มต้นปีงบประมาณ */}
           {(() => {
             const MONTHS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
-            const fsm = yearSettings?.fiscalStartMonth ?? 5;
+            const fsm = yearSettings?.fiscalStartMonth ?? 4;
             const endMonth = (fsm - 1 + 12) % 12;
             return (
               <div className="flex items-center gap-2 mt-2 mb-2 flex-wrap">
@@ -84,7 +84,7 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
                   onChange={e => onSaveProcurementSettings({ fiscalStartMonth: Number(e.target.value), yearKey: selYear })}
                   className="text-[12px] font-bold border border-slate-200 rounded-[8px] px-3 py-1 outline-none focus:border-[#f56522] bg-white cursor-pointer">
                   {MONTHS.map((m,i) => (
-                    <option key={i} value={i}>{m} (เดือน {i+1})</option>
+                    <option key={i} value={i}>{m}</option>
                   ))}
                 </select>
                 <span className="text-[10px] text-slate-400">
