@@ -10,7 +10,6 @@ import {
 const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, currentYearKey, onUpdateQuota, requests, procurementSettings, onSaveProcurementSettings }) => {
   const [showModal, setShowModal] = useState(false);
   const [selDept, setSelDept] = useState('');
-  const [selYear, setSelYear] = useState(currentYearKey);
   const [amount, setAmount] = useState('');
   const [editBudgetDL, setEditBudgetDL] = useState(false);
   const [showAllYears, setShowAllYears] = useState(false);
@@ -28,7 +27,8 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
     ? new Date() > new Date(yearSettings.budgetDeadline) : false;
 
   const currentYear = Number(currentYearKey);
-  const yearOptions = [currentYear - 1, currentYear, currentYear + 1, currentYear + 2];
+  // ใช้ปีงบประมาณปัจจุบันเสมอ ไม่ต้องเลือก
+  const selYear = currentYearKey;
 
   const handleSave = (e) => {
     e.preventDefault();
@@ -66,18 +66,11 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
           <p className="text-[11px] font-bold text-slate-400 mt-1">
             {lang === 'th' ? 'กำหนดงบประมาณรายปีสำหรับแต่ละแผนก (รวม PR)' : 'Set annual budget per department.'}
           </p>
-          {/* select ปีงบประมาณ */}
+          {/* แสดงปีงบประมาณปัจจุบัน */}
           <div className="flex items-center gap-2 mt-2 mb-2">
             <Calendar size={13} className="text-[#f56522]"/>
-            <span className="text-[11px] font-bold text-slate-500">ปีงบประมาณ:</span>
-            <select value={selYear} onChange={e => setSelYear(e.target.value)}
-              className="text-[12px] font-bold border border-slate-200 rounded-[8px] px-3 py-1 outline-none focus:border-[#f56522] bg-white cursor-pointer">
-              {yearOptions.map(y => (
-                <option key={y} value={y}>
-                  {y}{String(y) === currentYearKey ? ' (ปีปัจจุบัน)' : ''}
-                </option>
-              ))}
-            </select>
+            <span className="text-[11px] font-bold text-slate-500">ปีงบประมาณปัจจุบัน:</span>
+            <span className="text-[12px] font-black text-[#f56522] bg-orange-50 px-3 py-1 rounded-full border border-orange-200">{selYear}</span>
           </div>
           {/* budget deadline status — แยกตามปีที่เลือก */}
           <div className="flex items-center gap-3 mt-2 flex-wrap">
@@ -249,11 +242,10 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
                 </select>
               </div>
               <div className="space-y-2">
-                <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ปีงบประมาณ' : 'Year'} <span className="text-rose-400">*</span></label>
-                <select value={selYear} onChange={e => setSelYear(e.target.value)} required
-                  className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-bold text-slate-800 outline-none focus:border-[#f56522] transition-all cursor-pointer appearance-none">
-                  {yearOptions.map(y => <option key={y} value={y}>{y}{String(y) === currentYearKey ? (lang === 'th' ? ' (ปีปัจจุบัน)' : ' (Current)') : ''}</option>)}
-                </select>
+                <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ปีงบประมาณ' : 'Year'}</label>
+                <div className="w-full bg-orange-50 border border-orange-200 rounded-[14px] px-4 py-3.5 text-[14px] font-black text-[#f56522]">
+                  {selYear} <span className="text-[11px] font-semibold text-orange-400">(ปีงบประมาณปัจจุบัน)</span>
+                </div>
               </div>
               <div className="space-y-2">
                 <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'งบประมาณ (฿)' : 'Budget (฿)'} <span className="text-rose-400">*</span></label>
