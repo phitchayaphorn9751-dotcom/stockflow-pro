@@ -803,25 +803,22 @@ export const PosItemModal = ({ posItemModal, onClose, onUpdateQty, onSetQty, onC
         <div className="relative bg-gradient-to-br from-orange-50 to-slate-50 px-6 pt-7 pb-5 text-center">
           <button onClick={onClose} className="absolute top-4 right-4 p-2 bg-white/80 hover:bg-white rounded-full text-slate-400 shadow-sm"><X size={16} /></button>
           {/* Gallery */}
-          <div className="relative w-24 h-24 rounded-[16px] overflow-hidden mx-auto mb-3 shadow-md border-2 border-white">
+          <div className="relative w-40 h-40 rounded-[16px] overflow-hidden mx-auto mb-3 shadow-md border-2 border-white">
             {imgs.length > 0
               ? <img src={imgs[imgIdx]} className="w-full h-full object-cover"/>
               : <div className="w-full h-full bg-orange-100 flex items-center justify-center"><Package size={28} className="text-[#f56522]"/></div>}
             {imgs.length > 1 && (
               <>
                 <button onClick={() => setImgIdx(i => (i-1+imgs.length)%imgs.length)}
-                  className="absolute left-0.5 top-1/2 -translate-y-1/2 w-5 h-5 bg-black/40 hover:bg-black/60 rounded-full flex items-center justify-center text-white text-[10px]">‹</button>
+                  className="absolute left-1 top-1/2 -translate-y-1/2 w-7 h-7 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center text-white font-bold text-[14px]">‹</button>
                 <button onClick={() => setImgIdx(i => (i+1)%imgs.length)}
-                  className="absolute right-0.5 top-1/2 -translate-y-1/2 w-5 h-5 bg-black/40 hover:bg-black/60 rounded-full flex items-center justify-center text-white text-[10px]">›</button>
+                  className="absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center text-white font-bold text-[14px]">›</button>
+                <div className="absolute bottom-1 left-0 right-0 flex justify-center gap-1">
+                  {imgs.map((_,i) => <span key={i} className={`w-1.5 h-1.5 rounded-full transition-all ${i===imgIdx?'bg-white':'bg-white/50'}`}/>)}
+                </div>
               </>
             )}
           </div>
-          {/* dots */}
-          {imgs.length > 1 && (
-            <div className="flex justify-center gap-1 mb-2">
-              {imgs.map((_,i) => <span key={i} className={`w-1.5 h-1.5 rounded-full transition-all ${i===imgIdx?'bg-[#f56522]':'bg-slate-200'}`}/>)}
-            </div>
-          )}
           <h3 className="font-bold text-[16px] text-slate-800 mb-1">{p.name}</h3>
           {p.description && <p className="text-[12px] text-slate-500 mb-1 px-2 leading-relaxed">{p.description}</p>}
           <div className="flex items-center justify-center gap-2 text-[12px]">
