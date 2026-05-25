@@ -889,18 +889,22 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang }) => {
   const handleFiles = async (e) => {
     const files = Array.from(e.target.files);
     if (!files.length) return;
-    const remaining = MAX_IMGS - images.length;
-    if (remaining <= 0) { setImgError(`เพิ่มได้สูงสุด ${MAX_IMGS} รูป`); return; }
     setImgError('');
-    const toProcess = files.slice(0, remaining);
     const results = [];
-    for (const file of toProcess) {
+    for (const file of files) {
+      if (images.length + results.length >= MAX_IMGS) break;
       try {
         const b64 = await compressFile(file);
         results.push({ b64, preview: b64 });
       } catch (err) { setImgError(String(err)); }
     }
-    setImages(prev => [...prev, ...results]);
+    if (results.length > 0) {
+      setImages(prev => {
+        const updated = [...prev, ...results].slice(0, MAX_IMGS);
+        console.log('Images after add:', updated.length);
+        return updated;
+      });
+    }
     if (fileRef.current) fileRef.current.value = '';
   };
 
@@ -908,7 +912,9 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang }) => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    onSave(e, images.map(i => i.b64));
+    const b64List = images.map(i => i.b64);
+    console.log('Saving images count:', b64List.length);
+    onSave(e, b64List);
   };
 
   const handleClose = () => { setImages([]); setImgError(''); onClose(); };
