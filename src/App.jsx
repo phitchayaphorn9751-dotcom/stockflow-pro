@@ -760,6 +760,8 @@ const App = () => {
     } catch (e) { showToast(e.message, 'error'); }
     finally { setProcessing(false); }
   };
+
+  const handleSaveSettings = async ({ sharedAdminEmail }) => {
     try {
       await setDoc(
         firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'app'),
@@ -1297,5 +1299,6 @@ const App = () => {
       <MobileBottomNav isAdmin={isAdmin} activeTab={activeTab} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setIsCartOpen={setIsCartOpen} stats={stats} lang={lang} />
     </div>
   );
+};
 
 export default App;
