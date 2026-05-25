@@ -738,7 +738,28 @@ const App = () => {
     } catch (e) { showToast(e.message, 'error'); }
   };
 
-  const handleSaveSettings = async ({ sharedAdminEmail }) => {
+  const handleCloseYear = async (yearKey) => {
+    try {
+      setProcessing(true);
+      // Reset งบทุกแผนกปีนั้นเป็น 0 (เก็บ record ไว้แต่ quota=0)
+      const quotaKeys = Object.keys(yearlyQuotas).filter(k => k.endsWith(`_${yearKey}`));
+      for (const key of quotaKeys) {
+        await setDoc(
+          firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'yearlyQuotas', key),
+          { ...yearlyQuotas[key], quota: 0, closedAt: serverTimestamp(), closedBy: userData?.name || 'Admin' },
+          { merge: true }
+        );
+      }
+      // บันทึก procurementSettings ว่าปีนี้ปิดแล้ว
+      await setDoc(
+        firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementSettings', yearKey),
+        { yearClosed: true, closedAt: serverTimestamp(), closedBy: userData?.name || 'Admin' },
+        { merge: true }
+      );
+      showToast(lang === 'th' ? `ปิดรอบปี ${yearKey} สำเร็จ` : `Year ${yearKey} closed!`, 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setProcessing(false); }
+  };
     try {
       await setDoc(
         firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'app'),
@@ -1205,7 +1226,7 @@ const App = () => {
               <Inventory products={products} archivedProducts={archivedProducts} requests={requests} t={t} lang={lang} onAdd={() => setModalOpen(true)} onDelete={handleDeleteProduct} />
             )}
             {activeTab === 'settings' && isAdmin && (
-              <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onEditUser={(u) => setEditUserModal({ open: true, user: u })} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} appSettings={appSettings} onSaveSettings={handleSaveSettings} procurementSettings={procurementSettings} onSaveProcurementSettings={handleSaveProcurementSettings} />
+              <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onEditUser={(u) => setEditUserModal({ open: true, user: u })} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} appSettings={appSettings} onSaveSettings={handleSaveSettings} procurementSettings={procurementSettings} onSaveProcurementSettings={handleSaveProcurementSettings} onCloseYear={handleCloseYear} />
             )}
             {activeTab === 'historyreport' && isAdmin && (
               <HistoryReportPage t={t} lang={lang} requests={requests} sales={sales} departments={departments} yearlyQuotas={yearlyQuotas} budgetHistory={budgetHistory} currentYear={currentYear} historyYearFilter={historyYearFilter} setHistoryYearFilter={setHistoryYearFilter} historyMonthFilter={historyMonthFilter} setHistoryMonthFilter={setHistoryMonthFilter} historyDeptFilter={historyDeptFilter} setHistoryDeptFilter={setHistoryDeptFilter} historyTab={historyTab} setViewOrderDetails={setViewOrderDetails} onPrint={(reqs) => printReport(reqs, departments, lang === 'th' ? 'รายงานการเบิกพัสดุ' : 'Requisition Report') || showToast(lang === 'th' ? 'ไม่มีข้อมูลที่จะพิมพ์' : 'No data to print', 'error')} />
@@ -1276,6 +1297,5 @@ const App = () => {
       <MobileBottomNav isAdmin={isAdmin} activeTab={activeTab} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setIsCartOpen={setIsCartOpen} stats={stats} lang={lang} />
     </div>
   );
-};
 
 export default App;
