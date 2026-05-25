@@ -176,12 +176,30 @@ const ProcurementPlanPage = ({
               {isPlanLocked ? <Lock size={11} /> : <Unlock size={11} />}
               {isPlanLocked ? 'ปิดรับแผนแล้ว' : 'อยู่ในช่วงกรอกแผน'}
             </span>
-            {settings.planDeadline && (
-              <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                <Calendar size={11} />
-                Deadline กรอกแผน: {new Date(settings.planDeadline).toLocaleDateString('th-TH', { day:'numeric', month:'long', year:'numeric' })}
-              </span>
-            )}
+            {settings.planDeadline && (() => {
+              const dl = new Date(settings.planDeadline);
+              const now = new Date();
+              const diffMs = dl - now;
+              const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+              const dateStr = dl.toLocaleDateString('th-TH', { day:'numeric', month:'long', year:'numeric' });
+              const timeStr = dl.toLocaleTimeString('th-TH', { hour:'2-digit', minute:'2-digit' });
+              return (
+                <span className={`text-[11px] flex items-center gap-1 font-semibold ${isPlanLocked ? 'text-rose-400' : diffDays <= 3 ? 'text-amber-500' : 'text-slate-500'}`}>
+                  <Calendar size={11}/>
+                  Deadline: {dateStr} เวลา {timeStr} น.
+                  {!isPlanLocked && diffDays > 0 && (
+                    <span className={`ml-1 px-2 py-0.5 rounded-full text-[10px] font-black ${diffDays <= 3 ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-500'}`}>
+                      เหลือ {diffDays} วัน
+                    </span>
+                  )}
+                  {isPlanLocked && (
+                    <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-500">
+                      หมดเวลาแล้ว
+                    </span>
+                  )}
+                </span>
+              );
+            })()}
             {isAdmin && !editDeadline && (
               <button onClick={() => setEditDeadline(true)}
                 className="text-[10px] font-bold text-[#f56522] underline">
