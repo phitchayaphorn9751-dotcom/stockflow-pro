@@ -997,13 +997,30 @@ const App = () => {
 
   const handleDeleteUser = async (docId, name) => {
     if (!docId) { showToast('ไม่พบข้อมูลผู้ใช้', 'error'); return; }
-    if (docId === user?.uid || allUsers.find(u => u.id === docId)?.uid === user?.uid) { showToast(lang === 'th' ? 'ไม่สามารถลบบัญชีตัวเองได้' : 'Cannot delete your own account', 'error'); return; }
+    const targetUser = allUsers.find(u => u.id === docId || u.uid === docId);
+    if (targetUser?.uid === user?.uid || docId === user?.uid) {
+      showToast(lang === 'th' ? 'ไม่สามารถลบบัญชีตัวเองได้' : 'Cannot delete your own account', 'error'); return;
+    }
     const ok = await showConfirm(lang === 'th' ? 'ลบพนักงานออกจากระบบ' : 'Remove Staff', lang === 'th' ? `ยืนยันลบ "${name}" ออกจากระบบ?` : `Remove "${name}" from the system?`, 'danger');
     if (!ok) return;
     try {
       const { deleteDoc: dd } = await import('firebase/firestore');
-      await dd(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId));
-      showToast(lang === 'th' ? 'ลบบัญชีสำเร็จ' : 'Account deleted!', 'success');
+      // ลองลบด้วย docId ก่อน ถ้าไม่ได้ลองด้วย uid
+      let deleted = false;
+      try {
+        await dd(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId));
+        deleted = true;
+      } catch (_) {}
+      // ถ้า docId ไม่ใช่ uid ลองด้วย uid ด้วย
+      if (!deleted && targetUser?.uid && targetUser.uid !== docId) {
+        await dd(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', targetUser.uid));
+        deleted = true;
+      }
+      if (deleted) {
+        showToast(lang === 'th' ? 'ลบบัญชีสำเร็จ' : 'Account deleted!', 'success');
+      } else {
+        showToast('ไม่พบข้อมูลใน database', 'error');
+      }
     } catch (err) { showToast(err.message, 'error'); }
   };
 
