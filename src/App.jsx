@@ -158,19 +158,18 @@ const App = () => {
   const [posSearch, setPosSearch] = useState('');
   const [posItemModal, setPosItemModal] = useState({ isOpen: false, product: null, qty: 1 });
 
+  // คำนวณปีงบประมาณก่อน (ต้องอยู่ก่อน useState ที่ใช้)
+  const currentYear = new Date().getFullYear();
+  const currentMonth = new Date().getMonth(); // 0=ม.ค., 4=พ.ค.
+  const fiscalYear = currentMonth >= 4 ? currentYear : currentYear - 1;
+  const currentYearKey = String(fiscalYear);
+
   // Settings state
   const [settingsTab, setSettingsTab] = useState('quota');
   const [historyYearFilter, setHistoryYearFilter] = useState(String(fiscalYear));
   const [historyMonthFilter, setHistoryMonthFilter] = useState('all');
   const [historyDeptFilter, setHistoryDeptFilter] = useState('all');
   const [historyTab, setHistoryTab] = useState('requests');
-
-  const currentYear = new Date().getFullYear();
-  const currentMonth = new Date().getMonth(); // 0=ม.ค., 4=พ.ค.
-  // ปีงบประมาณ: พ.ค.(เดือน4) → เม.ย.(เดือน3) ของปีถัดไป
-  // ถ้าเดือนปัจจุบัน < พฤษภาคม (0-3) = ยังอยู่ในปีงบประมาณปีก่อน
-  const fiscalYear = currentMonth >= 4 ? currentYear : currentYear - 1;
-  const currentYearKey = String(fiscalYear);
   const isAdmin = userData?.dept === 'pr';
 
   // Firestore data
