@@ -206,7 +206,7 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
                           </div>
                           {isOver && <p className="text-[10px] font-black text-rose-500 mt-0.5">เกินงบ ฿{(r.spent-r.quota).toLocaleString()}</p>}
                         </div>
-                        <button onClick={() => { setSelDept(r.deptId); setSelYear(r.yearKey); setAmount(String(r.quota)); setShowModal(true); }}
+                        <button onClick={() => { setSelDept(r.deptId); setAmount(String(r.quota)); setShowModal(true); }}
                           className="shrink-0 p-2 bg-white border border-slate-200 rounded-lg text-slate-300 hover:text-[#f56522] hover:border-orange-200 transition-all">
                           <Save size={14} />
                         </button>
