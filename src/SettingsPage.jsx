@@ -65,33 +65,46 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
           <p className="text-[11px] font-bold text-slate-400 mt-1">
             {lang === 'th' ? 'กำหนดงบประมาณรายปีสำหรับแต่ละแผนก (รวม PR)' : 'Set annual budget per department.'}
           </p>
-          {/* budget deadline status */}
+          {/* budget deadline status — แยกตามปีที่เลือก */}
           <div className="flex items-center gap-3 mt-2 flex-wrap">
             {isBudgetLocked ? (
               <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-500 border border-rose-200">
-                🔒 ปิดรับการตั้งงบแล้ว
+                🔒 ปิดรับการตั้งงบปี {selYear} แล้ว
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200">
-                ✏️ อยู่ในช่วงตั้งงบ
+                ✏️ อยู่ในช่วงตั้งงบปี {selYear}
               </span>
             )}
-            {procurementSettings?.budgetDeadline && (
-              <span className="text-[10px] text-slate-400">
-                Deadline: {new Date(procurementSettings.budgetDeadline).toLocaleDateString('th-TH', { day:'numeric', month:'long', year:'numeric' })}
-              </span>
-            )}
+            {yearSettings?.budgetDeadline && (() => {
+              const dl = new Date(yearSettings.budgetDeadline);
+              const diffDays = Math.ceil((dl - new Date()) / (1000*60*60*24));
+              const dateStr = dl.toLocaleDateString('th-TH', { day:'numeric', month:'long', year:'numeric' });
+              const timeStr = dl.toLocaleTimeString('th-TH', { hour:'2-digit', minute:'2-digit' });
+              return (
+                <span className={`text-[10px] font-semibold flex items-center gap-1 ${isBudgetLocked ? 'text-rose-400' : diffDays <= 3 ? 'text-amber-500' : 'text-slate-400'}`}>
+                  <Calendar size={10}/>
+                  Deadline: {dateStr} เวลา {timeStr} น.
+                  {!isBudgetLocked && diffDays > 0 && (
+                    <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[9px] font-black ${diffDays <= 3 ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-500'}`}>
+                      เหลือ {diffDays} วัน
+                    </span>
+                  )}
+                  {isBudgetLocked && <span className="ml-1 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-rose-100 text-rose-500">หมดเวลาแล้ว</span>}
+                </span>
+              );
+            })()}
             {!editBudgetDL && (
               <button onClick={() => setEditBudgetDL(true)}
                 className="text-[10px] font-bold text-[#f56522] underline">
-                ตั้ง Deadline งบ
+                ตั้ง Deadline งบปี {selYear}
               </button>
             )}
           </div>
           {editBudgetDL && (
             <div className="mt-2 flex items-center gap-3 bg-white border border-orange-200 rounded-[12px] p-3 flex-wrap">
               <div>
-                <p className="text-[9px] font-bold text-slate-400 uppercase mb-1">Deadline ตั้งงบ</p>
+                <p className="text-[9px] font-bold text-slate-400 uppercase mb-1">Deadline ตั้งงบปี {selYear}</p>
                 <input type="date" value={budgetDL} onChange={e => setBudgetDL(e.target.value)}
                   className="text-[12px] font-semibold border border-slate-200 rounded-[8px] px-3 py-1.5 outline-none focus:border-[#f56522]" />
               </div>
