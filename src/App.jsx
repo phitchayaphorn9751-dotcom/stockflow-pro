@@ -160,7 +160,7 @@ const App = () => {
 
   // Settings state
   const [settingsTab, setSettingsTab] = useState('quota');
-  const [historyYearFilter, setHistoryYearFilter] = useState(String(new Date().getFullYear()));
+  const [historyYearFilter, setHistoryYearFilter] = useState(String(fiscalYear));
   const [historyMonthFilter, setHistoryMonthFilter] = useState('all');
   const [historyDeptFilter, setHistoryDeptFilter] = useState('all');
   const [historyTab, setHistoryTab] = useState('requests');
@@ -528,11 +528,13 @@ const App = () => {
       }
       await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id), updateData);
       setViewOrderDetails(null);
-      // auto-jump ไปหน้า requests filter approved
-      setRequestFilter('approved');
-      setActiveTab('requests');
-      setIsSidebarOpen(false);
       showToast(lang === 'th' ? 'อนุมัติแล้ว!' : 'Approved!', 'success');
+      // auto-jump ไปหน้า requests filter approved
+      setTimeout(() => {
+        setRequestFilter('approved');
+        setActiveTab('requests');
+        setIsSidebarOpen(false);
+      }, 100);
       const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
       if (requesterEmail) {
         sendEmail(EMAILJS_TEMPLATE_USER, {
@@ -653,6 +655,12 @@ const App = () => {
       setViewOrderDetails(null);
       setRejectModal({ open: false, orderId: null });
       showToast(newStatus === 'canceled' ? (lang === 'th' ? 'ยกเลิกและคืนสต๊อกแล้ว' : 'Cancelled & stock returned') : (lang === 'th' ? 'ปฏิเสธใบเบิกแล้ว' : 'Rejected'), 'success');
+      // auto-jump ไปหน้า requests filter ที่เหมาะสม
+      setTimeout(() => {
+        setRequestFilter(newStatus === 'rejected' ? 'all' : 'all');
+        setActiveTab('requests');
+        setIsSidebarOpen(false);
+      }, 100);
       if (newStatus === 'rejected') {
         const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
         if (requesterEmail) {
