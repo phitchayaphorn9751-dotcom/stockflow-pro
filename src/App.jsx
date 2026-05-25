@@ -40,6 +40,46 @@ const App = () => {
   const [lang, setLang] = useState('th');
   const t = translations[lang];
 
+  // ── ตรวจจับ in-app browser (Line, FB, Instagram, Email app) ──
+  const isInAppBrowser = React.useMemo(() => {
+    const ua = navigator.userAgent || '';
+    return /Line|FBAN|FBAV|Instagram|Twitter|MicroMessenger|WebView|wv/.test(ua)
+      || (ua.includes('iPhone') && !ua.includes('Safari'))
+      || (ua.includes('iPad') && !ua.includes('Safari'))
+      || /Android.*(?!Chrome)/.test(ua) && ua.includes('wv');
+  }, []);
+
+  if (isInAppBrowser) {
+    const url = window.location.href;
+    const copy = () => {
+      navigator.clipboard?.writeText(url).catch(() => {});
+      const btn = document.getElementById('copy-btn');
+      if (btn) { btn.textContent = '✓ คัดลอกแล้ว!'; setTimeout(() => { btn.textContent = '📋 คัดลอกลิงก์'; }, 2000); }
+    };
+    return (
+      <div style={{ minHeight:'100vh', background:'#f8fafc', display:'flex', alignItems:'center', justifyContent:'center', padding:'24px', fontFamily:'Sarabun,system-ui,sans-serif' }}>
+        <div style={{ background:'#fff', borderRadius:'24px', padding:'32px 28px', maxWidth:'360px', width:'100%', boxShadow:'0 4px 24px rgba(0,0,0,0.08)', textAlign:'center' }}>
+          <div style={{ fontSize:'48px', marginBottom:'16px' }}>🌐</div>
+          <h2 style={{ fontSize:'20px', fontWeight:'800', color:'#1e293b', marginBottom:'8px' }}>กรุณาเปิดใน Browser</h2>
+          <p style={{ fontSize:'14px', color:'#64748b', lineHeight:'1.7', marginBottom:'24px' }}>
+            ระบบนี้ไม่สามารถ Login ผ่าน Line หรือ Email app ได้<br/>
+            กรุณาเปิดลิงก์ใน <strong>Safari</strong> หรือ <strong>Chrome</strong> แทน
+          </p>
+          <div style={{ background:'#f1f5f9', borderRadius:'12px', padding:'12px 16px', marginBottom:'20px', fontSize:'13px', color:'#475569', wordBreak:'break-all' }}>
+            {url}
+          </div>
+          <button id="copy-btn" onClick={copy}
+            style={{ width:'100%', background:'#f56522', color:'#fff', border:'none', borderRadius:'14px', padding:'14px', fontSize:'15px', fontWeight:'700', cursor:'pointer', marginBottom:'12px' }}>
+            📋 คัดลอกลิงก์
+          </button>
+          <p style={{ fontSize:'12px', color:'#94a3b8' }}>
+            คัดลอกแล้วเปิด Safari หรือ Chrome แล้ววางลิงก์
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   // UI
   const { toasts, removeToast, showToast, confirm, showConfirm, handleConfirmYes, handleConfirmNo } = useUI();
 
@@ -131,6 +171,18 @@ const App = () => {
 
   // Firestore data
   const { products, requests, departments, allUsers, yearlyQuotas, archivedProducts, budgetHistory, sales } = useAppData(db, user, userData, fbFunctions);
+
+  // โหลด preset users แยกสำหรับ onboarding (ไม่ต้องรอ userData)
+  const [presetUsers, setPresetUsers] = React.useState([]);
+  useEffect(() => {
+    if (!db || !fbFunctions?.onSnapshot) return;
+    const { onSnapshot } = fbFunctions;
+    const colRef = collection(db, 'artifacts', APP_ID, 'public', 'data', 'users');
+    const unsub = onSnapshot(colRef, snap => {
+      setPresetUsers(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+    return () => unsub();
+  }, [db, fbFunctions]);
 
   // ============================================
   // Auth effects
@@ -1083,7 +1135,7 @@ const App = () => {
   // Loading / Auth screens
   // ============================================
   if (loading) return <LoadingScreen />;
-  if (onboardingUser) return <OnboardingScreen toasts={toasts} removeToast={removeToast} t={t} processing={processing} onSubmit={handleCompleteOnboarding} Toast={Toast} departments={departments} allUsers={allUsers} googleUser={onboardingUser} />;
+  if (onboardingUser) return <OnboardingScreen toasts={toasts} removeToast={removeToast} t={t} processing={processing} onSubmit={handleCompleteOnboarding} Toast={Toast} departments={departments} allUsers={presetUsers} googleUser={onboardingUser} />;
   if (!user) return <AuthScreen toasts={toasts} removeToast={removeToast} t={t} processing={processing} onGoogleLogin={handleGoogleLogin} Toast={Toast} />;
   if (!userData) return <LoadingScreen />;
 
