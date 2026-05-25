@@ -12,6 +12,7 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
   const [selDept, setSelDept] = useState('');
   const [amount, setAmount] = useState('');
   const [showCloseYearModal, setShowCloseYearModal] = useState(false);
+  const [editBudgetDL, setEditBudgetDL] = useState(false);
 
   const currentYear = Number(currentYearKey);
   // ใช้ปีงบประมาณปัจจุบันเสมอ ไม่ต้องเลือก
