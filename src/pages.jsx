@@ -11,10 +11,14 @@ import {
 // MiniDeptDashboard
 // ============================================
 const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQuotas, deptSpentThisMonth, products, lang, color }) => {
-  // ปีงบประมาณ พ.ค. → เม.ย. (fiscal index 0=พ.ค. ... 11=เม.ย.)
-  const MONTHS_TH = ['พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.','ม.ค.','ก.พ.','มี.ค.','เม.ย.'];
-  const fiscalToCalMonth = (fi) => (fi + 4) % 12;
-  const calToFiscalMonth = (cm) => (cm - 4 + 12) % 12;
+  // ปีงบประมาณ — เริ่มเดือนที่ fiscalStartMonth (default 5=มิ.ย.)
+  const fsm = procurementSettings?.[filterYear]?.fiscalStartMonth ?? 5;
+  const MONTHS_TH = Array.from({length:12}, (_,i) => {
+    const calM = (fsm + i) % 12;
+    return ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][calM];
+  });
+  const fiscalToCalMonth = (fi) => (fsm + fi) % 12;
+  const calToFiscalMonth = (cm) => (cm - fsm + 12) % 12;
   const currentMonth = calToFiscalMonth(new Date().getMonth()); // fiscal index
   const [selMonth, setSelMonth] = React.useState(String(currentMonth));
 
@@ -184,10 +188,14 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 // ============================================
 // DeptUserDashboard — UserDashboard เต็มรูปแบบสำหรับแผนกที่ admin เลือก
 // ============================================
-const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQuotas, deptSpentThisMonth, products, lang, t, currentYearKey, procurementPlan }) => {
-  const MONTHS_TH = ['พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.','ม.ค.','ก.พ.','มี.ค.','เม.ย.'];
-  const fiscalToCalMonth = (fi) => (fi + 4) % 12;
-  const calToFiscalMonth = (cm) => (cm - 4 + 12) % 12;
+const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQuotas, deptSpentThisMonth, products, lang, t, currentYearKey, procurementPlan, procurementSettings }) => {
+  const fsm = procurementSettings?.[filterYear]?.fiscalStartMonth ?? 5;
+  const MONTHS_TH = Array.from({length:12}, (_,i) => {
+    const calM = (fsm + i) % 12;
+    return ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][calM];
+  });
+  const fiscalToCalMonth = (fi) => (fsm + fi) % 12;
+  const calToFiscalMonth = (cm) => (cm - fsm + 12) % 12;
   const currentMonth = calToFiscalMonth(new Date().getMonth());
   const [selMonth, setSelMonth] = React.useState(String(currentMonth));
 
@@ -898,6 +906,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           t={t}
           currentYearKey={filterYear}
           procurementPlan={deptProcurementPlan}
+          procurementSettings={procurementSettings}
         />
       </div>
     </div>
@@ -911,12 +920,19 @@ export const UserDashboard = ({
   data, stats, requests, userData, departments, lang, t,
   isMyBudget, setActiveTab, setIsSidebarOpen, setViewOrderDetails,
   onDownload, user, sales, setRequestFilter,
-  procurementPlan, products, yearlyQuotas, currentYearKey,
+  procurementPlan, products, yearlyQuotas, currentYearKey, procurementSettings,
 }) => {
   const currentYear  = new Date().getFullYear();
-  const currentMonth = new Date().getMonth();
   const deptId = userData?.dept;
-  const MONTHS_TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  const filterYear = currentYearKey;
+  const fsm = procurementSettings?.[filterYear]?.fiscalStartMonth ?? 5;
+  const MONTHS_TH = Array.from({length:12}, (_,i) => {
+    const calM = (fsm + i) % 12;
+    return ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][calM];
+  });
+  const fiscalToCalMonth = (fi) => (fsm + fi) % 12;
+  const calToFiscalMonth = (cm) => (cm - fsm + 12) % 12;
+  const currentMonth = calToFiscalMonth(new Date().getMonth());
   const [selMonth, setSelMonth] = React.useState(String(currentMonth));
 
   const totalBudget = React.useMemo(() => {

@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Save, Lock, Unlock, Calendar, ChevronDown } from 'lucide-react';
 
-const MONTHS_TH = ['พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.','ม.ค.','ก.พ.','มี.ค.','เม.ย.'];
-// fiscal index 0=พ.ค., 7=ธ.ค., 8=ม.ค., 11=เม.ย.
-const fiscalToCalMonth = (fi) => (fi + 4) % 12;
-const calToFiscalMonth = (cm) => (cm - 4 + 12) % 12;
+const MONTHS_TH_ALL = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+// fiscal index 0 = เดือนเริ่มต้น (fiscalStartMonth)
+const getFiscalMonths = (fsm) => Array.from({length:12}, (_,i) => MONTHS_TH_ALL[(fsm + i) % 12]);
+const fiscalToCalMonth = (fi, fsm) => (fsm + fi) % 12;
+const calToFiscalMonth = (cm, fsm) => (cm - fsm + 12) % 12;
 
 const ProcurementPlanPage = ({
   products, requests, userData, departments, yearlyQuotas,
@@ -13,8 +14,11 @@ const ProcurementPlanPage = ({
   serverTimestamp, onSnapshot, showToast,
 }) => {
   const currentYear  = new Date().getFullYear();
-  const fiscalYear   = new Date().getMonth() >= 4 ? currentYear : currentYear - 1;
-  const currentMonth = calToFiscalMonth(new Date().getMonth()); // fiscal index
+  // fsm จาก settings ที่โหลดมา (default 5 = มิ.ย.)
+  const fsm          = settings?.fiscalStartMonth ?? 5;
+  const MONTHS_TH    = getFiscalMonths(fsm);
+  const fiscalYear   = new Date().getMonth() >= fsm ? currentYear : currentYear - 1;
+  const currentMonth = calToFiscalMonth(new Date().getMonth(), fsm); // fiscal index
 
   const [planData,      setPlanData]      = useState({});
   const [settings,      setSettings]      = useState({});
@@ -94,7 +98,7 @@ const ProcurementPlanPage = ({
       const d = new Date(r.timestamp.seconds * 1000);
       if (String(d.getFullYear()) !== selectedYear && !(d.getMonth() < 4 && String(d.getFullYear()) === String(parseInt(selectedYear)+1))) return;
       const calM = d.getMonth();
-      const midx = calToFiscalMonth(calM);
+      const midx = calToFiscalMonth(calM, fsm);
       // ม.ค.-เม.ย. ต้องเป็นปีถัดไปของ selectedYear
       const isNextYearMonths = calM < 4;
       const docYear = d.getFullYear();

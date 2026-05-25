@@ -72,12 +72,27 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
           <p className="text-[11px] font-bold text-slate-400 mt-1">
             {lang === 'th' ? 'กำหนดงบประมาณรายปีสำหรับแต่ละแผนก (รวม PR)' : 'Set annual budget per department.'}
           </p>
-          {/* แสดงปีงบประมาณปัจจุบัน */}
-          <div className="flex items-center gap-2 mt-2 mb-2">
-            <Calendar size={13} className="text-[#f56522]"/>
-            <span className="text-[11px] font-bold text-slate-500">ปีงบประมาณปัจจุบัน:</span>
-            <span className="text-[12px] font-black text-[#f56522] bg-orange-50 px-3 py-1 rounded-full border border-orange-200">{selYear}</span>
-          </div>
+          {/* เดือนเริ่มต้นปีงบประมาณ */}
+          {(() => {
+            const MONTHS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+            const fsm = yearSettings?.fiscalStartMonth ?? 5;
+            const endMonth = (fsm - 1 + 12) % 12;
+            return (
+              <div className="flex items-center gap-2 mt-2 mb-2 flex-wrap">
+                <span className="text-[11px] font-bold text-slate-500">📅 เดือนเริ่มต้นปีงบประมาณ {selYear}:</span>
+                <select value={fsm}
+                  onChange={e => onSaveProcurementSettings({ fiscalStartMonth: Number(e.target.value), yearKey: selYear })}
+                  className="text-[12px] font-bold border border-slate-200 rounded-[8px] px-3 py-1 outline-none focus:border-[#f56522] bg-white cursor-pointer">
+                  {MONTHS.map((m,i) => (
+                    <option key={i} value={i}>{m} (เดือน {i+1})</option>
+                  ))}
+                </select>
+                <span className="text-[10px] text-slate-400">
+                  → {MONTHS[fsm]} {selYear} ถึง {MONTHS[endMonth]} {Number(selYear)+1}
+                </span>
+              </div>
+            );
+          })()}
           {/* budget deadline status — แยกตามปีที่เลือก */}
           <div className="flex items-center gap-3 mt-2 flex-wrap">
             {isBudgetLocked ? (

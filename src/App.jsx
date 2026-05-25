@@ -160,8 +160,17 @@ const App = () => {
 
   // คำนวณปีงบประมาณก่อน (ต้องอยู่ก่อน useState ที่ใช้)
   const currentYear = new Date().getFullYear();
-  const currentMonth = new Date().getMonth(); // 0=ม.ค., 4=พ.ค.
-  const fiscalYear = currentMonth >= 4 ? currentYear : currentYear - 1;
+  const currentCalMonth = new Date().getMonth(); // 0=ม.ค.
+
+  // fiscalStartMonth จาก settings ของปีปัจจุบัน (default = 5 = มิ.ย.)
+  // ใช้ค่าจาก procurementSettings ถ้ามี ไม่งั้น default 5
+  const getFiscalStartMonth = React.useCallback((yearKey) => {
+    return procurementSettings?.[yearKey]?.fiscalStartMonth ?? 5; // default มิ.ย.
+  }, [procurementSettings]);
+
+  // คำนวณ fiscalYear จาก currentCalMonth และ fiscalStartMonth
+  const fiscalStartMonth = getFiscalStartMonth(String(currentYear));
+  const fiscalYear = currentCalMonth >= fiscalStartMonth ? currentYear : currentYear - 1;
   const currentYearKey = String(fiscalYear);
 
   // Settings state
@@ -1186,10 +1195,10 @@ const App = () => {
 
           <div className="flex-1 overflow-y-auto px-4 lg:px-12 py-4 lg:py-6 pb-20 lg:pb-6 custom-scrollbar">
             {activeTab === 'dashboard' && isAdmin && (
-              <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} sales={sales} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} db={db} APP_ID={APP_ID} firestoreDoc={firestoreDoc} onSnapshot={fbFunctions.onSnapshot} />
+              <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} sales={sales} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} db={db} APP_ID={APP_ID} firestoreDoc={firestoreDoc} onSnapshot={fbFunctions.onSnapshot} procurementSettings={procurementSettings} />
             )}
             {((activeTab === 'dashboard' && !isAdmin) || activeTab === 'mybudget') && (
-              <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} user={user} sales={sales} procurementPlan={procurementPlan} products={products} yearlyQuotas={yearlyQuotas} currentYearKey={currentYearKey} setRequestFilter={setRequestFilter} />
+              <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} user={user} sales={sales} procurementPlan={procurementPlan} products={products} yearlyQuotas={yearlyQuotas} currentYearKey={currentYearKey} setRequestFilter={setRequestFilter} procurementSettings={procurementSettings} />
             )}
             {activeTab === 'catalog' && (
               <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} />
