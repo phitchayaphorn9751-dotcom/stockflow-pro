@@ -12,15 +12,19 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
   const [selDept, setSelDept] = useState('');
   const [selYear, setSelYear] = useState(currentYearKey);
   const [amount, setAmount] = useState('');
-  const [budgetDL, setBudgetDL] = useState(procurementSettings?.budgetDeadline || '');
   const [editBudgetDL, setEditBudgetDL] = useState(false);
 
-  React.useEffect(() => {
-    setBudgetDL(procurementSettings?.budgetDeadline || '');
-  }, [procurementSettings]);
+  // deadline แยกตามปีที่เลือก — ดึงจาก procurementSettings[selYear]
+  const yearSettings = procurementSettings?.[selYear] || procurementSettings || {};
+  const [budgetDL, setBudgetDL] = useState((yearSettings?.budgetDeadline || '').split('T')[0]);
 
-  const isBudgetLocked = procurementSettings?.budgetDeadline
-    ? new Date() > new Date(procurementSettings.budgetDeadline) : false;
+  React.useEffect(() => {
+    const ys = procurementSettings?.[selYear] || procurementSettings || {};
+    setBudgetDL((ys?.budgetDeadline || '').split('T')[0]);
+  }, [procurementSettings, selYear]);
+
+  const isBudgetLocked = yearSettings?.budgetDeadline
+    ? new Date() > new Date(yearSettings.budgetDeadline) : false;
 
   const currentYear = Number(currentYearKey);
   const yearOptions = [currentYear - 1, currentYear, currentYear + 1, currentYear + 2];
@@ -91,7 +95,7 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
                 <input type="date" value={budgetDL} onChange={e => setBudgetDL(e.target.value)}
                   className="text-[12px] font-semibold border border-slate-200 rounded-[8px] px-3 py-1.5 outline-none focus:border-[#f56522]" />
               </div>
-              <button onClick={() => { onSaveProcurementSettings({ budgetDeadline: budgetDL }); setEditBudgetDL(false); }}
+              <button onClick={() => { onSaveProcurementSettings({ budgetDeadline: budgetDL ? budgetDL + 'T23:59:59' : '', yearKey: selYear }); setEditBudgetDL(false); }}
                 className="flex items-center gap-1.5 bg-[#f56522] text-white text-[11px] font-bold px-3 py-1.5 rounded-[8px] active:scale-95">
                 <Save size={12} /> บันทึก
               </button>

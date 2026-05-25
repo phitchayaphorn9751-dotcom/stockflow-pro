@@ -25,24 +25,26 @@ const ProcurementPlanPage = ({
   const [selectedYear,  setSelectedYear]  = useState(String(currentYear));
 
   const deptId     = userData?.dept;
-  const planDocId  = `${deptId}_${selectedYear}`;
-  const planRef    = db ? firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementPlans', planDocId) : null;
-  const settingsRef= db ? firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementSettings', 'config') : null;
+  const planDocId   = `${deptId}_${selectedYear}`;
+  const planRef     = db ? firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementPlans', planDocId) : null;
+  // เก็บ settings แยกตามปีงบประมาณ เช่น procurementSettings/2569
+  const settingsRef = db ? firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementSettings', selectedYear) : null;
 
-  // Load settings (planDeadline, budgetDeadline)
+  // Load settings แยกตามปีที่เลือก
   useEffect(() => {
     if (!settingsRef || !onSnapshot) return;
     const unsub = onSnapshot(settingsRef, snap => {
       if (snap.exists()) {
         const d = snap.data();
         setSettings(d);
-        setPlanDLInput(d.planDeadline || '');
+        setPlanDLInput((d.planDeadline || '').split('T')[0]);
       } else {
-        setPlanDLInput(`${currentYear}-01-31`);
+        setSettings({});
+        setPlanDLInput('');
       }
     });
     return () => unsub();
-  }, [db]);
+  }, [db, selectedYear]);
 
   // Load plan data
   useEffect(() => {
@@ -72,7 +74,7 @@ const ProcurementPlanPage = ({
 
   // plan locked
   const isPlanLocked = useMemo(() => {
-    if (!settings.planDeadline) return false;
+    if (!settings?.planDeadline) return false;
     return new Date() > new Date(settings.planDeadline);
   }, [settings.planDeadline]);
 
@@ -139,7 +141,7 @@ const ProcurementPlanPage = ({
   const handleSaveDeadline = async () => {
     if (!settingsRef || !isAdmin) return;
     try {
-      await setDoc(settingsRef, { planDeadline: planDLInput, updatedAt: serverTimestamp() }, { merge: true });
+      await setDoc(settingsRef, { planDeadline: planDLInput ? planDLInput + 'T23:59:59' : '', updatedAt: serverTimestamp() }, { merge: true });
       setEditDeadline(false);
       showToast(lang === 'th' ? 'บันทึก deadline สำเร็จ' : 'Deadline saved!', 'success');
     } catch (e) { showToast(e.message, 'error'); }

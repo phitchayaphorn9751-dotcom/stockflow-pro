@@ -685,16 +685,21 @@ const App = () => {
     return () => unsub();
   }, [db, user, fbFunctions]);
 
-  // ── Load procurement settings (deadlines) ──
+  // ── Load procurement settings (deadlines) — โหลดทุกปี ──
   useEffect(() => {
     if (!db || !user || !fbFunctions.onSnapshot) return;
-    const { onSnapshot } = fbFunctions;
-    const unsub = onSnapshot(
-      firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementSettings', 'config'),
-      (snap) => { if (snap.exists()) setProcurementSettings(snap.data()); }
-    );
-    return () => unsub();
-  }, [db, user, fbFunctions]);
+    const { onSnapshot: os, getDocs: gd } = fbFunctions;
+    // ใช้ onSnapshot บน collection เพื่อได้ทุกปี
+    import('firebase/firestore').then(({ collection: col, onSnapshot: snap }) => {
+      const colRef = col(db, 'artifacts', APP_ID, 'public', 'data', 'procurementSettings');
+      const unsub = snap(colRef, (snapshot) => {
+        const all = {};
+        snapshot.docs.forEach(d => { all[d.id] = d.data(); });
+        setProcurementSettings(all);
+      });
+      return unsub;
+    }).catch(() => {});
+  }, [db, user]);
 
   // ── Load procurement plan ──
   useEffect(() => {
@@ -710,12 +715,15 @@ const App = () => {
 
   const handleSaveProcurementSettings = async (updates) => {
     try {
+      // เก็บแยกตาม yearKey ที่ส่งมา หรือใช้ currentYearKey ถ้าไม่ระบุ
+      const yearKey = updates.yearKey || currentYearKey;
+      const { yearKey: _, ...rest } = updates; // ลบ yearKey ออกก่อนบันทึก
       await setDoc(
-        firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementSettings', 'config'),
-        { ...updates, updatedAt: serverTimestamp() },
+        firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementSettings', yearKey),
+        { ...rest, yearKey, updatedAt: serverTimestamp() },
         { merge: true }
       );
-      showToast(lang === 'th' ? 'บันทึกสำเร็จ' : 'Saved!', 'success');
+      showToast(lang === 'th' ? `บันทึก Deadline ปี ${yearKey} สำเร็จ` : `Saved deadline for ${yearKey}!`, 'success');
     } catch (e) { showToast(e.message, 'error'); }
   };
 
