@@ -14,6 +14,10 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
   const [editBudgetDL, setEditBudgetDL] = useState(false);
   const [showAllYears, setShowAllYears] = useState(false);
 
+  const currentYear = Number(currentYearKey);
+  // ใช้ปีงบประมาณปัจจุบันเสมอ ไม่ต้องเลือก
+  const selYear = currentYearKey;
+
   // deadline แยกตามปีที่เลือก — ดึงจาก procurementSettings[selYear]
   const yearSettings = procurementSettings?.[selYear] || procurementSettings || {};
   const [budgetDL, setBudgetDL] = useState((yearSettings?.budgetDeadline || '').split('T')[0]);
@@ -25,10 +29,6 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
 
   const isBudgetLocked = yearSettings?.budgetDeadline
     ? new Date() > new Date(yearSettings.budgetDeadline) : false;
-
-  const currentYear = Number(currentYearKey);
-  // ใช้ปีงบประมาณปัจจุบันเสมอ ไม่ต้องเลือก
-  const selYear = currentYearKey;
 
   const handleSave = (e) => {
     e.preventDefault();
