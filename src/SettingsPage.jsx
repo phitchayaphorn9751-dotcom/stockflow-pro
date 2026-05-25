@@ -27,11 +27,6 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
     setBudgetDL((ys?.budgetDeadline || '').split('T')[0]);
   }, [procurementSettings, selYear]);
 
-  React.useEffect(() => {
-    const pastYears = Object.keys(byYear).filter(y => y !== selYear).sort((a,b) => b.localeCompare(a));
-    if (pastYears.length > 0 && !viewYear) setViewYear(pastYears[0]);
-  }, [byYear]);
-
   const isBudgetLocked = yearSettings?.budgetDeadline
     ? new Date() > new Date(yearSettings.budgetDeadline) : false;
 
@@ -59,6 +54,12 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
     acc[r.yearKey].push(r);
     return acc;
   }, {});
+
+  // ตั้งค่า viewYear เป็นปีล่าสุดที่มีข้อมูล (ต้องอยู่หลัง byYear)
+  React.useEffect(() => {
+    const pastYears = Object.keys(byYear).filter(y => y !== selYear).sort((a,b) => b.localeCompare(a));
+    if (pastYears.length > 0 && !viewYear) setViewYear(pastYears[0]);
+  }, [Object.keys(byYear).join(',')]);
 
   return (
     <div className="space-y-6 animate-in fade-in">
