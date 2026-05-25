@@ -162,15 +162,10 @@ const App = () => {
   const currentYear = new Date().getFullYear();
   const currentCalMonth = new Date().getMonth(); // 0=ม.ค.
 
-  // fiscalStartMonth จาก settings ของปีปัจจุบัน (default = 5 = มิ.ย.)
-  // ใช้ค่าจาก procurementSettings ถ้ามี ไม่งั้น default 5
-  const getFiscalStartMonth = React.useCallback((yearKey) => {
-    return procurementSettings?.[yearKey]?.fiscalStartMonth ?? 5; // default มิ.ย.
-  }, [procurementSettings]);
-
-  // คำนวณ fiscalYear จาก currentCalMonth และ fiscalStartMonth
-  const fiscalStartMonth = getFiscalStartMonth(String(currentYear));
-  const fiscalYear = currentCalMonth >= fiscalStartMonth ? currentYear : currentYear - 1;
+  // fiscalStartMonth — ใช้ default 5 (มิ.ย.) ตอน init
+  // ค่าจาก Firestore จะโหลดทีหลัง แต่ currentYearKey ไม่เปลี่ยนบ่อย
+  const DEFAULT_FISCAL_START = 5; // มิ.ย.
+  const fiscalYear = currentCalMonth >= DEFAULT_FISCAL_START ? currentYear : currentYear - 1;
   const currentYearKey = String(fiscalYear);
 
   // Settings state
