@@ -340,24 +340,42 @@ const App = () => {
   const handleCompleteOnboarding = async ({ dept, existingUser }) => {
     setProcessing(true);
     try {
-      let profile;
       if (existingUser) {
-        profile = { ...existingUser, uid: onboardingUser.uid, email: onboardingUser.email, updatedAt: serverTimestamp() };
-        await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', onboardingUser.uid), profile, { merge: true });
-        if (existingUser.uid !== onboardingUser.uid) {
-          try { await deleteDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', existingUser.uid)); } catch (_) {}
+        // existingUser คือ preset_xxx ที่ Admin เพิ่มไว้
+        // UPDATE document เดิม (preset_xxx) ผูก uid Gmail เข้าไปแทนสร้างใหม่
+        const presetDocId = existingUser.docId || existingUser.id || existingUser.uid;
+        const profile = {
+          ...existingUser,
+          uid: onboardingUser.uid,
+          email: onboardingUser.email,
+          updatedAt: serverTimestamp()
+        };
+        // update preset document เดิม
+        await setDoc(
+          firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', presetDocId),
+          profile,
+          { merge: true }
+        );
+        // ถ้ามี document uid จริงค้างอยู่ให้ลบทิ้ง
+        if (presetDocId !== onboardingUser.uid) {
+          try { await deleteDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', onboardingUser.uid)); } catch (_) {}
         }
+        setUserData(profile);
       } else {
-        profile = {
+        // ไม่มี preset — สร้างใหม่ด้วย preset_ id (ไม่ใช้ uid)
+        const presetId = 'preset_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+        const profile = {
           uid: onboardingUser.uid,
           name: onboardingUser.displayName || onboardingUser.email.split('@')[0],
           email: onboardingUser.email,
           dept,
           createdAt: serverTimestamp()
         };
-        await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', onboardingUser.uid), profile);
+        await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', presetId), profile);
+        setUserData(profile);
       }
-      setUserData(profile); setOnboardingUser(null); setActiveTab('dashboard');
+      setOnboardingUser(null);
+      setActiveTab('dashboard');
     } catch (err) { showToast(err.message, 'error'); }
     finally { setProcessing(false); }
   };
@@ -997,35 +1015,20 @@ const App = () => {
 
   const handleDeleteUser = async (docId, name) => {
     if (!docId) { showToast('ไม่พบข้อมูลผู้ใช้', 'error'); return; }
-    const targetUser = allUsers.find(u => u.id === docId || u.uid === docId || u.docId === docId);
-    if (targetUser?.uid === user?.uid || docId === user?.uid) {
+    const targetUser = allUsers.find(u => u.id === docId);
+    if (targetUser?.uid === user?.uid) {
       showToast(lang === 'th' ? 'ไม่สามารถลบบัญชีตัวเองได้' : 'Cannot delete your own account', 'error'); return;
     }
-    const ok = await showConfirm(lang === 'th' ? 'ลบพนักงานออกจากระบบ' : 'Remove Staff', lang === 'th' ? `ยืนยันลบ "${name}" ออกจากระบบ?` : `Remove "${name}" from the system?`, 'danger');
+    const ok = await showConfirm(
+      lang === 'th' ? 'ลบพนักงานออกจากระบบ' : 'Remove Staff',
+      lang === 'th' ? `ยืนยันลบ "${name}" ออกจากระบบ?` : `Remove "${name}" from the system?`,
+      'danger'
+    );
     if (!ok) return;
     try {
-      const { deleteDoc: dd, getDocs: gd, collection: col, query: q, where: w } = await import('firebase/firestore');
-      // ลองลบด้วย docId ตรงๆ ก่อน
-      try {
-        await dd(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId));
-        showToast(lang === 'th' ? 'ลบบัญชีสำเร็จ' : 'Account deleted!', 'success');
-        return;
-      } catch (_) {}
-      // ถ้าไม่ได้ — หา document ที่มี uid หรือ preset id ตรงกัน
-      const colRef = col(db, 'artifacts', APP_ID, 'public', 'data', 'users');
-      const snap = await gd(colRef);
-      const matchDoc = snap.docs.find(d =>
-        d.id === docId ||
-        d.data().uid === docId ||
-        d.data().uid === targetUser?.uid ||
-        d.id === targetUser?.uid
-      );
-      if (matchDoc) {
-        await dd(matchDoc.ref);
-        showToast(lang === 'th' ? 'ลบบัญชีสำเร็จ' : 'Account deleted!', 'success');
-      } else {
-        showToast('ไม่พบ document ใน Firestore', 'error');
-      }
+      const { deleteDoc: dd } = await import('firebase/firestore');
+      await dd(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId));
+      showToast(lang === 'th' ? 'ลบบัญชีสำเร็จ' : 'Account deleted!', 'success');
     } catch (err) { showToast(err.message, 'error'); }
   };
 
