@@ -17,8 +17,8 @@ const HistoryReportPage = ({
   const [subFilter, setSubFilter] = React.useState('all'); // all | normal | proxy
 
   const allYears = [...new Set([
-    ...requests.map(r => r.timestamp?.seconds ? new Date(r.timestamp.seconds * 1000).getFullYear() : null),
-    ...(sales || []).map(s => s.timestamp?.seconds ? new Date(s.timestamp.seconds * 1000).getFullYear() : null),
+    ...requests.map(r => r.timestamp?.seconds ? new Date(r.timestamp.seconds * 1000).getFullYear()+543 : null),
+    ...(sales || []).map(s => s.timestamp?.seconds ? new Date(s.timestamp.seconds * 1000).getFullYear()+543 : null),
     ...Object.values(yearlyQuotas).map(b => b.yearKey ? Number(b.yearKey) : null),
   ].filter(Boolean))].sort((a, b) => b - a);
   const yearOptions = allYears.length > 0 ? allYears : [currentYear];
@@ -50,7 +50,7 @@ const HistoryReportPage = ({
     let list = baseList.filter(r => {
       if (!r.timestamp?.seconds) return historyYearFilter === 'all';
       const d = new Date(r.timestamp.seconds * 1000);
-      const matchYear  = historyYearFilter === 'all' || String(d.getFullYear()) === historyYearFilter;
+      const matchYear  = historyYearFilter === 'all' || String(d.getFullYear()+543) === historyYearFilter;
       const matchMonth = historyMonthFilter === 'all' || String(d.getMonth()) === historyMonthFilter;
       const matchDept  = historyDeptFilter === 'all' || r.dept === historyDeptFilter;
       return matchYear && matchMonth && matchDept;
@@ -178,8 +178,11 @@ const HistoryReportPage = ({
         <select value={historyMonthFilter} onChange={e => setHistoryMonthFilter(e.target.value)}
           className="bg-white border border-slate-200 rounded-[10px] px-3 py-2 text-[12px] font-semibold text-slate-700 outline-none focus:border-[#f56522] cursor-pointer">
           <option value="all">{lang === 'th' ? 'ทุกเดือน' : 'All Months'}</option>
-          {Array.from({ length: 12 }, (_, i) => (
-            <option key={i} value={i}>{new Date(2000, i).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { month: 'long' })}</option>
+          {/* เรียงตามปีงบประมาณ พ.ค.(4) → เม.ย.(3) */}
+          {[4,5,6,7,8,9,10,11,0,1,2,3].map(calM => (
+            <option key={calM} value={calM}>
+              {new Date(2000, calM).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { month: 'long' })}
+            </option>
           ))}
         </select>
 

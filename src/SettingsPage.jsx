@@ -42,7 +42,7 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
       const spent = requests.filter(r => {
         if (r.status !== 'APPROVED' && r.status !== 'DISPATCHED' && r.status !== 'pending') return false;
         if (!r.timestamp?.seconds) return false;
-        return r.dept === val.deptId && new Date(r.timestamp.seconds * 1000).getFullYear() === Number(val.yearKey);
+        return r.dept === val.deptId && new Date(r.timestamp.seconds * 1000).getFullYear()+543 === Number(val.yearKey);
       }).reduce((s, r) => s + (r.totalPrice || 0), 0);
       return { ...val, key, spent, remaining: val.quota - spent };
     })

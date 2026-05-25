@@ -159,11 +159,11 @@ const App = () => {
   const [posItemModal, setPosItemModal] = useState({ isOpen: false, product: null, qty: 1 });
 
   // คำนวณปีงบประมาณก่อน (ต้องอยู่ก่อน useState ที่ใช้)
-  const currentYear = new Date().getFullYear();
-  const currentCalMonth = new Date().getMonth(); // 0=ม.ค.
+  const nowDate = new Date();
+  const currentYear = nowDate.getFullYear() + 543; // แปลง ค.ศ. → พ.ศ.
+  const currentCalMonth = nowDate.getMonth(); // 0=ม.ค.
 
   // fiscalStartMonth — ใช้ default 5 (มิ.ย.) ตอน init
-  // ค่าจาก Firestore จะโหลดทีหลัง แต่ currentYearKey ไม่เปลี่ยนบ่อย
   const DEFAULT_FISCAL_START = 5; // มิ.ย.
   const fiscalYear = currentCalMonth >= DEFAULT_FISCAL_START ? currentYear : currentYear - 1;
   const currentYearKey = String(fiscalYear);
@@ -274,7 +274,7 @@ const App = () => {
     Object.keys(departments).forEach(id => spent[id] = 0);
     requests.forEach(r => {
       if ((r.status === 'APPROVED' || r.status === 'pending') && r.dept && r.timestamp?.seconds) {
-        const year = new Date(r.timestamp.seconds * 1000).getFullYear();
+        const year = new Date(r.timestamp.seconds * 1000).getFullYear() + 543;
         if (year === currentYear && spent[r.dept] !== undefined) spent[r.dept] += (r.totalPrice || 0);
       }
     });

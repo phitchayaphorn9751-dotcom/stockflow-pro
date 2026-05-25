@@ -13,7 +13,7 @@ const ProcurementPlanPage = ({
   db, APP_ID, firestoreDoc, setDoc, getDoc, updateDoc, collection,
   serverTimestamp, onSnapshot, showToast,
 }) => {
-  const currentYear  = new Date().getFullYear();
+  const currentYear  = new Date().getFullYear()+543;
   // fsm จาก settings ที่โหลดมา (default 5 = มิ.ย.)
   const fsm          = settings?.fiscalStartMonth ?? 5;
   const MONTHS_TH    = getFiscalMonths(fsm);
@@ -96,12 +96,12 @@ const ProcurementPlanPage = ({
       if (r.status !== 'APPROVED' && r.status !== 'DISPATCHED') return;
       if (!r.timestamp?.seconds) return;
       const d = new Date(r.timestamp.seconds * 1000);
-      if (String(d.getFullYear()) !== selectedYear && !(d.getMonth() < 4 && String(d.getFullYear()) === String(parseInt(selectedYear)+1))) return;
+      if (String(d.getFullYear()+543) !== selectedYear && !(d.getMonth() < 4 && String(d.getFullYear()+543) === String(parseInt(selectedYear)+1))) return;
       const calM = d.getMonth();
       const midx = calToFiscalMonth(calM, fsm);
       // ม.ค.-เม.ย. ต้องเป็นปีถัดไปของ selectedYear
       const isNextYearMonths = calM < 4;
-      const docYear = d.getFullYear();
+      const docYear = d.getFullYear()+543;
       if (isNextYearMonths && docYear !== parseInt(selectedYear)+1) return;
       if (!isNextYearMonths && docYear !== parseInt(selectedYear)) return;
       (r.items || []).forEach(item => {
