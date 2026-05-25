@@ -10,9 +10,8 @@ import {
 // ============================================
 // MiniDeptDashboard
 // ============================================
-const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQuotas, deptSpentThisMonth, products, lang, color }) => {
-  // ปีงบประมาณ — เริ่มเดือนที่ fiscalStartMonth (default 5=มิ.ย.)
-  const fsm = procurementSettings?.[filterYear]?.fiscalStartMonth ?? 5;
+const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQuotas, deptSpentThisMonth, products, lang, color, procurementSettings }) => {
+  const fsm = procurementSettings?.[String(filterYear)]?.fiscalStartMonth ?? 5;
   const MONTHS_TH = Array.from({length:12}, (_,i) => {
     const calM = (fsm + i) % 12;
     return ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][calM];
@@ -614,7 +613,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 // ============================================
 // AdminDashboard
 // ============================================
-export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport, db, APP_ID, firestoreDoc, onSnapshot }) => {
+export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport, db, APP_ID, firestoreDoc, onSnapshot, procurementSettings }) => {
 
   const goTo = (tab, filter='all') => { setActiveTab(tab); setIsSidebarOpen(false); if(setRequestFilter) setRequestFilter(filter); if(setIsCartOpen) setIsCartOpen(false); };
   const goToPending = () => { setActiveTab('requests'); setIsSidebarOpen(false); if(setRequestFilter) setRequestFilter('pending'); if(setIsCartOpen) setIsCartOpen(false); };
