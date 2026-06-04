@@ -36,18 +36,21 @@ const CATEGORIES_MAP = {
   training: 'อบรม', project: 'โครงการ', roadtrip: 'Road Trip', meeting: 'ประชุม', other: 'อื่นๆ'
 };
 
+// ตรวจจับ in-app browser ระดับ module
+const _isInAppBrowser = (() => {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /Line|FBAN|FBAV|Instagram|Twitter|MicroMessenger|WebView|wv/.test(ua)
+    || (ua.includes('iPhone') && !ua.includes('Safari'))
+    || (ua.includes('iPad') && !ua.includes('Safari'))
+    || (/Android/.test(ua) && ua.includes('wv'));
+})();
+
 const App = () => {
   const [lang, setLang] = useState('th');
   const t = translations[lang];
 
-  // ── ตรวจจับ in-app browser (Line, FB, Instagram, Email app) ──
-  const isInAppBrowser = React.useMemo(() => {
-    const ua = navigator.userAgent || '';
-    return /Line|FBAN|FBAV|Instagram|Twitter|MicroMessenger|WebView|wv/.test(ua)
-      || (ua.includes('iPhone') && !ua.includes('Safari'))
-      || (ua.includes('iPad') && !ua.includes('Safari'))
-      || /Android.*(?!Chrome)/.test(ua) && ua.includes('wv');
-  }, []);
+  const isInAppBrowser = _isInAppBrowser;
 
   if (isInAppBrowser) {
     const url = window.location.href;
@@ -163,8 +166,8 @@ const App = () => {
   const currentYear = nowDate.getFullYear() + 543; // แปลง ค.ศ. → พ.ศ.
   const currentCalMonth = nowDate.getMonth(); // 0=ม.ค.
 
-  // fiscalStartMonth — ใช้ default 5 (มิ.ย.) ตอน init
-  const DEFAULT_FISCAL_START = 5; // มิ.ย.
+  // fiscalStartMonth — ใช้ default 4 (พ.ค.) ตอน init
+  const DEFAULT_FISCAL_START = 4; // พ.ค.
   const fiscalYear = currentCalMonth >= DEFAULT_FISCAL_START ? currentYear : currentYear - 1;
   const currentYearKey = String(fiscalYear);
 
