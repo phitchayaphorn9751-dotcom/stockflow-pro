@@ -14,11 +14,6 @@ const ProcurementPlanPage = ({
   serverTimestamp, onSnapshot, showToast,
 }) => {
   const currentYear  = new Date().getFullYear()+543;
-  // fsm จาก settings ที่โหลดมา (default 5 = มิ.ย.)
-  const fsm          = settings?.fiscalStartMonth ?? 5;
-  const MONTHS_TH    = getFiscalMonths(fsm);
-  const fiscalYear   = new Date().getMonth() >= fsm ? currentYear : currentYear - 1;
-  const currentMonth = calToFiscalMonth(new Date().getMonth(), fsm); // fiscal index
 
   const [planData,      setPlanData]      = useState({});
   const [settings,      setSettings]      = useState({});
@@ -27,6 +22,12 @@ const ProcurementPlanPage = ({
   const [editDeadline,  setEditDeadline]  = useState(false);
   const [planDLInput,   setPlanDLInput]   = useState('');
   const [selectedYear,  setSelectedYear]  = useState(String(currentYear));
+
+  // fsm จาก settings ที่โหลดมา (default 5 = มิ.ย.) — ต้องอยู่หลัง useState(settings)
+  const fsm          = settings?.fiscalStartMonth ?? 5;
+  const MONTHS_TH    = getFiscalMonths(fsm);
+  const fiscalYear   = new Date().getMonth() >= fsm ? currentYear : currentYear - 1;
+  const currentMonth = calToFiscalMonth(new Date().getMonth(), fsm); // fiscal index
 
   const deptId     = userData?.dept;
   const planDocId   = `${deptId}_${selectedYear}`;
