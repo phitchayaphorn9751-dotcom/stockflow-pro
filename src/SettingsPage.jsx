@@ -351,23 +351,28 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
 
       {showModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[200] p-0 sm:p-6 animate-in fade-in">
-          <div className="bg-white rounded-[28px] p-8 w-full max-w-md shadow-2xl">
-            <div className="flex justify-between items-center mb-6">
+          <div className="bg-white w-full max-w-md shadow-2xl sm:rounded-[28px] rounded-t-[28px] overflow-hidden">
+            <div className="flex justify-between items-center px-8 pt-8 pb-0 mb-6">
               <h3 className="text-[18px] font-bold text-slate-800 flex items-center gap-2">
                 <Wallet size={20} className="text-[#f56522]" />
                 {lang === 'th' ? 'ตั้งงบประมาณ' : 'Set Budget'}
               </h3>
               <button onClick={() => setShowModal(false)} className="p-2 hover:bg-slate-100 rounded-full text-slate-400"><X size={18} /></button>
             </div>
-            <form onSubmit={handleSave} className="space-y-5">
+            <form onSubmit={handleSave} className="space-y-5 px-8 pb-8">
               <div className="space-y-2">
                 <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'แผนก' : 'Department'} <span className="text-rose-400">*</span></label>
                 <select value={selDept} onChange={e => setSelDept(e.target.value)} required
                   className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-bold text-slate-800 outline-none focus:border-[#f56522] transition-all cursor-pointer appearance-none">
                   <option value="">{lang === 'th' ? '-- เลือกแผนก --' : '-- Select Dept --'}</option>
-                  {Object.entries(departments).map(([id, d]) => (
-                    <option key={id} value={id}>{d.name}{id === 'pr' ? ' (Admin)' : ''}</option>
-                  ))}
+                  {Object.entries(departments).map(([id, d]) => {
+                    const alreadySet = byYear[selYear]?.some(r => r.deptId === id && r.quota > 0);
+                    return (
+                      <option key={id} value={id} disabled={alreadySet}>
+                        {d.name}{id === 'pr' ? ' (Admin)' : ''}{alreadySet ? ` ✓ ตั้งแล้ว (฿${(byYear[selYear]?.find(r=>r.deptId===id)?.quota||0).toLocaleString()})` : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
               <div className="space-y-2">
