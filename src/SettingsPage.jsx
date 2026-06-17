@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import {
   Settings, Wallet, User2, Layers, Save, Trash2, UserPlus,
-  KeyRound, PlusCircle, Calendar, Plus, X, ChevronDown, Pencil
+  KeyRound, PlusCircle, Calendar, Plus, X, ChevronDown, Pencil,
+  Workflow, Lock, PlayCircle, FolderPlus, ClipboardCheck, Coins, CheckCircle2
 } from 'lucide-react';
 
 // ============================================
@@ -411,6 +412,95 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
 };
 
 // ============================================
+// FiscalYearTab — วงจรปีงบ (stepper เปลี่ยน phase จริง)
+// ============================================
+const FY_PHASES = [
+  { key: 'open',      icon: FolderPlus,     label: 'เปิดปีงบ',  desc: 'สร้างชุดข้อมูลปีนี้ · การเบิกยังปิด',       next: 'budgeting' },
+  { key: 'budgeting', icon: Coins,          label: 'จัดสรรงบ',  desc: 'แบ่งงบรายฝ่าย + เริ่มผลิตของเข้าคลัง',     next: 'planning' },
+  { key: 'planning',  icon: ClipboardCheck, label: 'กรอกแผน',   desc: 'ตั้ง deadline · แต่ละฝ่ายกรอกแผนรายเดือน', next: 'active' },
+  { key: 'active',    icon: PlayCircle,     label: 'เปิดเบิก',  desc: 'เปิดรับใบเบิก · ตัดงบ+สต็อกตามจริง',       next: 'closed' },
+  { key: 'closed',    icon: Lock,           label: 'ปิดรอบปี',  desc: 'สรุปยอด · เซ็ตงบเป็น 0 · เก็บประวัติ',      next: null },
+];
+
+const FiscalYearTab = ({ lang, currentYearKey, procurementSettings, onSaveProcurementSettings, onCloseYear }) => {
+  const ys = procurementSettings?.[currentYearKey] || {};
+  const phase = ys.yearClosed ? 'closed' : (ys.phase || 'active');
+  const curIdx = FY_PHASES.findIndex(p => p.key === phase);
+
+  const goNext = () => {
+    const cur = FY_PHASES[curIdx];
+    if (!cur || !cur.next) return;
+    if (cur.next === 'closed') { onCloseYear(currentYearKey); return; }
+    onSaveProcurementSettings({ phase: cur.next, yearKey: currentYearKey });
+  };
+  const setPhase = (key) => {
+    if (key === 'closed') { onCloseYear(currentYearKey); return; }
+    onSaveProcurementSettings({ phase: key, yearKey: currentYearKey });
+  };
+
+  return (
+    <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
+      <div className="flex items-center gap-2 mb-1">
+        <Workflow size={18} className="text-[#f56522]" />
+        <h3 className="text-[16px] font-black text-slate-800">
+          {lang === 'th' ? `วงจรปีงบ ${currentYearKey}` : `Fiscal cycle ${currentYearKey}`}
+        </h3>
+      </div>
+      <p className="text-[12px] text-slate-400 mb-6">
+        {lang === 'th'
+          ? 'ควบคุมว่าปีนี้อยู่ขั้นไหน · การเบิกเปิดเต็มที่เฉพาะขั้น "เปิดเบิก" · ขั้นอื่นเบิกได้แต่ต้องยืนยัน+ติดธง'
+          : 'Controls the current stage. Requisition opens fully only at "active"; other stages require confirm + flag.'}
+      </p>
+
+      <div className="space-y-3 mb-6">
+        {FY_PHASES.map((p, i) => {
+          const done = i < curIdx, active = i === curIdx;
+          const Icon = p.icon;
+          return (
+            <button key={p.key} onClick={() => setPhase(p.key)}
+              className={`w-full flex items-start gap-3 p-4 rounded-[16px] border text-left transition-all
+                ${active ? 'bg-orange-50 border-orange-300' : done ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200 hover:border-slate-300'}`}>
+              <div className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0
+                ${active ? 'bg-[#f56522] text-white' : done ? 'bg-emerald-500 text-white' : 'bg-white text-slate-400 border border-slate-200'}`}>
+                {done ? <CheckCircle2 size={18} /> : <Icon size={18} />}
+              </div>
+              <div className="flex-1">
+                <div className="flex items-center gap-2">
+                  <span className={`text-[14px] font-black ${active ? 'text-[#f56522]' : 'text-slate-700'}`}>{i + 1}. {p.label}</span>
+                  {active && <span className="text-[10px] font-bold text-white bg-[#f56522] px-2 py-0.5 rounded-full">{lang === 'th' ? 'ตอนนี้' : 'now'}</span>}
+                </div>
+                <p className="text-[12px] text-slate-500 mt-0.5">{p.desc}</p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {FY_PHASES[curIdx]?.next && (
+        <button onClick={goNext}
+          className="w-full py-3.5 rounded-[16px] font-black text-white bg-slate-900 hover:bg-black active:scale-95 transition-all text-[13px] uppercase tracking-widest flex items-center justify-center gap-2">
+          <PlayCircle size={16} />
+          {phase === 'planning'
+            ? (lang === 'th' ? 'เปิดรับใบเบิก' : 'Open requisition')
+            : phase === 'active'
+              ? (lang === 'th' ? 'ปิดรอบปีนี้' : 'Close this year')
+              : (lang === 'th'
+                  ? `ไปขั้นถัดไป: ${FY_PHASES.find(p => p.key === FY_PHASES[curIdx].next)?.label}`
+                  : `Next: ${FY_PHASES.find(p => p.key === FY_PHASES[curIdx].next)?.key}`)}
+        </button>
+      )}
+      {phase === 'closed' && (
+        <div className="text-center py-3 text-[13px] font-bold text-slate-400">
+          {lang === 'th'
+            ? `ปีงบ ${currentYearKey} ปิดรอบแล้ว · ขึ้นปีใหม่ระบบจะเริ่มที่ขั้น "เปิดปีงบ"`
+            : `Year ${currentYearKey} closed. New year starts at "open".`}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ============================================
 // SettingsPage
 // ============================================
 const SettingsPage = ({
@@ -444,6 +534,7 @@ const SettingsPage = ({
       <div className="flex flex-wrap gap-2 mb-6">
         {[
           { id: 'quota', icon: <Wallet size={15} />, label: lang === 'th' ? 'งบประมาณรายปี' : 'Yearly Budget' },
+          { id: 'lifecycle', icon: <Workflow size={15} />, label: lang === 'th' ? 'วงจรปีงบ' : 'Fiscal Cycle' },
           { id: 'users', icon: <User2 size={15} />, label: t.usersTab },
           { id: 'depts', icon: <Layers size={15} />, label: lang === 'th' ? 'แผนก' : 'Depts' },
           { id: 'general', icon: <Settings size={15} />, label: lang === 'th' ? 'ทั่วไป' : 'General' },
@@ -459,6 +550,10 @@ const SettingsPage = ({
       {settingsTab === 'quota' && <QuotaTab lang={lang} departments={departments} yearlyQuotas={yearlyQuotas}
         deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} onUpdateQuota={onUpdateQuota} requests={requests}
         procurementSettings={procurementSettings} onSaveProcurementSettings={onSaveProcurementSettings} onCloseYear={onCloseYear} />}
+
+      {settingsTab === 'lifecycle' && <FiscalYearTab lang={lang} currentYearKey={currentYearKey}
+        procurementSettings={procurementSettings} onSaveProcurementSettings={onSaveProcurementSettings}
+        onCloseYear={onCloseYear} />}
 
       {/* ---- TAB: USERS ---- */}
       {settingsTab === 'users' && (

@@ -37,6 +37,19 @@ const CATEGORIES_MAP = {
   training: 'อบรม', project: 'โครงการ', roadtrip: 'Road Trip', meeting: 'ประชุม', other: 'อื่นๆ'
 };
 
+// ── phase helper: ปีที่ไม่มี phase = ถือว่า active (ไม่ทำของเก่าพัง) ──
+const getYearPhase = (procurementSettings, yearKey) => {
+  if (procurementSettings?.[yearKey]?.yearClosed) return 'closed';
+  return procurementSettings?.[yearKey]?.phase || 'active';
+};
+const PHASE_LABEL_TH = {
+  open: 'เปิดปีแล้ว (ยังไม่จัดสรรงบ)',
+  budgeting: 'กำลังจัดสรรงบ',
+  planning: 'ช่วงกรอกแผน',
+  active: 'เปิดเบิก',
+  closed: 'ปิดรอบปีแล้ว',
+};
+
 // ตรวจจับ in-app browser ระดับ module
 const _isInAppBrowser = (() => {
   if (typeof navigator === 'undefined') return false;
@@ -1047,6 +1060,48 @@ const App = () => {
   // ── Submit ใบเบิก (self / proxy) ──
   const submitCartToAdmin = async (projectName = '', category = '', buyerName = '') => {
     if (Object.keys(cart).length === 0) return;
+
+    // ── SOFT GATE: ตรวจ phase + งบ ก่อนเริ่มตัดสต็อก (ยกเลิก = ของไม่ถูกแตะ) ──
+    const flags = {};
+    const phase = getYearPhase(procurementSettings, currentYearKey);
+
+    // ด่าน 1: ปียังไม่เปิดเบิก
+    if (phase !== 'active') {
+      const ok = await showConfirm(
+        lang === 'th' ? 'ยังไม่เปิดรอบเบิกของปีนี้' : 'Requisition not open yet',
+        lang === 'th'
+          ? `ตอนนี้สถานะปีงบ ${currentYearKey} คือ "${PHASE_LABEL_TH[phase]}" ยังไม่เปิดเบิกอย่างเป็นทางการ ต้องการเบิกล่วงหน้าหรือไม่? (ใบเบิกจะถูกติดธงให้ admin ตรวจ)`
+          : `Year ${currentYearKey} is "${phase}", not open for requisition. Submit anyway? It will be flagged for admin review.`,
+        'warning'
+      );
+      if (!ok) return;
+      flags.preYear = true;
+      flags.preYearPhase = phase;
+    }
+
+    // ด่าน 2: งบฝ่ายเกิน
+    {
+      const dept = (proxyUser?.dept) || userData.dept;
+      const qKey = `${dept}_${currentYearKey}`;
+      const q = yearlyQuotas[qKey]?.quota ?? departments[dept]?.quota ?? 0;
+      const spent = requests
+        .filter(r => r.dept === dept && (r.status === 'APPROVED' || r.status === 'DISPATCHED'))
+        .reduce((s, r) => s + (r.totalPrice || 0), 0);
+      const over = q > 0 ? Math.max(0, (spent + cartTotalAmount) - q) : 0;
+      if (over > 0) {
+        const ok = await showConfirm(
+          lang === 'th' ? 'เกินงบประมาณฝ่าย' : 'Over department budget',
+          lang === 'th'
+            ? `ใบเบิกนี้เกินงบ ${over.toLocaleString()} บาท (งบเหลือ ${Math.max(0, q - spent).toLocaleString()} บาท) ต้องการเบิกต่อหรือไม่?`
+            : `Over budget by ${over.toLocaleString()}. Continue anyway?`,
+          'warning'
+        );
+        if (!ok) return;
+        flags.overBudgetConfirmed = true;
+      }
+    }
+    // ── จบ SOFT GATE ──
+
     setProcessing(true);
     try {
       const orderItems = [];
@@ -1109,6 +1164,7 @@ const App = () => {
         status: 'pending',
         isOverBudget,
         overBudgetAmount: isOverBudget ? overAmt : 0,
+        ...flags,
         timestamp: serverTimestamp(),
       });
       const sharedAdminEmail = appSettings?.sharedAdminEmail;
