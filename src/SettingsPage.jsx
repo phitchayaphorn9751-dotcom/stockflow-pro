@@ -422,80 +422,121 @@ const FY_PHASES = [
   { key: 'closed',    icon: Lock,           label: 'ปิดรอบปี',  desc: 'สรุปยอด · เซ็ตงบเป็น 0 · เก็บประวัติ',      next: null },
 ];
 
-const FiscalYearTab = ({ lang, currentYearKey, procurementSettings, onSaveProcurementSettings, onCloseYear }) => {
+const FY_BADGE = {
+  open:      { th: 'เปิดปีแล้ว',   cls: 'bg-blue-100 text-blue-700' },
+  budgeting: { th: 'จัดสรรงบแล้ว', cls: 'bg-indigo-100 text-indigo-700' },
+  planning:  { th: 'ช่วงกรอกแผน',  cls: 'bg-amber-100 text-amber-700' },
+  active:    { th: 'เปิดเบิกแล้ว',  cls: 'bg-emerald-100 text-emerald-700' },
+  closed:    { th: 'ปิดรอบแล้ว',   cls: 'bg-slate-200 text-slate-600' },
+};
+
+const FiscalYearTab = ({ lang, currentYearKey, procurementSettings, yearlyQuotas, departments, requests, onSaveProcurementSettings, onCloseYear }) => {
   const ys = procurementSettings?.[currentYearKey] || {};
   const phase = ys.yearClosed ? 'closed' : (ys.phase || 'active');
   const curIdx = FY_PHASES.findIndex(p => p.key === phase);
 
+  const totalBudget = Object.entries(yearlyQuotas || {})
+    .filter(([k]) => k.endsWith(`_${currentYearKey}`))
+    .reduce((s, [, v]) => s + (v.quota || 0), 0);
+  const deptCount = Object.keys(departments || {}).length;
+  const plannedDepts = Object.entries(yearlyQuotas || {})
+    .filter(([k, v]) => k.endsWith(`_${currentYearKey}`) && (v.quota || 0) > 0).length;
+  const reqOpen = phase === 'active';
+
   const goNext = () => {
-    const cur = FY_PHASES[curIdx];
-    if (!cur || !cur.next) return;
-    if (cur.next === 'closed') { onCloseYear(currentYearKey); return; }
-    onSaveProcurementSettings({ phase: cur.next, yearKey: currentYearKey });
+    const c = FY_PHASES[curIdx];
+    if (!c || !c.next) return;
+    if (c.next === 'closed') { onCloseYear(currentYearKey); return; }
+    onSaveProcurementSettings({ phase: c.next, yearKey: currentYearKey });
   };
   const setPhase = (key) => {
     if (key === 'closed') { onCloseYear(currentYearKey); return; }
     onSaveProcurementSettings({ phase: key, yearKey: currentYearKey });
   };
 
+  const cur = FY_PHASES[curIdx] || FY_PHASES[FY_PHASES.length - 1];
+  const badge = FY_BADGE[phase];
+
   return (
-    <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
-      <div className="flex items-center gap-2 mb-1">
-        <Workflow size={18} className="text-[#f56522]" />
-        <h3 className="text-[16px] font-black text-slate-800">
+    <div className="bg-white border border-slate-100 rounded-[24px] p-5 sm:p-6 shadow-sm">
+      <div className="flex items-center gap-3 mb-5">
+        <Workflow size={20} className="text-[#f56522]" />
+        <h3 className="text-[18px] font-black text-slate-900">
           {lang === 'th' ? `วงจรปีงบ ${currentYearKey}` : `Fiscal cycle ${currentYearKey}`}
         </h3>
+        <span className={`text-[11px] font-black px-3 py-1 rounded-full ${badge.cls}`}>{badge.th}</span>
       </div>
-      <p className="text-[12px] text-slate-400 mb-6">
-        {lang === 'th'
-          ? 'ควบคุมว่าปีนี้อยู่ขั้นไหน · การเบิกเปิดเต็มที่เฉพาะขั้น "เปิดเบิก" · ขั้นอื่นเบิกได้แต่ต้องยืนยัน+ติดธง'
-          : 'Controls the current stage. Requisition opens fully only at "active"; other stages require confirm + flag.'}
-      </p>
 
-      <div className="space-y-3 mb-6">
+      <div className="flex gap-1.5 mb-7">
         {FY_PHASES.map((p, i) => {
           const done = i < curIdx, active = i === curIdx;
-          const Icon = p.icon;
           return (
-            <button key={p.key} onClick={() => setPhase(p.key)}
-              className={`w-full flex items-start gap-3 p-4 rounded-[16px] border text-left transition-all
-                ${active ? 'bg-orange-50 border-orange-300' : done ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200 hover:border-slate-300'}`}>
-              <div className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0
-                ${active ? 'bg-[#f56522] text-white' : done ? 'bg-emerald-500 text-white' : 'bg-white text-slate-400 border border-slate-200'}`}>
-                {done ? <CheckCircle2 size={18} /> : <Icon size={18} />}
-              </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-2">
-                  <span className={`text-[14px] font-black ${active ? 'text-[#f56522]' : 'text-slate-700'}`}>{i + 1}. {p.label}</span>
-                  {active && <span className="text-[10px] font-bold text-white bg-[#f56522] px-2 py-0.5 rounded-full">{lang === 'th' ? 'ตอนนี้' : 'now'}</span>}
-                </div>
-                <p className="text-[12px] text-slate-500 mt-0.5">{p.desc}</p>
-              </div>
+            <button key={p.key} onClick={() => setPhase(p.key)} className="flex-1 text-left group">
+              <div className={`h-1.5 rounded-full transition-all ${done ? 'bg-emerald-500' : active ? 'bg-blue-500' : 'bg-slate-200 group-hover:bg-slate-300'}`} />
+              <span className={`block mt-2 text-[10px] sm:text-[11px] font-bold leading-tight ${done || active ? 'text-slate-700' : 'text-slate-400'}`}>{p.label}</span>
             </button>
           );
         })}
       </div>
 
-      {FY_PHASES[curIdx]?.next && (
-        <button onClick={goNext}
-          className="w-full py-3.5 rounded-[16px] font-black text-white bg-slate-900 hover:bg-black active:scale-95 transition-all text-[13px] uppercase tracking-widest flex items-center justify-center gap-2">
-          <PlayCircle size={16} />
-          {phase === 'planning'
-            ? (lang === 'th' ? 'เปิดรับใบเบิก' : 'Open requisition')
-            : phase === 'active'
-              ? (lang === 'th' ? 'ปิดรอบปีนี้' : 'Close this year')
-              : (lang === 'th'
-                  ? `ไปขั้นถัดไป: ${FY_PHASES.find(p => p.key === FY_PHASES[curIdx].next)?.label}`
-                  : `Next: ${FY_PHASES.find(p => p.key === FY_PHASES[curIdx].next)?.key}`)}
-        </button>
-      )}
-      {phase === 'closed' && (
-        <div className="text-center py-3 text-[13px] font-bold text-slate-400">
-          {lang === 'th'
-            ? `ปีงบ ${currentYearKey} ปิดรอบแล้ว · ขึ้นปีใหม่ระบบจะเริ่มที่ขั้น "เปิดปีงบ"`
-            : `Year ${currentYearKey} closed. New year starts at "open".`}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-6">
+        <div className="bg-slate-50 rounded-[14px] p-3.5">
+          <p className="text-[10px] font-bold text-slate-400 mb-1 flex items-center gap-1"><Wallet size={11} /> {lang === 'th' ? 'งบจัดสรร' : 'Budget'}</p>
+          <p className="text-[19px] font-black text-slate-900 font-mono leading-none">{totalBudget.toLocaleString()}</p>
         </div>
-      )}
+        <div className="bg-slate-50 rounded-[14px] p-3.5">
+          <p className="text-[10px] font-bold text-slate-400 mb-1 flex items-center gap-1"><ClipboardCheck size={11} /> {lang === 'th' ? 'ฝ่ายที่ตั้งงบ' : 'Budgeted'}</p>
+          <p className="text-[19px] font-black text-slate-900 leading-none">{plannedDepts} / {deptCount}</p>
+        </div>
+        <div className="bg-slate-50 rounded-[14px] p-3.5">
+          <p className="text-[10px] font-bold text-slate-400 mb-1 flex items-center gap-1"><Layers size={11} /> {lang === 'th' ? 'สถานะปี' : 'Stage'}</p>
+          <p className="text-[15px] font-black text-slate-900 leading-tight mt-1">{cur.label}</p>
+        </div>
+        <div className="bg-slate-50 rounded-[14px] p-3.5">
+          <p className="text-[10px] font-bold text-slate-400 mb-1 flex items-center gap-1"><PlayCircle size={11} /> {lang === 'th' ? 'การเบิก' : 'Requisition'}</p>
+          <p className={`text-[15px] font-black leading-tight mt-1 ${reqOpen ? 'text-emerald-600' : 'text-slate-400'}`}>{reqOpen ? (lang === 'th' ? 'เปิด' : 'Open') : (lang === 'th' ? 'ปิด' : 'Closed')}</p>
+        </div>
+      </div>
+
+      <div className="bg-slate-50 border border-slate-100 rounded-[18px] p-4 mb-5">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-[12px] bg-[#f56522] text-white flex items-center justify-center shrink-0">
+            {React.createElement(cur.icon, { size: 20 })}
+          </div>
+          <div className="flex-1">
+            <p className="text-[15px] font-black text-slate-900">{curIdx + 1} · {cur.label}</p>
+            <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">{cur.desc}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex gap-3">
+        {cur?.next ? (
+          <button onClick={goNext}
+            className="flex-1 py-3.5 rounded-[16px] font-black text-white bg-slate-900 hover:bg-black active:scale-95 transition-all text-[13px] flex items-center justify-center gap-2">
+            <PlayCircle size={16} />
+            {phase === 'planning'
+              ? (lang === 'th' ? 'เปิดรับใบเบิก' : 'Open requisition')
+              : phase === 'active'
+                ? (lang === 'th' ? 'ปิดรอบปีนี้' : 'Close this year')
+                : (lang === 'th'
+                    ? `ไปขั้นถัดไป: ${FY_PHASES.find(p => p.key === cur.next)?.label}`
+                    : `Next: ${FY_PHASES.find(p => p.key === cur.next)?.label}`)}
+          </button>
+        ) : (
+          <div className="flex-1 text-center py-3 text-[13px] font-bold text-slate-400">
+            {lang === 'th'
+              ? `ปิดรอบปี ${currentYearKey} แล้ว · ขึ้นปีใหม่เริ่มที่ "เปิดปีงบ"`
+              : `Year ${currentYearKey} closed.`}
+          </div>
+        )}
+        {phase !== 'open' && (
+          <button onClick={() => onSaveProcurementSettings({ phase: 'open', yearKey: currentYearKey })}
+            className="px-4 py-3.5 rounded-[16px] font-black text-slate-500 bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all text-[13px]">
+            {lang === 'th' ? 'รีเซ็ต' : 'Reset'}
+          </button>
+        )}
+      </div>
     </div>
   );
 };
@@ -533,11 +574,8 @@ const SettingsPage = ({
       {/* Tab switcher */}
       <div className="flex flex-wrap gap-2 mb-6">
         {[
-          { id: 'quota', icon: <Wallet size={15} />, label: lang === 'th' ? 'งบประมาณรายปี' : 'Yearly Budget' },
-          { id: 'lifecycle', icon: <Workflow size={15} />, label: lang === 'th' ? 'วงจรปีงบ' : 'Fiscal Cycle' },
-          { id: 'users', icon: <User2 size={15} />, label: t.usersTab },
-          { id: 'depts', icon: <Layers size={15} />, label: lang === 'th' ? 'แผนก' : 'Depts' },
-          { id: 'general', icon: <Settings size={15} />, label: lang === 'th' ? 'ทั่วไป' : 'General' },
+          { id: 'lifecycle', icon: <Workflow size={15} />, label: lang === 'th' ? 'วงจรปีงบ + งบประมาณ' : 'Fiscal & Budget' },
+          { id: 'other', icon: <Settings size={15} />, label: lang === 'th' ? 'แผนก · ผู้ใช้ · ทั่วไป' : 'Depts · Users · General' },
         ].map(tab => (
           <button key={tab.id} onClick={() => setSettingsTab(tab.id)}
             className={`px-4 py-3 rounded-[14px] font-bold text-[12px] transition-all flex items-center gap-2
@@ -547,17 +585,27 @@ const SettingsPage = ({
         ))}
       </div>
 
-      {settingsTab === 'quota' && <QuotaTab lang={lang} departments={departments} yearlyQuotas={yearlyQuotas}
-        deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} onUpdateQuota={onUpdateQuota} requests={requests}
-        procurementSettings={procurementSettings} onSaveProcurementSettings={onSaveProcurementSettings} onCloseYear={onCloseYear} />}
+      {/* ===== TAB 1: วงจรปีงบ + งบประมาณรายปี ===== */}
+      {settingsTab === 'lifecycle' && (
+        <div className="space-y-6 animate-in fade-in">
+          <FiscalYearTab lang={lang} currentYearKey={currentYearKey}
+            procurementSettings={procurementSettings} yearlyQuotas={yearlyQuotas}
+            departments={departments} requests={requests}
+            onSaveProcurementSettings={onSaveProcurementSettings} onCloseYear={onCloseYear} />
 
-      {settingsTab === 'lifecycle' && <FiscalYearTab lang={lang} currentYearKey={currentYearKey}
-        procurementSettings={procurementSettings} onSaveProcurementSettings={onSaveProcurementSettings}
-        onCloseYear={onCloseYear} />}
+          <QuotaTab lang={lang} departments={departments} yearlyQuotas={yearlyQuotas}
+            deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} onUpdateQuota={onUpdateQuota} requests={requests}
+            procurementSettings={procurementSettings} onSaveProcurementSettings={onSaveProcurementSettings} onCloseYear={onCloseYear} />
+        </div>
+      )}
 
-      {/* ---- TAB: USERS ---- */}
-      {settingsTab === 'users' && (
-        <div className="space-y-3 animate-in fade-in">
+      {/* ===== TAB 2: แผนก · ผู้ใช้ · ทั่วไป ===== */}
+      {settingsTab === 'other' && (
+      <div className="space-y-6 animate-in fade-in">
+
+      {/* ---- USERS ---- */}
+      {(
+        <div className="space-y-3">
           <div className="flex justify-between items-end mb-4 px-1">
             <div>
               <h3 className="text-[14px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-3">
@@ -646,8 +694,8 @@ const SettingsPage = ({
         </div>
       )}
 
-      {/* ---- TAB: DEPARTMENTS ---- */}
-      {settingsTab === 'depts' && (
+      {/* ---- DEPARTMENTS ---- */}
+      {(
         <div className="space-y-6 animate-in fade-in">
           <div className="bg-white border border-slate-100 rounded-[24px] p-5 sm:p-8 shadow-sm">
             <div className="flex justify-between items-center mb-6">
@@ -701,8 +749,8 @@ const SettingsPage = ({
         </div>
       )}
 
-      {/* ---- TAB: GENERAL ---- */}
-      {settingsTab === 'general' && (
+      {/* ---- GENERAL ---- */}
+      {(
         <div className="space-y-6 animate-in fade-in">
           <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
             <h3 className="text-[14px] font-bold text-slate-800 flex items-center gap-3 mb-1">
@@ -741,6 +789,8 @@ const SettingsPage = ({
             </div>
           </div>
         </div>
+      )}
+      </div>
       )}
     </div>
   );
