@@ -96,6 +96,7 @@ export const useAppData = (db, user, userData, fbFunctions) => {
   const [archivedProducts, setArchivedProducts] = useState([]);
   const [budgetHistory, setBudgetHistory] = useState([]);
   const [sales, setSales] = useState([]);
+  const [adminBatches, setAdminBatches] = useState([]); // เซ็ตสินค้าเก่าของ admin (งบแยกตามปี)
 
   useEffect(() => {
     if (!user || !db || !fbFunctions.collection) return;
@@ -129,6 +130,10 @@ export const useAppData = (db, user, userData, fbFunctions) => {
       collection(db, 'artifacts', APP_ID, 'public', 'data', 'sales'),
       (s) => setSales(s.docs.map(d => ({ id: d.id, ...d.data() })))
     );
+    const unsubAdminBatches = onSnapshot(
+      collection(db, 'artifacts', APP_ID, 'public', 'data', 'adminBatches'),
+      (s) => setAdminBatches(s.docs.map(d => ({ id: d.id, ...d.data() })))
+    );
 
     let unsubUsers = () => {};
     if (userData?.dept === 'pr') {
@@ -141,8 +146,9 @@ export const useAppData = (db, user, userData, fbFunctions) => {
     return () => {
       unsubProducts(); unsubRequests(); unsubDepts();
       unsubYearlyQuotas(); unsubArchived(); unsubBudgetHistory(); unsubUsers(); unsubSales();
+      unsubAdminBatches();
     };
   }, [user, db, userData, fbFunctions]);
 
-  return { products, requests, departments, allUsers, yearlyQuotas, archivedProducts, budgetHistory, sales };
+  return { products, requests, departments, allUsers, yearlyQuotas, archivedProducts, budgetHistory, sales, adminBatches };
 };

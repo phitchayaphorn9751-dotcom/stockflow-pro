@@ -194,3 +194,81 @@ export const printReport = (reqs, departments, title = 'รายงานกา
   if (win) { win.document.write(html); win.document.close(); setTimeout(() => { win.print(); }, 500); }
   return true;
 };
+
+// ============================================
+// Fiscal Year Helpers (Single Source of Truth)
+// --------------------------------------------
+// แก้ปัญหา: เดิมค่า default เดือนเริ่มปีงบกระจายอยู่ 4 ไฟล์ (4 บ้าง 5 บ้าง)
+// ทำให้ตัวเลขงบ/ยอดใช้จ่ายไม่ตรงกัน ต่อไปทุกไฟล์ต้อง import จากที่นี่เท่านั้น
+// ============================================
+
+// ค่า default เดือนเริ่มต้นปีงบประมาณ (0=ม.ค. ... 11=ธ.ค.)
+// *** ปรับค่านี้ที่เดียว มีผลทั้งระบบ ***
+export const DEFAULT_FISCAL_START_MONTH = 4; // พ.ค.
+
+// แปลง ค.ศ. → พ.ศ.
+export const toBE = (christianYear) => christianYear + 543;
+
+// ดึงเดือนเริ่มปีงบจาก settings ของปีนั้น (ถ้าไม่มี ใช้ default)
+// procurementSettings เก็บแบบ { [yearKey]: { fiscalStartMonth, ... } }
+export const getFiscalStartMonth = (procurementSettings, yearKey) => {
+  const v = procurementSettings?.[String(yearKey)]?.fiscalStartMonth;
+  return (v === undefined || v === null) ? DEFAULT_FISCAL_START_MONTH : Number(v);
+};
+
+// แปลงเดือนปฏิทิน (0-11) ↔ index ในปีงบ (0 = เดือนเริ่มปีงบ)
+export const calToFiscalMonth = (calMonth, fsm) => (calMonth - fsm + 12) % 12;
+export const fiscalToCalMonth = (fiscalIndex, fsm) => (fsm + fiscalIndex) % 12;
+
+// คำนวณปีงบประมาณ (พ.ศ.) จากวันที่ใดๆ + เดือนเริ่มปีงบ
+// ถ้าเดือนปัจจุบัน < เดือนเริ่มปีงบ → ยังเป็นปีงบก่อนหน้า
+export const getFiscalYear = (date, fsm) => {
+  const be = toBE(date.getFullYear());
+  return date.getMonth() >= fsm ? be : be - 1;
+};
+
+// เช็คว่า timestamp (firestore {seconds}) อยู่ในปีงบ yearKey หรือไม่
+// ใช้แทนการเทียบปีปฏิทินตรงๆ — นี่คือหัวใจที่ทำให้ spent ตรงกับงบ
+export const isInFiscalYear = (timestamp, yearKey, fsm) => {
+  if (!timestamp || !timestamp.seconds) return false;
+  const d = new Date(timestamp.seconds * 1000);
+  return getFiscalYear(d, fsm) === Number(yearKey);
+};
+
+// ============================================
+// Admin Batch Helpers (งบ admin จากสินค้าเซ็ตเก่า)
+// --------------------------------------------
+// หลักการ: งบ admin ของแต่ละเซ็ต = มูลค่าสินค้าคงเหลือในเซ็ตนั้น
+// "สินค้าหมด งบหมดตาม" → คำนวณสดจากสต๊อกจริง ไม่ใช่ตัวเลขที่ลดมือ
+// ทำให้งบกับของไม่มีทางหลุดจากกัน และงบ admin จะไม่หมดก่อนของ
+// ============================================
+
+// หา batch ของสินค้าชิ้นหนึ่ง (ถ้าไม่ผูก batch = สินค้าปกติ คืน null)
+export const findProductBatch = (adminBatches, product) =>
+  product?.adminBatchId
+    ? (adminBatches || []).find(b => b.id === product.adminBatchId) || null
+    : null;
+
+// มูลค่าคงเหลือของ "เซ็ต" หนึ่งๆ = Σ (สต๊อกคงเหลือของสินค้าในเซ็ต × ราคาตีมูลค่า/หน่วย)
+// derived จาก products จริง → สต๊อกลด งบลดตามทันทีอัตโนมัติ
+export const getBatchRemainingValue = (batch, products) => {
+  if (!batch) return 0;
+  return (batch.items || []).reduce((sum, it) => {
+    const p = (products || []).find(prod => prod.id === it.productId);
+    const stock = p ? (p.stock || 0) : 0;
+    const unitValue = it.unitValue ?? 0;
+    return sum + stock * unitValue;
+  }, 0);
+};
+
+// งบ admin รวมของ "ปี" หนึ่งๆ (สด) = Σ มูลค่าคงเหลือของทุกเซ็ตในปีนั้น
+export const getAdminBudgetByYear = (adminBatches, products, batchYear) =>
+  (adminBatches || [])
+    .filter(b => String(b.batchYear) === String(batchYear))
+    .reduce((sum, b) => sum + getBatchRemainingValue(b, products), 0);
+
+// มูลค่าตีรวมตอนนำเข้า (ทุนเริ่มต้น) ของปีนั้น — ไว้เทียบกับคงเหลือ
+export const getAdminInitialByYear = (adminBatches, batchYear) =>
+  (adminBatches || [])
+    .filter(b => String(b.batchYear) === String(batchYear))
+    .reduce((sum, b) => sum + (b.initialValue || 0), 0);
