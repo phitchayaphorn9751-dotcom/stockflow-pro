@@ -613,7 +613,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 // ============================================
 // AdminDashboard
 // ============================================
-export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport, db, APP_ID, firestoreDoc, onSnapshot, procurementSettings, adminBatches }) => {
+export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport, db, APP_ID, firestoreDoc, onSnapshot, procurementSettings }) => {
 
   const goTo = (tab, filter='all') => { setActiveTab(tab); setIsSidebarOpen(false); if(setRequestFilter) setRequestFilter(filter); if(setIsCartOpen) setIsCartOpen(false); };
   const goToPending = () => { setActiveTab('requests'); setIsSidebarOpen(false); if(setRequestFilter) setRequestFilter('pending'); if(setIsCartOpen) setIsCartOpen(false); };
@@ -648,25 +648,6 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   const totalBudget = deptBudgets.reduce((s,d)=>s+d.quota, 0);
   const totalSpent  = deptBudgets.reduce((s,d)=>s+d.spent, 0);
   const selDeptColor = COLORS[Object.keys(departments).indexOf(filterDept) % COLORS.length];
-
-  // ── งบ admin (สินค้าเซ็ตเก่า) แยกตามปี — derived จากสต็อกจริง ──
-  const adminBudgetByYear = React.useMemo(() => {
-    const batchRemaining = (batch) => (batch.items || []).reduce((sum, it) => {
-      const p = (products || []).find(prod => prod.id === it.productId);
-      const stk = p ? (p.stock || 0) : 0;
-      return sum + stk * (it.unitValue ?? 0);
-    }, 0);
-    const byYear = {};
-    (adminBatches || []).forEach(b => {
-      const y = String(b.batchYear);
-      if (!byYear[y]) byYear[y] = { initial: 0, remaining: 0 };
-      byYear[y].initial += (b.initialValue || 0);
-      byYear[y].remaining += batchRemaining(b);
-    });
-    return Object.entries(byYear)
-      .map(([year, v]) => ({ year, ...v, used: v.initial - v.remaining }))
-      .sort((a, b) => b.year.localeCompare(a.year));
-  }, [adminBatches, products]);
 
   // early return หลัง hooks ทั้งหมด
   if (!data) return null;
@@ -819,38 +800,6 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </div>
       </div>
 
-      {/* งบ Admin (สินค้าเซ็ตเก่า) แยกตามปี */}
-      {adminBudgetByYear.length > 0 && (
-        <div className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
-          <div className="flex items-center gap-2 mb-4">
-            <Layers size={16} className="text-[#f56522]" />
-            <h3 className="text-[13px] font-black text-slate-800 uppercase tracking-widest">
-              {lang === 'th' ? 'งบ Admin (สินค้าเซ็ตเก่า)' : 'Admin Budget (Legacy)'}
-            </h3>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {adminBudgetByYear.map(({ year, initial, remaining, used }) => {
-              const pct = initial > 0 ? Math.min(100, (used / initial) * 100) : 0;
-              return (
-                <div key={year} className="bg-slate-50 rounded-[14px] p-3.5">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[12px] font-black text-slate-700">{lang === 'th' ? `ปี ${year}` : year}</span>
-                    <span className="text-[13px] font-black text-[#f56522] font-mono">฿{remaining.toLocaleString()}</span>
-                  </div>
-                  <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
-                    <div className="h-full bg-[#f56522] transition-all" style={{ width: `${pct}%` }} />
-                  </div>
-                  <div className="flex justify-between mt-1.5 text-[9px] font-bold text-slate-400">
-                    <span>{lang === 'th' ? 'ใช้ไป' : 'Used'}: ฿{used.toLocaleString()}</span>
-                    <span>{lang === 'th' ? 'ตั้งต้น' : 'Initial'}: ฿{initial.toLocaleString()}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
       {/* Row 1: Pie + Pending */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         <div className="lg:col-span-3 bg-white border border-slate-100 rounded-[22px] p-4 sm:p-5 shadow-sm overflow-hidden">
@@ -971,6 +920,7 @@ export const UserDashboard = ({
   isMyBudget, setActiveTab, setIsSidebarOpen, setViewOrderDetails,
   onDownload, user, sales, setRequestFilter,
   procurementPlan, products, yearlyQuotas, currentYearKey, procurementSettings,
+  adminBatches,
 }) => {
   const currentYear  = new Date().getFullYear()+543;
   const deptId = userData?.dept;
@@ -993,6 +943,27 @@ export const UserDashboard = ({
   const pct = totalBudget > 0 ? Math.min(Math.round(((data?.spent||0)/totalBudget)*100),100) : 0;
   const circumference = 2*Math.PI*38;
   const filled = (pct/100)*circumference;
+
+  // ── งบ admin (สินค้าเซ็ตเก่า) แยกตามปี — แสดงเฉพาะ PR ──
+  const isPR = deptId === 'pr';
+  const adminBudgetByYear = React.useMemo(() => {
+    if (!isPR) return [];
+    const batchRemaining = (batch) => (batch.items || []).reduce((sum, it) => {
+      const p = (products || []).find(prod => prod.id === it.productId);
+      const stk = p ? (p.stock || 0) : 0;
+      return sum + stk * (it.unitValue ?? 0);
+    }, 0);
+    const byYear = {};
+    (adminBatches || []).forEach(b => {
+      const y = String(b.batchYear);
+      if (!byYear[y]) byYear[y] = { initial: 0, remaining: 0 };
+      byYear[y].initial += (b.initialValue || 0);
+      byYear[y].remaining += batchRemaining(b);
+    });
+    return Object.entries(byYear)
+      .map(([year, v]) => ({ year, ...v, used: v.initial - v.remaining }))
+      .sort((a, b) => b.year.localeCompare(a.year));
+  }, [isPR, adminBatches, products]);
 
   const monthlyChartData = React.useMemo(() => MONTHS_TH.map((label,midx) => {
     const actual = requests.filter(r => {
@@ -1079,6 +1050,38 @@ export const UserDashboard = ({
           <Plus size={15}/> {t.createNew}
         </button>
       </div>
+
+      {/* งบ Admin (สินค้าเซ็ตเก่า) แยกตามปี — เฉพาะ PR */}
+      {isPR && adminBudgetByYear.length > 0 && (
+        <div className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
+          <div className="flex items-center gap-2 mb-4">
+            <Layers size={16} className="text-[#f56522]" />
+            <h3 className="text-[13px] font-black text-slate-800 uppercase tracking-widest">
+              {lang === 'th' ? 'งบ Admin (สินค้าเซ็ตเก่า)' : 'Admin Budget (Legacy)'}
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {adminBudgetByYear.map(({ year, initial, remaining, used }) => {
+              const p = initial > 0 ? Math.min(100, (used / initial) * 100) : 0;
+              return (
+                <div key={year} className="bg-slate-50 rounded-[14px] p-3.5">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[12px] font-black text-slate-700">{lang === 'th' ? `ปี ${year}` : year}</span>
+                    <span className="text-[13px] font-black text-[#f56522] font-mono">฿{remaining.toLocaleString()}</span>
+                  </div>
+                  <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
+                    <div className="h-full bg-[#f56522] transition-all" style={{ width: `${p}%` }} />
+                  </div>
+                  <div className="flex justify-between mt-1.5 text-[9px] font-bold text-slate-400">
+                    <span>{lang === 'th' ? 'ใช้ไป' : 'Used'}: ฿{used.toLocaleString()}</span>
+                    <span>{lang === 'th' ? 'ตั้งต้น' : 'Initial'}: ฿{initial.toLocaleString()}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Row 1: งบ + กราฟ */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
