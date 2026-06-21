@@ -19,7 +19,6 @@ import {
   OrderDetailModal, RejectModal, CartSummaryModal, PosItemModal,
   AddProductModal, CreateUserModal, DeptModal, EditUserModal
 } from './modals';
-import { AdminBatchModal, AdminBudgetCard } from './AdminBatchModal';
 
 // Pages
 import { AdminDashboard, UserDashboard, Catalog, Requests, Inventory } from './pages';
@@ -35,19 +34,6 @@ import ProcurementPlanPage from './ProcurementPlanPage';
 
 const CATEGORIES_MAP = {
   training: 'อบรม', project: 'โครงการ', roadtrip: 'Road Trip', meeting: 'ประชุม', other: 'อื่นๆ'
-};
-
-// ── phase helper: ปีที่ไม่มี phase = ถือว่า active (ไม่ทำของเก่าพัง) ──
-const getYearPhase = (procurementSettings, yearKey) => {
-  if (procurementSettings?.[yearKey]?.yearClosed) return 'closed';
-  return procurementSettings?.[yearKey]?.phase || 'active';
-};
-const PHASE_LABEL_TH = {
-  open: 'เปิดปีแล้ว (ยังไม่จัดสรรงบ)',
-  budgeting: 'กำลังจัดสรรงบ',
-  planning: 'ช่วงกรอกแผน',
-  active: 'เปิดเบิก',
-  closed: 'ปิดรอบปีแล้ว',
 };
 
 // ตรวจจับ in-app browser ระดับ module
@@ -144,7 +130,6 @@ const App = () => {
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
-  const [adminBatchModalOpen, setAdminBatchModalOpen] = useState(false);
   const [viewOrderDetails, setViewOrderDetails] = useState(null);
   const [pendingOrderToOpen, setPendingOrderToOpen] = useState(null);
 
@@ -190,7 +175,7 @@ const App = () => {
   const currentYearKey = String(fiscalYear);
 
   // Settings state
-  const [settingsTab, setSettingsTab] = useState('lifecycle');
+  const [settingsTab, setSettingsTab] = useState('quota');
   const [historyYearFilter, setHistoryYearFilter] = useState(String(fiscalYear));
   const [historyMonthFilter, setHistoryMonthFilter] = useState('all');
   const [historyDeptFilter, setHistoryDeptFilter] = useState('all');
@@ -956,17 +941,58 @@ const App = () => {
       const price = parseFloat(fd.get('price')) || 0;
       const stock = parseInt(fd.get('stock')) || 0;
       const productCode = await getNextProductCode();
+      const thisBE = new Date().getFullYear() + 543;
+      const budgetYear = String(fd.get('budgetYear') || thisBE);
+      const isLegacy = Number(budgetYear) < thisBE; // ปีเก่า = งบ admin
 
-      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'products'), {
+      // สร้างสินค้า (ผลิตครั้งเดียว — stock ตั้งตอนนี้ ไม่มีการเติมภายหลัง)
+      const productPayload = {
         productCode, name: fd.get('name'), price,
         unit: fd.get('unit'), imageUrl: images[0] || fd.get('imageUrl') || '', images: images.length > 0 ? images : [],
         description: fd.get('description') || '',
-        stock, updatedAt: serverTimestamp()
-      });
+        stock, updatedAt: serverTimestamp(),
+      };
 
-      // ── เพิ่มงบ PR อัตโนมัติ = stock × price ──
-      // เพิ่มงบเฉพาะเมื่อหมด deadline ตั้งงบแล้วเท่านั้น
-      // แก้: procurementSettings เก็บแยกตามปี ต้องอ่าน [currentYearKey].budgetDeadline ไม่ใช่ระดับบนสุด
+      if (isLegacy) {
+        // ── ปีเก่า: ตั้งเป็นงบ admin แยกตามปี ──
+        const unitValue = price; // ตีมูลค่า/หน่วย = ราคาที่กรอก
+        const lineValue = unitValue * stock;
+        const batchRef = await addDoc(
+          collection(db, 'artifacts', APP_ID, 'public', 'data', 'adminBatches'),
+          {
+            name: `${fd.get('name')} (${budgetYear})`,
+            batchYear: budgetYear,
+            initialValue: lineValue,
+            remainingValue: lineValue,
+            items: [{ productId: '__pending__', productName: fd.get('name'), qty: stock, unitValue, lineValue }],
+            status: 'active',
+            createdAt: serverTimestamp(),
+            createdBy: userData?.name || 'Admin',
+          }
+        );
+        const prodRef = await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'products'), {
+          ...productPayload,
+          adminBatchId: batchRef.id,
+          adminBatchYear: budgetYear,
+        });
+        // อัปเดต item ใน batch ให้ชี้ productId จริง
+        await updateDoc(
+          firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'adminBatches', batchRef.id),
+          { items: [{ productId: prodRef.id, productName: fd.get('name'), qty: stock, unitValue, lineValue }] }
+        );
+        showToast(
+          lang === 'th'
+            ? `เพิ่มสินค้า + ตั้งงบ admin ปี ${budgetYear} ฿${lineValue.toLocaleString()}`
+            : `Item added · admin budget ${budgetYear} ฿${lineValue.toLocaleString()}`,
+          'success'
+        );
+        setModalOpen(false);
+        return;
+      }
+
+      // ── ปีปัจจุบัน: flow เดิม (งบ PR) ──
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'products'), productPayload);
+
       const budgetDeadline = procurementSettings?.[currentYearKey]?.budgetDeadline;
       const isPastDeadline = budgetDeadline ? new Date() > new Date(budgetDeadline) : false;
 
@@ -1060,48 +1086,6 @@ const App = () => {
   // ── Submit ใบเบิก (self / proxy) ──
   const submitCartToAdmin = async (projectName = '', category = '', buyerName = '') => {
     if (Object.keys(cart).length === 0) return;
-
-    // ── SOFT GATE: ตรวจ phase + งบ ก่อนเริ่มตัดสต็อก (ยกเลิก = ของไม่ถูกแตะ) ──
-    const flags = {};
-    const phase = getYearPhase(procurementSettings, currentYearKey);
-
-    // ด่าน 1: ปียังไม่เปิดเบิก
-    if (phase !== 'active') {
-      const ok = await showConfirm(
-        lang === 'th' ? 'ยังไม่เปิดรอบเบิกของปีนี้' : 'Requisition not open yet',
-        lang === 'th'
-          ? `ตอนนี้สถานะปีงบ ${currentYearKey} คือ "${PHASE_LABEL_TH[phase]}" ยังไม่เปิดเบิกอย่างเป็นทางการ ต้องการเบิกล่วงหน้าหรือไม่? (ใบเบิกจะถูกติดธงให้ admin ตรวจ)`
-          : `Year ${currentYearKey} is "${phase}", not open for requisition. Submit anyway? It will be flagged for admin review.`,
-        'warning'
-      );
-      if (!ok) return;
-      flags.preYear = true;
-      flags.preYearPhase = phase;
-    }
-
-    // ด่าน 2: งบฝ่ายเกิน
-    {
-      const dept = (proxyUser?.dept) || userData.dept;
-      const qKey = `${dept}_${currentYearKey}`;
-      const q = yearlyQuotas[qKey]?.quota ?? departments[dept]?.quota ?? 0;
-      const spent = requests
-        .filter(r => r.dept === dept && (r.status === 'APPROVED' || r.status === 'DISPATCHED'))
-        .reduce((s, r) => s + (r.totalPrice || 0), 0);
-      const over = q > 0 ? Math.max(0, (spent + cartTotalAmount) - q) : 0;
-      if (over > 0) {
-        const ok = await showConfirm(
-          lang === 'th' ? 'เกินงบประมาณฝ่าย' : 'Over department budget',
-          lang === 'th'
-            ? `ใบเบิกนี้เกินงบ ${over.toLocaleString()} บาท (งบเหลือ ${Math.max(0, q - spent).toLocaleString()} บาท) ต้องการเบิกต่อหรือไม่?`
-            : `Over budget by ${over.toLocaleString()}. Continue anyway?`,
-          'warning'
-        );
-        if (!ok) return;
-        flags.overBudgetConfirmed = true;
-      }
-    }
-    // ── จบ SOFT GATE ──
-
     setProcessing(true);
     try {
       const orderItems = [];
@@ -1164,7 +1148,6 @@ const App = () => {
         status: 'pending',
         isOverBudget,
         overBudgetAmount: isOverBudget ? overAmt : 0,
-        ...flags,
         timestamp: serverTimestamp(),
       });
       const sharedAdminEmail = appSettings?.sharedAdminEmail;
@@ -1359,7 +1342,7 @@ const App = () => {
 
           <div className="flex-1 overflow-y-auto px-4 lg:px-12 py-4 lg:py-6 pb-20 lg:pb-6 custom-scrollbar">
             {activeTab === 'dashboard' && isAdmin && (
-              <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} sales={sales} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} db={db} APP_ID={APP_ID} firestoreDoc={firestoreDoc} onSnapshot={fbFunctions.onSnapshot} procurementSettings={procurementSettings} />
+              <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} sales={sales} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} db={db} APP_ID={APP_ID} firestoreDoc={firestoreDoc} onSnapshot={fbFunctions.onSnapshot} procurementSettings={procurementSettings} adminBatches={adminBatches} />
             )}
             {((activeTab === 'dashboard' && !isAdmin) || activeTab === 'mybudget') && (
               <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} user={user} sales={sales} procurementPlan={procurementPlan} products={products} yearlyQuotas={yearlyQuotas} currentYearKey={currentYearKey} setRequestFilter={setRequestFilter} procurementSettings={procurementSettings} />
@@ -1372,13 +1355,6 @@ const App = () => {
             )}
             {activeTab === 'inventory' && isAdmin && (
               <div className="space-y-5">
-                <div className="flex justify-end">
-                  <button onClick={() => setAdminBatchModalOpen(true)}
-                    className="flex items-center gap-2 bg-white border-2 border-[#f56522] text-[#f56522] px-4 py-2.5 rounded-[12px] font-black text-[12px] uppercase tracking-widest hover:bg-orange-50 active:scale-95 transition-all">
-                    {lang === 'th' ? '+ นำเข้าเซ็ตสินค้าเก่า' : '+ Import Legacy Batch'}
-                  </button>
-                </div>
-                <AdminBudgetCard adminBatches={adminBatches} products={products} lang={lang} />
                 <Inventory products={products} archivedProducts={archivedProducts} requests={requests} t={t} lang={lang} onAdd={() => setModalOpen(true)} onDelete={handleDeleteProduct} />
               </div>
             )}
@@ -1446,7 +1422,6 @@ const App = () => {
 
       <PosItemModal posItemModal={posItemModal} onClose={closePosModal} onUpdateQty={(d) => setPosItemModal(prev => { let q = (prev.qty || 1) + d; if (q < 1) q = 1; if (q > prev.product.stock) q = prev.product.stock; return { ...prev, qty: q }; })} onSetQty={(v) => setPosItemModal(prev => ({ ...prev, qty: v }))} onConfirm={confirmPosModal} lang={lang} />
       <AddProductModal show={modalOpen} onClose={() => setModalOpen(false)} onSave={handleSaveProduct} t={t} lang={lang} />
-      <AdminBatchModal show={adminBatchModalOpen} onClose={() => setAdminBatchModalOpen(false)} onSave={handleCreateAdminBatch} products={products} adminBatches={adminBatches} lang={lang} currentYear={currentYear} />
       <CreateUserModal show={newUserModalOpen} onClose={() => setNewUserModalOpen(false)} onSave={handleCreateUser} processing={processing} t={t} departments={departments} />
       <EditUserModal show={editUserModal.open} editUser={editUserModal.user} departments={departments} allUsers={allUsers} onClose={() => setEditUserModal({ open: false, user: null })} onSave={handleEditUser} processing={processing} lang={lang} />
       <DeptModal show={deptModalOpen} editDept={editDept} onClose={() => { setDeptModalOpen(false); setEditDept(null); }} onSave={handleSaveDept} lang={lang} />

@@ -613,7 +613,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 // ============================================
 // AdminDashboard
 // ============================================
-export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport, db, APP_ID, firestoreDoc, onSnapshot, procurementSettings }) => {
+export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport, db, APP_ID, firestoreDoc, onSnapshot, procurementSettings, adminBatches }) => {
 
   const goTo = (tab, filter='all') => { setActiveTab(tab); setIsSidebarOpen(false); if(setRequestFilter) setRequestFilter(filter); if(setIsCartOpen) setIsCartOpen(false); };
   const goToPending = () => { setActiveTab('requests'); setIsSidebarOpen(false); if(setRequestFilter) setRequestFilter('pending'); if(setIsCartOpen) setIsCartOpen(false); };
@@ -648,6 +648,25 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   const totalBudget = deptBudgets.reduce((s,d)=>s+d.quota, 0);
   const totalSpent  = deptBudgets.reduce((s,d)=>s+d.spent, 0);
   const selDeptColor = COLORS[Object.keys(departments).indexOf(filterDept) % COLORS.length];
+
+  // ── งบ admin (สินค้าเซ็ตเก่า) แยกตามปี — derived จากสต็อกจริง ──
+  const adminBudgetByYear = React.useMemo(() => {
+    const batchRemaining = (batch) => (batch.items || []).reduce((sum, it) => {
+      const p = (products || []).find(prod => prod.id === it.productId);
+      const stk = p ? (p.stock || 0) : 0;
+      return sum + stk * (it.unitValue ?? 0);
+    }, 0);
+    const byYear = {};
+    (adminBatches || []).forEach(b => {
+      const y = String(b.batchYear);
+      if (!byYear[y]) byYear[y] = { initial: 0, remaining: 0 };
+      byYear[y].initial += (b.initialValue || 0);
+      byYear[y].remaining += batchRemaining(b);
+    });
+    return Object.entries(byYear)
+      .map(([year, v]) => ({ year, ...v, used: v.initial - v.remaining }))
+      .sort((a, b) => b.year.localeCompare(a.year));
+  }, [adminBatches, products]);
 
   // early return หลัง hooks ทั้งหมด
   if (!data) return null;
@@ -799,6 +818,38 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           <p className="text-[12px] font-bold text-slate-400 mt-1">{t.realtimeOverview}</p>
         </div>
       </div>
+
+      {/* งบ Admin (สินค้าเซ็ตเก่า) แยกตามปี */}
+      {adminBudgetByYear.length > 0 && (
+        <div className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
+          <div className="flex items-center gap-2 mb-4">
+            <Layers size={16} className="text-[#f56522]" />
+            <h3 className="text-[13px] font-black text-slate-800 uppercase tracking-widest">
+              {lang === 'th' ? 'งบ Admin (สินค้าเซ็ตเก่า)' : 'Admin Budget (Legacy)'}
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {adminBudgetByYear.map(({ year, initial, remaining, used }) => {
+              const pct = initial > 0 ? Math.min(100, (used / initial) * 100) : 0;
+              return (
+                <div key={year} className="bg-slate-50 rounded-[14px] p-3.5">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[12px] font-black text-slate-700">{lang === 'th' ? `ปี ${year}` : year}</span>
+                    <span className="text-[13px] font-black text-[#f56522] font-mono">฿{remaining.toLocaleString()}</span>
+                  </div>
+                  <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
+                    <div className="h-full bg-[#f56522] transition-all" style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="flex justify-between mt-1.5 text-[9px] font-bold text-slate-400">
+                    <span>{lang === 'th' ? 'ใช้ไป' : 'Used'}: ฿{used.toLocaleString()}</span>
+                    <span>{lang === 'th' ? 'ตั้งต้น' : 'Initial'}: ฿{initial.toLocaleString()}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Row 1: Pie + Pending */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
@@ -1404,7 +1455,7 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
             <div key={req.id} onClick={() => setViewOrderDetails(req)} className={`bg-white rounded-[20px] shadow-sm hover:shadow-md transition-all cursor-pointer border ${border}`}>
               <div className="p-4 sm:p-5">
                 <div className="flex justify-between items-start mb-3"><p className="text-[11px] font-bold text-slate-400 font-mono">{req.timestamp?.seconds ? new Date(req.timestamp.seconds * 1000).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}</p><span className={`inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide shrink-0 ${badgeCls}`}>{label}</span></div>
-                <div className="mb-1"><p className={`text-[11px] font-bold uppercase tracking-wide ${deptColor}`}>{departments[req.dept]?.name || req.dept}</p><p className="text-[15px] font-black text-slate-800 leading-snug">{req.requesterName}</p>{req.projectName && <p className="text-[11px] font-semibold text-slate-500 mt-0.5">📋 {req.projectName}</p>}{req.isOverBudget && <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-600 border border-rose-200">⚠ เกินงบ {req.overBudgetAmount>0?`฿${req.overBudgetAmount.toLocaleString()}`:''}</span>}{req.preYear && <span className="inline-flex items-center gap-1 mt-1 ml-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-700 border border-amber-200">⚑ เบิกก่อนเปิดปี</span>}</div>
+                <div className="mb-1"><p className={`text-[11px] font-bold uppercase tracking-wide ${deptColor}`}>{departments[req.dept]?.name || req.dept}</p><p className="text-[15px] font-black text-slate-800 leading-snug">{req.requesterName}</p>{req.projectName && <p className="text-[11px] font-semibold text-slate-500 mt-0.5">📋 {req.projectName}</p>}{req.isOverBudget && <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-600 border border-rose-200">⚠ เกินงบ {req.overBudgetAmount>0?`฿${req.overBudgetAmount.toLocaleString()}`:''}</span>}</div>
                 {req.approvedBy ? (<p className={`text-[11px] font-semibold mb-3 ${approvedColor}`}>{isDispatched ? '📦 ' : '✓ '}{isDispatched ? (lang === 'th' ? 'จ่ายโดย ' : 'by ') : (lang === 'th' ? 'อนุมัติโดย ' : 'by ')}{req.approvedBy}</p>) : <div className="mb-3"/>}
                 <div className="border-t border-slate-100 mb-3"/>
                 <div className="space-y-2 mb-3">{items.map((item, idx) => (<div key={idx} className="flex items-center gap-2.5"><div className="w-6 h-6 rounded-md overflow-hidden flex items-center justify-center shrink-0 border bg-slate-50 border-slate-100">{item.imageUrl ? <img src={item.imageUrl} className="w-full h-full object-cover"/> : <Package size={10} className="text-slate-300"/>}</div><span className={`flex-1 text-[13px] font-semibold truncate ${isDone ? 'text-slate-400' : 'text-slate-700'}`}>{item.productName}</span><span className={`shrink-0 font-black text-[12px] font-mono min-w-[36px] text-right ${qtyColor}`}>×{item.quantity}</span></div>))}</div>

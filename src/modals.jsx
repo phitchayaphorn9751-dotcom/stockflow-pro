@@ -857,6 +857,8 @@ export const PosItemModal = ({ posItemModal, onClose, onUpdateQty, onSetQty, onC
 // ============================================
 export const AddProductModal = ({ show, onClose, onSave, t, lang }) => {
   const MAX_IMGS = 3;
+  const thisBE = new Date().getFullYear() + 543;
+  const yearOptions = [thisBE, thisBE - 1, thisBE - 2, thisBE - 3];
   const [images, setImages] = React.useState([]); // [{b64, preview}]
   const [imgError, setImgError] = React.useState('');
   const fileRef = React.useRef();
@@ -984,9 +986,26 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang }) => {
               <input name="price" type="number" step="0.01" min="0" required placeholder="0.00" className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
             </div>
             <div className="space-y-2">
-              <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'จำนวนเริ่มต้น' : 'Initial Stock'} <span className="text-rose-400">*</span></label>
-              <input name="stock" type="number" min="0" defaultValue="0" required className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
+              <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'จำนวนผลิต' : 'Qty produced'} <span className="text-rose-400">*</span></label>
+              <input name="stock" type="number" min="1" defaultValue="1" required className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
             </div>
+          </div>
+
+          {/* ปีงบ — ปีปัจจุบัน = งบ PR ปกติ / ปีเก่า = งบ admin */}
+          <div className="space-y-2">
+            <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ปีงบของสินค้า' : 'Budget year'} <span className="text-rose-400">*</span></label>
+            <select name="budgetYear" defaultValue={String(thisBE)} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-bold outline-none focus:border-[#f56522] transition-all text-slate-800 cursor-pointer">
+              {yearOptions.map(y => (
+                <option key={y} value={String(y)}>
+                  {y === thisBE ? `${y} (${lang === 'th' ? 'ปีปัจจุบัน · งบ PR' : 'current · PR budget'})` : `${y} (${lang === 'th' ? 'งบ Admin เก่า' : 'admin legacy'})`}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              {lang === 'th'
+                ? '* เลือกปีปัจจุบัน = เข้างบ PR ตามปกติ · เลือกปีเก่า = ตั้งเป็นงบ admin แยกตามปี (สินค้าผลิตครั้งเดียว ไม่มีการเติมสต็อก)'
+                : '* Current year → PR budget. Past year → separate admin budget. Items are produced once, no restock.'}
+            </p>
           </div>
           <button type="submit" className="w-full bg-slate-900 hover:bg-[#f56522] py-4 rounded-[16px] font-bold text-white text-[14px] transition-all mt-4 shadow-lg active:scale-95 flex items-center justify-center gap-2">
             <Save size={18} /> {t.saveBtn}
