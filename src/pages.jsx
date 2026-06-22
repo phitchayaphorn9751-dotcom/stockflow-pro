@@ -667,12 +667,6 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
       .sort((a, b) => b.cost - a.cost);
   }, [products, currentYearKey]);
 
-  // สินค้าที่ปิดเบิกอยู่
-  const hiddenProducts = React.useMemo(
-    () => (products || []).filter(p => p.active === false),
-    [products]
-  );
-
   // early return หลัง hooks ทั้งหมด
   if (!data) return null;
 
@@ -872,33 +866,6 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </div>
       )}
 
-      {/* สินค้าที่ปิดเบิกอยู่ */}
-      {hiddenProducts.length > 0 && (
-        <div className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
-          <div className="flex items-center gap-2 mb-3">
-            <EyeOff size={16} className="text-slate-400" />
-            <h3 className="text-[13px] font-black text-slate-800 uppercase tracking-widest">
-              {lang === 'th' ? `สินค้าที่ปิดเบิกอยู่ (${hiddenProducts.length})` : `Hidden products (${hiddenProducts.length})`}
-            </h3>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {hiddenProducts.map(p => (
-              <div key={p.id} className="flex items-center gap-3 bg-slate-50 rounded-[12px] p-2.5">
-                <div className="w-10 h-10 rounded-[8px] bg-white border border-slate-100 overflow-hidden flex items-center justify-center shrink-0">
-                  {(p.images?.[0] || p.imageUrl) ? <img src={p.images?.[0] || p.imageUrl} className="w-full h-full object-cover opacity-60"/> : <Package size={16} className="text-slate-300"/>}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12px] font-bold text-slate-600 truncate">{p.name}</p>
-                  <p className="text-[10px] text-slate-400">{p.productCode || ''} · {lang === 'th' ? 'คงเหลือ' : 'Stock'} {p.stock || 0} {p.unit}</p>
-                </div>
-                <span className="text-[9px] font-black text-white bg-slate-500 px-2 py-1 rounded-full shrink-0">{lang === 'th' ? 'ปิดเบิก' : 'Hidden'}</span>
-              </div>
-            ))}
-          </div>
-          <p className="text-[10px] text-slate-400 mt-2.5">{lang === 'th' ? '* สินค้าเหล่านี้ผู้เบิกจะไม่เห็น เปิด/ปิดได้ที่หน้าคลัง' : '* Hidden from requesters. Toggle in inventory.'}</p>
-        </div>
-      )}
-
       {/* Row 1: Pie + Pending */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         <div className="lg:col-span-3 bg-white border border-slate-100 rounded-[22px] p-4 sm:p-5 shadow-sm overflow-hidden">
@@ -948,13 +915,17 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           {products.length===0
             ? <p className="text-[11px] text-slate-300 col-span-6 text-center py-4">ไม่มีสินค้า</p>
             : [...products].sort((a,b)=>a.stock-b.stock).map(p=>{
+              const hidden=p.active===false;
               const empty=p.stock===0; const low=!empty&&p.stock<10;
-              const col=empty?'#ef4444':low?'#f59e0b':'#10b981';
-              const bg=empty?'#fef2f2':low?'#fffbeb':'#f0fdf4';
+              const col=hidden?'#94a3b8':empty?'#ef4444':low?'#f59e0b':'#10b981';
+              const bg=hidden?'#f1f5f9':empty?'#fef2f2':low?'#fffbeb':'#f0fdf4';
               return (
-                <div key={p.id} className="rounded-[12px] p-3 flex flex-col gap-1.5" style={{background:bg}}>
-                  <div className="w-2 h-2 rounded-full" style={{background:col}}/>
-                  <p className={`text-[11px] font-semibold leading-tight ${empty?'text-slate-400 line-through':'text-slate-700'}`}>{p.name}</p>
+                <div key={p.id} className="rounded-[12px] p-3 flex flex-col gap-1.5 relative" style={{background:bg}}>
+                  <div className="flex items-center justify-between">
+                    <div className="w-2 h-2 rounded-full" style={{background:col}}/>
+                    {hidden && <span className="text-[8px] font-black text-white bg-slate-400 px-1.5 py-0.5 rounded-full">ปิดเบิก</span>}
+                  </div>
+                  <p className={`text-[11px] font-semibold leading-tight ${hidden?'text-slate-400':empty?'text-slate-400 line-through':'text-slate-700'}`}>{p.name}</p>
                   <p className="text-[12px] font-black font-mono" style={{color:col}}>{empty?'หมด':`${p.stock} ${p.unit}`}</p>
                 </div>
               );
