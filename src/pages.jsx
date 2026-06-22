@@ -43,7 +43,7 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
     const actual = deptReqs.filter(r => {
       if (!r.timestamp?.seconds) return false;
       const d = new Date(r.timestamp.seconds*1000);
-      return (d.getFullYear()+543)===yr && d.getMonth()===calM && (r.status==='APPROVED'||r.status==='DISPATCHED');
+      return (d.getFullYear()+543)===yr && d.getMonth()===calM && (r.status==='DISPATCHED');
     }).reduce((s,r)=>s+(r.totalPrice||0),0);
     return { label, actual };
   }), [deptReqs, filterYear]);
@@ -51,7 +51,7 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 
   const topItems = React.useMemo(() => {
     const map = {};
-    deptReqs.filter(r=>r.status==='APPROVED'||r.status==='DISPATCHED').forEach(r=>{
+    deptReqs.filter(r=>r.status==='DISPATCHED').forEach(r=>{
       (r.items||[]).forEach(i=>{ if(!map[i.productName]) map[i.productName]=0; map[i.productName]+=i.quantity; });
     });
     return Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([name,cnt])=>({name,cnt}));
@@ -64,7 +64,7 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
     deptReqs.filter(r=>{
       if(!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
-      return (d.getFullYear()+543)===yr && d.getMonth()===midx && (r.status==='APPROVED'||r.status==='DISPATCHED'||r.status==='pending');
+      return (d.getFullYear()+543)===yr && d.getMonth()===midx && (r.status==='DISPATCHED');
     }).forEach(r=>{ (r.items||[]).forEach(i=>{ if(!map[i.productName]) map[i.productName]=0; map[i.productName]+=i.quantity; }); });
     return Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([name,qty])=>({name,qty}));
   }, [deptReqs, selMonth, filterYear]);
@@ -223,7 +223,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
     const actual = deptReqs.filter(r => {
       if(!r.timestamp?.seconds) return false;
       const d = new Date(r.timestamp.seconds*1000);
-      return (d.getFullYear()+543)===yr && d.getMonth()===calM && (r.status==='APPROVED'||r.status==='DISPATCHED');
+      return (d.getFullYear()+543)===yr && d.getMonth()===calM && (r.status==='DISPATCHED');
     }).reduce((s,r)=>s+(r.totalPrice||0),0);
 
     // แผน — จาก procurementPlan ถ้าส่งมา
@@ -248,7 +248,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
       if(!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
       return (d.getFullYear()+543)===filterYear && d.getMonth()===midx
-        && (r.status==='APPROVED'||r.status==='DISPATCHED'||r.status==='pending');
+        && (r.status==='DISPATCHED');
     }).forEach(r=>{(r.items||[]).forEach(i=>{
       if(!actualMap[i.productName])actualMap[i.productName]={actual:0,planned:0};
       actualMap[i.productName].actual+=i.quantity;
@@ -283,7 +283,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
     deptReqs.filter(r=>{
       if(!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
-      return (d.getFullYear()+543)===filterYear && (r.status==='APPROVED'||r.status==='DISPATCHED');
+      return (d.getFullYear()+543)===filterYear && (r.status==='DISPATCHED');
     }).forEach(r=>{
       const midx=new Date(r.timestamp.seconds*1000).getMonth();
       (r.items||[]).forEach(i=>{
@@ -1036,7 +1036,7 @@ export const UserDashboard = ({
 
     // ยอดเบิก: รวม item จาก requests ที่อนุมัติ/จ่ายแล้ว ตามปีของสินค้า (ราคาเบิก)
     (requests || []).forEach(r => {
-      if (r.status !== 'APPROVED' && r.status !== 'DISPATCHED') return;
+      if (r.status !== 'DISPATCHED') return;
       (r.items || []).forEach(it => {
         const info = prodMap[it.productId];
         const y = info ? info.year : String(thisBE);
@@ -1104,7 +1104,7 @@ export const UserDashboard = ({
       const check = isMyBudget ? r.dept===deptId : r.requesterId===user?.uid;
       if(!check||!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
-      return (d.getFullYear()+543)===currentYear && d.getMonth()===midx && (r.status==='APPROVED'||r.status==='DISPATCHED');
+      return (d.getFullYear()+543)===currentYear && d.getMonth()===midx && (r.status==='DISPATCHED');
     }).reduce((s,r)=>s+(r.totalPrice||0),0);
 
     let planned=0;
@@ -1130,7 +1130,7 @@ export const UserDashboard = ({
       if(!check||!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
       return (d.getFullYear()+543)===currentYear && d.getMonth()===midx
-        && (r.status==='APPROVED'||r.status==='DISPATCHED'||r.status==='pending');
+        && (r.status==='DISPATCHED');
     }).forEach(r=>{(r.items||[]).forEach(item=>{
       if(!actualMap[item.productName])actualMap[item.productName]={actual:0,planned:0};
       actualMap[item.productName].actual+=item.quantity;

@@ -306,8 +306,8 @@ const App = () => {
     const spent = {};
     Object.keys(departments).forEach(id => spent[id] = 0);
     requests.forEach(r => {
-      if ((r.status === 'APPROVED' || r.status === 'pending') && r.dept && r.timestamp?.seconds) {
-        // นับตามปีงบประมาณ (fiscal year) ให้ตรงกับเพดานงบ ไม่ใช่ปีปฏิทิน
+      // ใช้ไป = จ่ายของแล้ว (DISPATCHED) เท่านั้น
+      if (r.status === 'DISPATCHED' && r.dept && r.timestamp?.seconds) {
         if (isInFiscalYear(r.timestamp, currentYearKey, fiscalStartMonth) && spent[r.dept] !== undefined) {
           spent[r.dept] += (r.totalPrice || 0);
         }
@@ -376,7 +376,7 @@ const App = () => {
     const sortedInventory = [...products].sort((a, b) => a.stock - b.stock);
     const itemCounts = {};
     requests.forEach(r => {
-      if (r.status === 'APPROVED' || r.status === 'pending') {
+      if (r.status === 'DISPATCHED') {
         const rItems = r.items || (r.productId ? [r] : []);
         rItems.forEach(i => { itemCounts[i.productName] = (itemCounts[i.productName] || 0) + (i.quantity || 0); });
       }
@@ -395,7 +395,7 @@ const App = () => {
       const monthReqs = requests.filter(r => {
         if (!r.timestamp?.seconds) return false;
         const rd = new Date(r.timestamp.seconds * 1000);
-        return rd.getFullYear() === yr && rd.getMonth() === mo && (r.status === 'APPROVED' || r.status === 'pending');
+        return rd.getFullYear() === yr && rd.getMonth() === mo && r.status === 'DISPATCHED';
       });
       return { label, total: monthReqs.reduce((s, r) => s + (r.totalPrice || 0), 0) };
     });
@@ -1291,7 +1291,7 @@ const App = () => {
       const deptQKey = `${requester.dept}_${currentYearKey}`;
       const deptQ = yearlyQuotas[deptQKey]?.quota ?? departments[requester.dept]?.quota ?? 0;
       const deptSpentSoFar = requests
-        .filter(r => r.dept === requester.dept && (r.status === 'APPROVED' || r.status === 'DISPATCHED'))
+        .filter(r => r.dept === requester.dept && (r.status === 'pending' || r.status === 'APPROVED' || r.status === 'DISPATCHED'))
         .reduce((s, r) => s + (r.totalPrice || 0), 0);
       const overAmt = deptQ > 0 ? Math.max(0, (deptSpentSoFar + cartTotalAmount) - deptQ) : 0;
       const isOverBudget = overAmt > 0;
