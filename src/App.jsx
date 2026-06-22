@@ -50,6 +50,20 @@ const _isInAppBrowser = (() => {
 const getReqPrice  = (p) => Number(p?.priceRequisition ?? p?.price ?? 0); // ราคาเบิก
 const getSalePrice = (p) => Number(p?.priceSale ?? p?.price ?? 0);        // ราคาขาย
 
+// ── สถานะ phase ปีงบ: override ก่อน ไม่งั้นดูวันที่ ──
+const isPhaseOpen = (phaseObj) => {
+  if (!phaseObj) return false;
+  if (phaseObj.manualOverride === true) return true;
+  if (phaseObj.manualOverride === false) return false;
+  if (!phaseObj.start && !phaseObj.end) return false;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const s = phaseObj.start ? new Date(phaseObj.start) : null;
+  const e = phaseObj.end ? new Date(phaseObj.end) : null;
+  if (s && today < s) return false;
+  if (e) { const ee = new Date(e); ee.setHours(23, 59, 59, 999); if (today > ee) return false; }
+  return true;
+};
+
 const App = () => {
   const [lang, setLang] = useState('th');
   const t = translations[lang];
@@ -1207,6 +1221,23 @@ const App = () => {
   // ── Submit ใบเบิก (self / proxy) ──
   const submitCartToAdmin = async (projectName = '', category = '', buyerName = '') => {
     if (Object.keys(cart).length === 0) return;
+
+    // soft gate: เตือนถ้าปีปิด หรือ phase เบิกยังไม่เปิด (ไม่บล็อก)
+    // ปีที่ยังไม่ตั้ง phases เลย (ข้อมูลเก่า) ถือว่าเบิกได้ตามปกติ
+    const ys = procurementSettings?.[currentYearKey] || {};
+    const hasPhaseConfig = ys.phases && Object.keys(ys.phases).length > 0;
+    const reqClosed = ys.yearClosed || (hasPhaseConfig && !isPhaseOpen(ys.phases.active));
+    if (reqClosed) {
+      const ok = await showConfirm(
+        lang === 'th' ? 'ช่วงเบิกยังไม่เปิด' : 'Requisition not open',
+        lang === 'th'
+          ? 'ตอนนี้ยังไม่อยู่ในช่วงเปิดเบิกตามวงจรปีงบ ต้องการส่งใบเบิกต่อหรือไม่?'
+          : 'The requisition phase is not open. Submit anyway?',
+        'warning'
+      );
+      if (!ok) return;
+    }
+
     setProcessing(true);
     try {
       const orderItems = [];
