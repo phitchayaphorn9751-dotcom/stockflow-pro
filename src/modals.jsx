@@ -471,7 +471,7 @@ export const CartSummaryModal = ({
   userData, departments, processing,
   onClose, onSubmit, t, lang,
   isProxy, proxyUser, proxyNote,
-  isSale, isAdmin,
+  isSale, isAdmin, customSalePrices,
   projectSuggestions,
 }) => {
   const [category, setCategory] = React.useState('');
@@ -493,6 +493,16 @@ export const CartSummaryModal = ({
   // admin self หรือ sale → บังคับ category+project
   // non-admin self → แค่ note ไม่บังคับ
   const requireProject = isAdmin && !isProxy;
+
+  // ราคาขาย(ที่อาจแก้) ต่อ item
+  const _salePriceS = (p) => {
+    const c = customSalePrices && customSalePrices[p.id];
+    return (c != null && c !== '') ? Number(c) : (p.priceSale ?? p.price ?? 0);
+  };
+  const _lineP = (p, qty) => (isSale ? _salePriceS(p) : (p.priceRequisition ?? p.price ?? 0)) * qty;
+  const summaryTotal = isSale
+    ? Object.keys(cart).reduce((sum, id) => { const p = products.find(pr => pr.id === id); return sum + (p ? _salePriceS(p) * cart[id] : 0); }, 0)
+    : cartTotalAmount;
 
   const handleSubmit = () => {
     const newErrors = {};
@@ -624,7 +634,7 @@ export const CartSummaryModal = ({
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-[13px] font-bold text-slate-800 truncate">{p.name}</p>
-                    <p className="text-[11px] font-semibold text-slate-400 font-mono">฿{(p.price * qty).toLocaleString()}</p>
+                    <p className="text-[11px] font-semibold text-slate-400 font-mono">฿{_lineP(p, qty).toLocaleString()}</p>
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="text-[10px] font-bold text-slate-400 uppercase">{lang === 'th' ? 'จำนวน' : 'Qty'}</p>
@@ -653,7 +663,7 @@ export const CartSummaryModal = ({
         <div className="px-7 pb-7 pt-4 shrink-0 border-t border-slate-100">
           <div className="flex justify-between items-center mb-5">
             <span className="text-[11px] font-black uppercase text-slate-400 tracking-widest">{lang === 'th' ? 'ราคารวมทั้งหมด' : 'Total'}</span>
-            <span className="text-[16px] font-black font-mono text-slate-700">฿{cartTotalAmount.toLocaleString()}</span>
+            <span className="text-[16px] font-black font-mono text-slate-700">฿{summaryTotal.toLocaleString()}</span>
           </div>
           <div className="flex gap-3">
             <button onClick={handleClose} className="flex-1 py-4 rounded-[14px] font-black text-slate-400 bg-slate-50 hover:bg-slate-100 text-[12px] uppercase tracking-widest transition-all">
@@ -1252,6 +1262,77 @@ export const DeptModal = ({ show, editDept, onClose, onSave, lang }) => {
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+};
+// ============================================
+// EditSaleModal — แก้ราคา/ผู้ซื้อ ของรายการขายเก่า (ไม่แตะ stock/จำนวน)
+// ============================================
+export const EditSaleModal = ({ show, sale, onClose, onSave, processing, lang }) => {
+  const [buyerName, setBuyerName] = React.useState('');
+  const [prices, setPrices] = React.useState({}); // {idx: price}
+
+  React.useEffect(() => {
+    if (sale) {
+      setBuyerName(sale.buyerName || '');
+      const p = {};
+      (sale.items || []).forEach((it, i) => { p[i] = String(it.price ?? 0); });
+      setPrices(p);
+    }
+  }, [sale]);
+
+  if (!show || !sale) return null;
+  const items = sale.items || [];
+  const newTotal = items.reduce((s, it, i) => {
+    const pr = prices[i] === '' || prices[i] == null ? 0 : Number(prices[i]);
+    return s + pr * (it.quantity || 0);
+  }, 0);
+
+  const handleSave = () => {
+    const newItems = items.map((it, i) => {
+      const pr = prices[i] === '' || prices[i] == null ? 0 : Number(prices[i]);
+      return { ...it, price: pr, totalPrice: pr * (it.quantity || 0) };
+    });
+    onSave(sale.id, { buyerName: buyerName.trim(), items: newItems, totalAmount: newTotal });
+  };
+
+  return (
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[130] p-6">
+      <div className="bg-white rounded-[24px] p-6 w-full max-w-md shadow-2xl relative text-slate-800 max-h-[90vh] overflow-y-auto">
+        <button onClick={onClose} className="absolute top-4 right-4 p-2 hover:bg-slate-50 rounded-xl text-slate-400 z-10"><X size={20} /></button>
+        <h3 className="text-[16px] font-black mb-1 flex items-center gap-2"><Pencil size={17} className="text-indigo-500"/> {lang === 'th' ? 'แก้ราคารายการขาย' : 'Edit sale'}</h3>
+        <p className="text-[11px] text-slate-400 mb-4">{lang === 'th' ? '* แก้ราคาต่อหน่วย/ผู้ซื้อได้ ไม่กระทบจำนวนหรือ stock' : '* Edit price/buyer only. Stock unchanged.'}</p>
+
+        <label className="text-[11px] font-black text-slate-400 uppercase tracking-wide block mb-1.5">{lang === 'th' ? 'ผู้ซื้อ' : 'Buyer'}</label>
+        <input value={buyerName} onChange={e => setBuyerName(e.target.value)}
+          className="w-full bg-slate-50 border border-slate-200 rounded-[12px] px-4 py-2.5 text-[13px] font-bold outline-none focus:border-indigo-400 mb-4" />
+
+        <label className="text-[11px] font-black text-slate-400 uppercase tracking-wide block mb-2">{lang === 'th' ? 'ราคาต่อหน่วย' : 'Unit prices'}</label>
+        <div className="space-y-2 mb-4">
+          {items.map((it, i) => (
+            <div key={i} className="flex items-center gap-2 bg-slate-50 rounded-[12px] p-2.5">
+              <div className="flex-1 min-w-0">
+                <p className="text-[12px] font-bold text-slate-700 truncate">{it.productName}</p>
+                <p className="text-[10px] text-slate-400">×{it.quantity} {it.unit || ''}</p>
+              </div>
+              <span className="text-[13px] font-black text-indigo-500">฿</span>
+              <input type="number" min="0" step="0.01" value={prices[i] ?? ''}
+                onChange={e => setPrices(prev => ({ ...prev, [i]: e.target.value }))}
+                className="w-24 bg-white border border-slate-200 rounded-[8px] px-2.5 py-1.5 text-[13px] font-black font-mono text-right outline-none focus:border-indigo-400" />
+            </div>
+          ))}
+        </div>
+
+        <div className="flex justify-between items-center bg-indigo-50 rounded-[12px] px-4 py-3 mb-4 border border-indigo-100">
+          <span className="text-[11px] font-black text-indigo-700 uppercase tracking-widest">{lang === 'th' ? 'ยอดรวมใหม่' : 'New total'}</span>
+          <span className="text-[18px] font-black font-mono text-indigo-600">฿{newTotal.toLocaleString()}</span>
+        </div>
+
+        <button onClick={handleSave} disabled={processing}
+          className="w-full bg-indigo-500 hover:bg-indigo-600 disabled:opacity-50 py-3.5 rounded-[14px] font-black text-white text-[13px] active:scale-95 flex items-center justify-center gap-2">
+          {processing ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} {lang === 'th' ? 'บันทึก' : 'Save'}
+        </button>
       </div>
     </div>
   );

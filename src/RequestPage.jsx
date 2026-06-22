@@ -15,6 +15,7 @@ export const RequestPage = ({
   saleConfirmOpen, setSaleConfirmOpen,
   requests, sales, registerReview,
   reqClosed,
+  customSalePrices, setCustomSalePrices,
 }) => {
   const [mode, setMode] = React.useState('self');
   const [search, setSearch] = React.useState('');
@@ -45,7 +46,11 @@ export const RequestPage = ({
 
   const handleCard = (p) => {
     if (p.stock === 0) return;
-    setPosModal({ open: true, product: p, qty: cart[p.id] || 1 });
+    // ราคาเริ่มต้นในช่อง = ราคาที่เคยแก้ (ถ้ามี) หรือราคาขายตั้งต้น
+    const initPrice = (customSalePrices && customSalePrices[p.id] != null && customSalePrices[p.id] !== '')
+      ? customSalePrices[p.id]
+      : (p.priceSale ?? p.price ?? 0);
+    setPosModal({ open: true, product: p, qty: cart[p.id] || 1, price: String(initPrice) });
   };
 
   const confirmPosModal = () => {
@@ -53,6 +58,11 @@ export const RequestPage = ({
     const qty = parseInt(posModal.qty) || 1;
     if (qty < 1 || qty > p.stock) return;
     setCart(prev => ({ ...prev, [p.id]: qty }));
+    // เก็บราคาที่แก้ (เฉพาะโหมดขาย)
+    if (mode === 'sale' && setCustomSalePrices) {
+      const np = (posModal.price === '' || posModal.price == null) ? (p.priceSale ?? p.price ?? 0) : Number(posModal.price);
+      setCustomSalePrices(prev => ({ ...prev, [p.id]: np }));
+    }
     setIsCartOpen(true);
     setPosModal({ open: false, product: null, qty: 1 });
   };
@@ -158,7 +168,7 @@ export const RequestPage = ({
 
             <h3 className="text-[17px] font-black mb-1">{pm.name}</h3>
             <p className="text-[14px] font-bold text-[#f56522] mb-2">
-              {isSaleMode ? (lang === 'th' ? 'ราคาขาย ' : 'Sale ') : (lang === 'th' ? 'ราคา ' : '')}฿{unitPrice.toLocaleString()} / {pm.unit}
+              {isSaleMode ? (lang === 'th' ? 'ราคาขายตั้งต้น ' : 'List ') : (lang === 'th' ? 'ราคา ' : '')}฿{unitPrice.toLocaleString()} / {pm.unit}
               <span className="text-slate-400 ml-2 font-semibold text-[12px]">· {lang === 'th' ? 'เหลือ' : 'Left'} {pm.stock} {pm.unit}</span>
             </p>
 
@@ -167,6 +177,21 @@ export const RequestPage = ({
               <div className="bg-slate-50 rounded-[12px] p-3 mb-4">
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">{lang === 'th' ? 'รายละเอียด' : 'Details'}</p>
                 <p className="text-[12px] text-slate-600 leading-relaxed whitespace-pre-wrap">{pm.description}</p>
+              </div>
+            )}
+
+            {/* ราคาขายยืดหยุ่น — แก้ราคาต่อหน่วยได้ (เฉพาะโหมดขาย) */}
+            {isSaleMode && (
+              <div className="bg-indigo-50 border border-indigo-100 rounded-[12px] p-3 mb-4">
+                <label className="text-[10px] font-black text-indigo-500 uppercase tracking-wider block mb-1.5">{lang === 'th' ? 'ราคาขายต่อหน่วย (แก้ได้)' : 'Sale price/unit (editable)'}</label>
+                <div className="flex items-center gap-2">
+                  <span className="text-[16px] font-black text-indigo-600">฿</span>
+                  <input type="number" min="0" step="0.01" value={posModal.price ?? ''}
+                    onChange={e => setPosModal(p => ({ ...p, price: e.target.value }))}
+                    onBlur={() => { if (posModal.price === '' || posModal.price == null) setPosModal(p => ({ ...p, price: String(pm.priceSale ?? pm.price ?? 0) })); }}
+                    className="flex-1 bg-white border border-indigo-200 rounded-[10px] px-3 py-2 text-[16px] font-black font-mono text-slate-800 outline-none focus:border-indigo-400" />
+                  <span className="text-[12px] text-slate-400 font-semibold">/ {pm.unit}</span>
+                </div>
               </div>
             )}
 
@@ -187,7 +212,7 @@ export const RequestPage = ({
             </div>
             <div className="bg-orange-50 rounded-[14px] px-5 py-3 flex justify-between items-center mb-5 border border-orange-100">
               <span className="text-[12px] font-black text-orange-800 uppercase tracking-widest">{lang === 'th' ? 'ยอดรวม' : 'Total'}</span>
-              <span className="text-[22px] font-black font-mono text-[#f56522]">฿{(unitPrice * (parseInt(posModal.qty) || 0)).toLocaleString()}</span>
+              <span className="text-[22px] font-black font-mono text-[#f56522]">฿{(((isSaleMode && posModal.price !== '' && posModal.price != null) ? Number(posModal.price) : unitPrice) * (parseInt(posModal.qty) || 0)).toLocaleString()}</span>
             </div>
             <button onClick={confirmPosModal}
               className="w-full bg-[#f56522] hover:bg-orange-600 py-4 rounded-[16px] font-black text-white text-[13px] uppercase tracking-widest shadow-md active:scale-95 flex items-center justify-center gap-2">

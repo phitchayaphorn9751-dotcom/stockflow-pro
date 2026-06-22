@@ -1575,7 +1575,7 @@ export const Catalog = ({ products, cart, posSearch, setPosSearch, remainingBudg
 // ============================================
 // Requests
 // ============================================
-export const Requests = ({ requests, stats, isAdmin, user, departments, requestFilter, setRequestFilter, setViewOrderDetails, lang, t, sales }) => {
+export const Requests = ({ requests, stats, isAdmin, user, departments, requestFilter, setRequestFilter, setViewOrderDetails, lang, t, sales, onEditSale }) => {
   const [searchQuery, setSearchQuery] = React.useState('');
   const baseList = isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid);
   const getStatusMeta = (status) => {
@@ -1650,7 +1650,14 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
                 <div className="p-4 sm:p-5">
                   <div className="flex justify-between items-start mb-3">
                     <p className="text-[11px] font-bold text-slate-400 font-mono">{s.timestamp?.seconds ? new Date(s.timestamp.seconds * 1000).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}</p>
-                    <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide shrink-0 bg-indigo-50 text-indigo-600">{lang === 'th' ? 'ขาย' : 'SALE'}</span>
+                    <div className="flex items-center gap-2">
+                      {isAdmin && onEditSale && (
+                        <button onClick={() => onEditSale(s)} className="text-[10px] font-bold text-indigo-500 hover:text-indigo-700 flex items-center gap-1 bg-indigo-50 px-2 py-1 rounded-full">
+                          <Pencil size={11}/> {lang === 'th' ? 'แก้ราคา' : 'Edit'}
+                        </button>
+                      )}
+                      <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide shrink-0 bg-indigo-50 text-indigo-600">{lang === 'th' ? 'ขาย' : 'SALE'}</span>
+                    </div>
                   </div>
                   <div className="mb-1">
                     <p className="text-[11px] font-bold uppercase tracking-wide text-indigo-500">{lang === 'th' ? 'ผู้ซื้อ' : 'Buyer'}</p>

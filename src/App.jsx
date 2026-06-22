@@ -17,7 +17,7 @@ import { Sidebar, Header, MobileBottomNav, CartSidebar } from './layout';
 // Modals
 import {
   OrderDetailModal, RejectModal, CartSummaryModal, PosItemModal,
-  AddProductModal, CreateUserModal, DeptModal, EditUserModal, AddStockModal
+  AddProductModal, CreateUserModal, DeptModal, EditUserModal, AddStockModal, EditSaleModal
 } from './modals';
 
 // Pages
@@ -173,6 +173,8 @@ const App = () => {
 
   // POS / Cart state
   const [cart, setCart] = useState({});
+  const [customSalePrices, setCustomSalePrices] = useState({}); // {productId: ราคาขายที่แก้}
+  const [editSale, setEditSale] = useState(null); // รายการขายที่กำลังแก้
   const [proxyUser, setProxyUser] = useState(null);
   const [requestMode, setRequestMode] = useState('self');
   const [saleConfirmOpen, setSaleConfirmOpen] = useState(false);
@@ -579,6 +581,22 @@ const App = () => {
       });
       showToast(lang === 'th' ? 'บันทึกการขายสำเร็จ!' : 'Sale saved!', 'success');
     } catch (e) { showToast(e.message, 'error'); }
+  };
+
+  // แก้ราคา/ผู้ซื้อ ของรายการขายเก่า (ไม่แตะ stock/จำนวน)
+  const handleEditSale = async (saleId, { buyerName, items, totalAmount }) => {
+    if (processing) return;
+    setProcessing(true);
+    try {
+      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'sales', saleId), {
+        buyerName, items, totalAmount,
+        editedAt: serverTimestamp(),
+        editedBy: userData?.name || user?.email || 'Admin',
+      });
+      showToast(lang === 'th' ? 'แก้ไขรายการขายสำเร็จ' : 'Sale updated', 'success');
+      setEditSale(null);
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setProcessing(false); }
   };
 
   const handleSavePendingEdit = async (order, editedItems, note) => {
@@ -1358,7 +1376,10 @@ const App = () => {
       try {
         const items = Object.entries(cart).map(([id, qty]) => {
           const p = products.find(p => p.id === id);
-          const sp = getSalePrice(p);
+          // ราคายืดหยุ่น: ถ้าแก้ราคาตอนขาย ใช้ราคานั้น ไม่งั้นใช้ราคาขายตั้งต้น
+          const sp = (customSalePrices[id] != null && customSalePrices[id] !== '')
+            ? Number(customSalePrices[id])
+            : getSalePrice(p);
           return { productId: id, productName: p.name, quantity: qty, price: sp, totalPrice: sp * qty, unit: p.unit };
         });
         const saleTotal = items.reduce((s, i) => s + i.totalPrice, 0);
@@ -1373,7 +1394,7 @@ const App = () => {
           category,
           soldBy: userData?.name || user?.email || 'Admin',
         });
-        setCart({}); setShowSummaryModal(false); setIsCartOpen(false);
+        setCart({}); setCustomSalePrices({}); setShowSummaryModal(false); setIsCartOpen(false);
       } catch (e) { showToast(e.message, 'error'); }
       finally { setProcessing(false); }
     } else {
@@ -1510,10 +1531,10 @@ const App = () => {
               <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} user={user} sales={sales} procurementPlan={procurementPlan} products={products} yearlyQuotas={yearlyQuotas} currentYearKey={currentYearKey} setRequestFilter={setRequestFilter} procurementSettings={procurementSettings} adminBatches={adminBatches} />
             )}
             {activeTab === 'catalog' && (
-              <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} reqClosed={reqClosed} />
+              <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} reqClosed={reqClosed} customSalePrices={customSalePrices} setCustomSalePrices={setCustomSalePrices} />
             )}
             {(activeTab === 'requests' || activeTab === 'myrequests') && (
-              <Requests requests={activeTab === 'myrequests' ? requests.filter(r => r.requesterId === user?.uid) : (isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid))} stats={activeTab === 'myrequests' ? myStats : stats} isAdmin={isAdmin && activeTab === 'requests'} user={user} departments={departments} requestFilter={requestFilter} setRequestFilter={setRequestFilter} setViewOrderDetails={setViewOrderDetails} lang={lang} t={t} sales={sales} />
+              <Requests requests={activeTab === 'myrequests' ? requests.filter(r => r.requesterId === user?.uid) : (isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid))} stats={activeTab === 'myrequests' ? myStats : stats} isAdmin={isAdmin && activeTab === 'requests'} user={user} departments={departments} requestFilter={requestFilter} setRequestFilter={setRequestFilter} setViewOrderDetails={setViewOrderDetails} lang={lang} t={t} sales={sales} onEditSale={setEditSale} />
             )}
             {activeTab === 'inventory' && isAdmin && (
               <div className="space-y-5">
@@ -1551,7 +1572,7 @@ const App = () => {
         </div>
 
         {activeTab === 'catalog' && (
-          <CartSidebar cart={cart} products={products} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} remainingBudgetAfterCart={remainingBudgetAfterCart} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} updateCartQty={updateCartQty} removeCartItem={removeCartItem} setShowSummaryModal={setShowSummaryModal} t={t} lang={lang} saleMode={requestMode === 'sale'} onSaleConfirm={() => onReviewCart && onReviewCart()} />
+          <CartSidebar cart={cart} products={products} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} remainingBudgetAfterCart={remainingBudgetAfterCart} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} updateCartQty={updateCartQty} removeCartItem={removeCartItem} setShowSummaryModal={setShowSummaryModal} t={t} lang={lang} saleMode={requestMode === 'sale'} onSaleConfirm={() => onReviewCart && onReviewCart()} customSalePrices={customSalePrices} />
         )}
       </main>
 
@@ -1573,6 +1594,7 @@ const App = () => {
         proxyUser={proxyUser}
         isSale={requestMode === 'sale'}
         isAdmin={isAdmin}
+        customSalePrices={customSalePrices}
         onSubmit={handleSummarySubmit}
         projectSuggestions={[
           ...requests.map(r => r.projectName).filter(Boolean),
@@ -1583,6 +1605,7 @@ const App = () => {
       />
 
       <PosItemModal posItemModal={posItemModal} onClose={closePosModal} onUpdateQty={(d) => setPosItemModal(prev => { let q = (prev.qty || 1) + d; if (q < 1) q = 1; if (q > prev.product.stock) q = prev.product.stock; return { ...prev, qty: q }; })} onSetQty={(v) => setPosItemModal(prev => ({ ...prev, qty: v }))} onConfirm={confirmPosModal} lang={lang} />
+      <EditSaleModal show={!!editSale} sale={editSale} onClose={() => setEditSale(null)} onSave={handleEditSale} processing={processing} lang={lang} />
       <AddProductModal show={modalOpen} onClose={() => { setModalOpen(false); setEditProduct(null); }} onSave={handleSaveProduct} t={t} lang={lang} editProduct={editProduct} processing={processing} />
       <AddStockModal show={!!addStockProduct} product={addStockProduct} onClose={() => setAddStockProduct(null)} onSave={handleAddStock} lang={lang} />
       <CreateUserModal show={newUserModalOpen} onClose={() => setNewUserModalOpen(false)} onSave={handleCreateUser} processing={processing} t={t} departments={departments} />

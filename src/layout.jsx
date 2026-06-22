@@ -168,14 +168,18 @@ export const CartSidebar = ({
   remainingBudgetAfterCart, isCartOpen, setIsCartOpen,
   updateCartQty, removeCartItem,
   setShowSummaryModal, t, lang,
-  saleMode, onSaleConfirm,
+  saleMode, onSaleConfirm, customSalePrices,
 }) => {
 
-  // ยอดรวมตามโหมด: ขาย=ราคาขาย เบิก=ใช้ cartTotalAmount (ราคาเบิก) ที่ส่งมา
+  const _salePrice = (p) => {
+    const c = customSalePrices && customSalePrices[p.id];
+    return (c != null && c !== '') ? Number(c) : (p.priceSale ?? p.price ?? 0);
+  };
+  // ยอดรวมตามโหมด: ขาย=ราคาขาย(ที่อาจแก้) เบิก=ใช้ cartTotalAmount
   const displayTotal = saleMode
     ? Object.entries(cart).reduce((sum, [id, qty]) => {
         const p = products.find(pr => pr.id === id);
-        return sum + (p ? (p.priceSale ?? p.price ?? 0) * qty : 0);
+        return sum + (p ? _salePrice(p) * qty : 0);
       }, 0)
     : cartTotalAmount;
 
@@ -218,7 +222,7 @@ export const CartSidebar = ({
             <p className="text-[11px] font-bold text-rose-400">{lang === 'th' ? 'สินค้าหมดแล้ว' : 'Out of stock'}</p>
           ) : (
             <div className="flex justify-between items-center">
-              <p className="text-[13px] font-bold font-mono text-[#f56522]">฿{((saleMode ? (p.priceSale ?? p.price ?? 0) : (p.priceRequisition ?? p.price ?? 0)) * qty).toLocaleString()}</p>
+              <p className="text-[13px] font-bold font-mono text-[#f56522]">฿{((saleMode ? _salePrice(p) : (p.priceRequisition ?? p.price ?? 0)) * qty).toLocaleString()}</p>
               <div className="flex items-center gap-2 bg-white border border-slate-200 px-2 py-1 rounded-[8px]">
                 <button onClick={() => updateCartQty(p.id, -1)} className="text-slate-400 hover:text-rose-500"><Minus size={13} /></button>
                 <span className="w-5 text-center text-[12px] font-bold font-mono">{qty}</span>
