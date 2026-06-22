@@ -658,6 +658,21 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   const productionRemaining = totalBudget - productionUsed;
   const productionPct = totalBudget > 0 ? Math.min(100, (productionUsed / totalBudget) * 100) : 0;
 
+  // รายการสินค้าที่ผลิต (มีต้นทุน) ปีนี้ — โชว์ว่าผลิตอะไรไปบ้าง
+  const producedItems = React.useMemo(() => {
+    const thisBE = new Date().getFullYear() + 543;
+    return (products || [])
+      .filter(p => (p.productionCostTotal || 0) > 0 && String(p.productYear || thisBE) === String(currentYearKey))
+      .map(p => ({ id: p.id, name: p.name, cost: p.productionCostTotal || 0, stock: p.stock || 0, unit: p.unit }))
+      .sort((a, b) => b.cost - a.cost);
+  }, [products, currentYearKey]);
+
+  // สินค้าที่ปิดเบิกอยู่
+  const hiddenProducts = React.useMemo(
+    () => (products || []).filter(p => p.active === false),
+    [products]
+  );
+
   // early return หลัง hooks ทั้งหมด
   if (!data) return null;
 
@@ -836,6 +851,51 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
             <div className={`h-full transition-all ${productionPct >= 90 ? 'bg-rose-500' : 'bg-[#f56522]'}`} style={{ width: `${productionPct}%` }} />
           </div>
           <p className="text-[10px] font-bold text-slate-400 text-center mt-1.5">{lang === 'th' ? `ใช้งบผลิตไป ${Math.round(productionPct)}%` : `${Math.round(productionPct)}% used`}</p>
+
+          {/* ผลิตอะไรไปบ้าง */}
+          {producedItems.length > 0 && (
+            <div className="mt-4 pt-4 border-t border-slate-100">
+              <p className="text-[11px] font-black text-slate-500 mb-2">{lang === 'th' ? 'ผลิตอะไรไปบ้าง' : 'Produced items'}</p>
+              <div className="space-y-1.5 max-h-52 overflow-y-auto">
+                {producedItems.map(it => (
+                  <div key={it.id} className="flex items-center justify-between bg-slate-50 rounded-[10px] px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="text-[12px] font-bold text-slate-700 truncate">{it.name}</p>
+                      <p className="text-[10px] text-slate-400">{lang === 'th' ? 'คงเหลือ' : 'Stock'}: {it.stock} {it.unit}</p>
+                    </div>
+                    <span className="text-[12px] font-black text-[#f56522] font-mono shrink-0 ml-3">฿{it.cost.toLocaleString()}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* สินค้าที่ปิดเบิกอยู่ */}
+      {hiddenProducts.length > 0 && (
+        <div className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
+          <div className="flex items-center gap-2 mb-3">
+            <EyeOff size={16} className="text-slate-400" />
+            <h3 className="text-[13px] font-black text-slate-800 uppercase tracking-widest">
+              {lang === 'th' ? `สินค้าที่ปิดเบิกอยู่ (${hiddenProducts.length})` : `Hidden products (${hiddenProducts.length})`}
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {hiddenProducts.map(p => (
+              <div key={p.id} className="flex items-center gap-3 bg-slate-50 rounded-[12px] p-2.5">
+                <div className="w-10 h-10 rounded-[8px] bg-white border border-slate-100 overflow-hidden flex items-center justify-center shrink-0">
+                  {(p.images?.[0] || p.imageUrl) ? <img src={p.images?.[0] || p.imageUrl} className="w-full h-full object-cover opacity-60"/> : <Package size={16} className="text-slate-300"/>}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12px] font-bold text-slate-600 truncate">{p.name}</p>
+                  <p className="text-[10px] text-slate-400">{p.productCode || ''} · {lang === 'th' ? 'คงเหลือ' : 'Stock'} {p.stock || 0} {p.unit}</p>
+                </div>
+                <span className="text-[9px] font-black text-white bg-slate-500 px-2 py-1 rounded-full shrink-0">{lang === 'th' ? 'ปิดเบิก' : 'Hidden'}</span>
+              </div>
+            ))}
+          </div>
+          <p className="text-[10px] text-slate-400 mt-2.5">{lang === 'th' ? '* สินค้าเหล่านี้ผู้เบิกจะไม่เห็น เปิด/ปิดได้ที่หน้าคลัง' : '* Hidden from requesters. Toggle in inventory.'}</p>
         </div>
       )}
 
