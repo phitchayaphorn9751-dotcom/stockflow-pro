@@ -952,13 +952,19 @@ const App = () => {
       const price = priceReq; // เก็บ price (legacy/cost) = ราคาเบิก เพื่อ backward-compat
       const stock = parseInt(fd.get('stock')) || 0;
 
-      // ── โหมดแก้ไข: อัปเดตข้อมูลสินค้าเดิม (ไม่แตะ stock/ปี) ──
+      // ── โหมดแก้ไข: อัปเดตข้อมูลสินค้าเดิม ──
       if (editProduct) {
         const updates = {
           name: fd.get('name'), price, priceRequisition: priceReq, priceSale, unit: fd.get('unit'),
           description: fd.get('description') || '',
           updatedAt: serverTimestamp(),
         };
+        // ต้นทุนผลิตรวม VAT — แก้ทับค่าเดิม (ถ้ากรอก)
+        const pcRaw = fd.get('productionCost');
+        if (pcRaw !== null && pcRaw !== '') updates.productionCostTotal = parseFloat(pcRaw) || 0;
+        // จำนวนสต็อก — แก้ได้ (ติดไว้เฉยๆ)
+        const stockRaw = fd.get('stock');
+        if (stockRaw !== null && stockRaw !== '') updates.stock = parseInt(stockRaw) || 0;
         if (images.length > 0) { updates.images = images; updates.imageUrl = images[0]; }
         else if (fd.get('imageUrl')) { updates.imageUrl = fd.get('imageUrl'); }
         await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', editProduct.id), updates);
@@ -997,17 +1003,6 @@ const App = () => {
         stock, productYear: budgetYear, productionCostTotal: productionCost, updatedAt: serverTimestamp(),
       };
 
-      // บันทึก log การผลิต → หักงบรวมปีนี้ (ถ้ามีต้นทุน)
-      const logProduction = async (cost, name) => {
-        if (cost > 0) {
-          await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'budgetHistory'), {
-            action: 'PRODUCTION', yearKey: budgetYear, productionCost: cost,
-            note: `ผลิต: ${name} ${stock} ${fd.get('unit')} (ต้นทุนรวม VAT ฿${cost.toLocaleString()})`,
-            savedAt: serverTimestamp(), savedBy: userData?.name || 'Admin',
-          });
-        }
-      };
-
       if (isLegacy) {
         // ── ปีเก่า: ตั้งเป็นงบ admin แยกตามปี ──
         const unitValue = price; // ตีมูลค่า/หน่วย = ราคาที่กรอก
@@ -1035,7 +1030,6 @@ const App = () => {
           firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'adminBatches', batchRef.id),
           { items: [{ productId: prodRef.id, productName: fd.get('name'), qty: stock, unitValue, lineValue }] }
         );
-        await logProduction(productionCost, fd.get('name'));
         showToast(
           lang === 'th'
             ? `เพิ่มสินค้า + ตั้งงบ admin ปี ${budgetYear} ฿${lineValue.toLocaleString()}`
@@ -1093,7 +1087,6 @@ const App = () => {
         );
       }
 
-      await logProduction(productionCost, fd.get('name'));
       setModalOpen(false);
       setEditProduct(null);
     } catch (err) { showToast(err.message, 'error'); }
@@ -1129,18 +1122,14 @@ const App = () => {
     if (qty <= 0) return;
     try {
       const newStock = (product.stock || 0) + qty;
-      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', product.id), { stock: newStock, updatedAt: serverTimestamp() });
-
-      // log ต้นทุนผลิตล็อตนี้ → หักงบรวมปีของสินค้า
+      // ต้นทุนผลิตล็อตนี้ → บวกเข้า productionCostTotal เดิม (หักงบรวมเสมอ)
       const cost = Number(prodCost) || 0;
-      if (cost > 0) {
-        const thisBE2 = new Date().getFullYear() + 543;
-        await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'budgetHistory'), {
-          action: 'PRODUCTION', yearKey: String(product.productYear || thisBE2), productionCost: cost,
-          note: `ผลิตซ้ำ: ${product.name} +${qty} ${product.unit} (ต้นทุนรวม VAT ฿${cost.toLocaleString()})`,
-          savedAt: serverTimestamp(), savedBy: userData?.name || 'Admin',
-        });
-      }
+      const newCostTotal = (product.productionCostTotal || 0) + cost;
+      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', product.id), {
+        stock: newStock,
+        productionCostTotal: newCostTotal,
+        updatedAt: serverTimestamp(),
+      });
 
       // ถ้าสินค้าผูกงบ admin (ปีเก่า) → อัปเดต qty/lineValue ใน batch ให้งบ admin เพิ่มตาม
       if (product.adminBatchId) {

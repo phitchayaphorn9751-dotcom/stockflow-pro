@@ -649,12 +649,12 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   const totalSpent  = deptBudgets.reduce((s,d)=>s+d.spent, 0);
   const selDeptColor = COLORS[Object.keys(departments).indexOf(filterDept) % COLORS.length];
 
-  // ── งบผลิตรวม: งบรวมทุกแผนกปีนี้ − ต้นทุนผลิตสะสม (รวม VAT) ──
+  // ── งบผลิตรวม: งบรวมทุกแผนกปีนี้ − ต้นทุนผลิตสะสม (จากตัวสินค้า) ──
   const productionUsed = React.useMemo(() => {
-    return (budgetHistory || [])
-      .filter(h => h.action === 'PRODUCTION' && String(h.yearKey) === String(currentYearKey))
-      .reduce((s, h) => s + (h.productionCost || 0), 0);
-  }, [budgetHistory, currentYearKey]);
+    return (products || [])
+      .filter(p => String(p.productYear || (new Date().getFullYear() + 543)) === String(currentYearKey))
+      .reduce((s, p) => s + (p.productionCostTotal || 0), 0);
+  }, [products, currentYearKey]);
   const productionRemaining = totalBudget - productionUsed;
   const productionPct = totalBudget > 0 ? Math.min(100, (productionUsed / totalBudget) * 100) : 0;
 

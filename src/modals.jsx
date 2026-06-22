@@ -110,7 +110,7 @@ export const OrderDetailModal = ({
         return prev.map((item, i) => i === existing
           ? { ...item, quantity: item.quantity + 1, totalPrice: item.price * (item.quantity + 1) } : item);
       }
-      return [...prev, { productId: product.id, productName: product.name, quantity: 1, price: product.price || 0, totalPrice: product.price || 0, imageUrl: product.imageUrl || '' }];
+      return [...prev, { productId: product.id, productName: product.name, quantity: 1, price: (product.priceRequisition ?? product.price ?? 0), totalPrice: (product.priceRequisition ?? product.price ?? 0), imageUrl: product.imageUrl || '' }];
     });
     setProductSearch('');
   };
@@ -164,7 +164,7 @@ export const OrderDetailModal = ({
         return prev.map((item, i) => i === existing
           ? { ...item, quantity: item.quantity + 1, totalPrice: item.price * (item.quantity + 1) } : item);
       }
-      return [...prev, { productId: product.id, productName: product.name, quantity: 1, price: product.price || 0, totalPrice: product.price || 0, imageUrl: product.imageUrl || '' }];
+      return [...prev, { productId: product.id, productName: product.name, quantity: 1, price: (product.priceRequisition ?? product.price ?? 0), totalPrice: (product.priceRequisition ?? product.price ?? 0), imageUrl: product.imageUrl || '' }];
     });
     setUserProductSearch('');
   };
@@ -822,7 +822,7 @@ export const PosItemModal = ({ posItemModal, onClose, onUpdateQty, onSetQty, onC
           <h3 className="font-bold text-[16px] text-slate-800 mb-1">{p.name}</h3>
           {p.description && <p className="text-[12px] text-slate-500 mb-1 px-2 leading-relaxed">{p.description}</p>}
           <div className="flex items-center justify-center gap-2 text-[12px]">
-            <span className="font-bold font-mono text-[#f56522]">฿{(p.price || 0).toLocaleString()} / {p.unit}</span>
+            <span className="font-bold font-mono text-[#f56522]">฿{(p.priceRequisition ?? p.price ?? 0).toLocaleString()} / {p.unit}</span>
             <span className="text-slate-300">·</span>
             <span className={`font-semibold ${p.stock < 10 ? 'text-rose-500' : 'text-slate-400'}`}>{lang === 'th' ? `เหลือ ${p.stock} ${p.unit}` : `${p.stock} ${p.unit} left`}</span>
           </div>
@@ -841,7 +841,7 @@ export const PosItemModal = ({ posItemModal, onClose, onUpdateQty, onSetQty, onC
           </div>
           <div className="flex justify-between items-center bg-orange-50 rounded-[14px] px-4 py-3 mb-4">
             <span className="text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ยอดรวม' : 'Subtotal'}</span>
-            <span className="text-[20px] font-bold font-mono text-[#f56522]">฿{((posItemModal.qty || 0) * p.price).toLocaleString()}</span>
+            <span className="text-[20px] font-bold font-mono text-[#f56522]">฿{((posItemModal.qty || 0) * (p.priceRequisition ?? p.price ?? 0)).toLocaleString()}</span>
           </div>
           <button onClick={onConfirm} className="w-full bg-[#f56522] hover:bg-orange-600 py-4 rounded-[16px] font-bold text-white text-[14px] shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2">
             <ShoppingCart size={18} /> {lang === 'th' ? 'เพิ่มลงตะกร้า' : 'Add to Cart'}
@@ -1004,17 +1004,15 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct, p
               className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3 text-[13px] outline-none focus:border-[#f56522] transition-all text-slate-800 resize-none leading-relaxed"/>
           </div>
 
-          <div className={`grid ${isEdit ? 'grid-cols-1' : 'grid-cols-2'} gap-4`}>
+          <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'หน่วยนับ' : 'Unit'} <span className="text-rose-400">*</span></label>
               <input name="unit" required defaultValue={editProduct?.unit || ''} placeholder={lang === 'th' ? 'เช่น ชิ้น' : 'e.g. piece'} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] outline-none focus:border-[#f56522] transition-all text-slate-800" />
             </div>
-            {!isEdit && (
             <div className="space-y-2">
-              <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'จำนวนผลิต' : 'Qty produced'} <span className="text-rose-400">*</span></label>
-              <input name="stock" type="number" min="1" defaultValue="1" required className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
+              <label className="block text-[12px] font-semibold text-slate-500">{isEdit ? (lang === 'th' ? 'จำนวนคงเหลือ' : 'Stock') : (lang === 'th' ? 'จำนวนผลิต' : 'Qty produced')} {!isEdit && <span className="text-rose-400">*</span>}</label>
+              <input name="stock" type="number" min={isEdit ? '0' : '1'} defaultValue={isEdit ? (editProduct?.stock ?? 0) : '1'} required={!isEdit} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
             </div>
-            )}
           </div>
 
           {/* ราคา 2 แบบ — เบิก / ขาย */}
@@ -1032,19 +1030,19 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct, p
             {lang === 'th' ? '* ราคาเบิก = หักงบฝ่ายผู้เบิก · ราคาขาย = หักงบ PR ตอนขาย · ปี 68 กรอกราคาเดียวพอ (เว้นราคาขายว่างได้)' : '* Requisition price deducts dept budget; sale price deducts PR budget. Legacy may leave sale blank.'}
           </p>
 
-          {/* ต้นทุนผลิตรวม VAT (ทั้งล็อต) — หักงบรวม ไม่โชว์ผู้เบิก */}
-          {!isEdit && (
+          {/* ต้นทุนผลิตรวม VAT — หักงบรวม ไม่โชว์ผู้เบิก */}
           <div className="space-y-2 bg-slate-50 border border-slate-200 rounded-[14px] p-3.5">
             <label className="block text-[12px] font-bold text-slate-600 flex items-center gap-1.5">
-              <Layers size={13} className="text-[#f56522]"/> {lang === 'th' ? 'ต้นทุนผลิตรวม VAT (ทั้งล็อต)' : 'Production cost incl. VAT (whole lot)'}
+              <Layers size={13} className="text-[#f56522]"/> {lang === 'th' ? 'ต้นทุนผลิตรวม VAT' : 'Production cost incl. VAT'}
             </label>
-            <input name="productionCost" type="number" step="0.01" min="0" defaultValue="" placeholder={lang === 'th' ? 'เช่น 32000 (ยอดที่จ่ายจริงทั้งล็อต)' : 'e.g. 32000 (total paid)'}
+            <input name="productionCost" type="number" step="0.01" min="0" defaultValue={isEdit ? (editProduct?.productionCostTotal ?? '') : ''} placeholder={lang === 'th' ? 'เช่น 32000 (ยอดที่จ่ายจริง)' : 'e.g. 32000 (total paid)'}
               className="w-full bg-white border border-slate-200 rounded-[12px] px-4 py-3 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
             <p className="text-[10px] text-slate-400 leading-relaxed">
-              {lang === 'th' ? '* ยอดนี้หักจากงบรวมทุกแผนกของปีนี้ · เป็นข้อมูลภายใน ไม่แสดงให้ผู้เบิกเห็น' : '* Deducted from the combined annual budget. Internal only.'}
+              {isEdit
+                ? (lang === 'th' ? '* แก้แล้วทับค่าเดิม · หักจากงบรวมทุกแผนกของปีนี้ · ไม่แสดงให้ผู้เบิกเห็น' : '* Overwrites previous value. Internal only.')
+                : (lang === 'th' ? '* ยอดนี้หักจากงบรวมทุกแผนกของปีนี้ · เป็นข้อมูลภายใน ไม่แสดงให้ผู้เบิกเห็น' : '* Deducted from the combined annual budget. Internal only.')}
             </p>
           </div>
-          )}
           <button type="submit" disabled={processing} className="w-full bg-slate-900 hover:bg-[#f56522] disabled:opacity-50 disabled:hover:bg-slate-900 py-4 rounded-[16px] font-bold text-white text-[14px] transition-all mt-4 shadow-lg active:scale-95 flex items-center justify-center gap-2">
             {processing ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />} {isEdit ? (lang === 'th' ? 'บันทึกการแก้ไข' : 'Save changes') : t.saveBtn}
           </button>
