@@ -59,15 +59,19 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
   const topMax = Math.max(...topItems.map(i=>i.cnt),1);
 
   const monthItems = React.useMemo(() => {
-    const midx = parseInt(selMonth); const yr = parseInt(filterYear);
+    const calM = fiscalToCalMonth(parseInt(selMonth)); // fiscal index → calendar month
+    const yr = parseInt(filterYear);
     const map = {};
     deptReqs.filter(r=>{
       if(!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
-      return (d.getFullYear()+543)===yr && d.getMonth()===midx && (r.status==='DISPATCHED');
+      // ปีงบ (พ.ศ.) = ปี ค.ศ.+543 ถ้าเดือน >= เดือนเริ่มปีงบ ไม่งั้นปีก่อนหน้า
+      const be = d.getFullYear()+543;
+      const fy = d.getMonth() >= fsm ? be : be-1;
+      return fy===yr && d.getMonth()===calM && (r.status==='DISPATCHED');
     }).forEach(r=>{ (r.items||[]).forEach(i=>{ if(!map[i.productName]) map[i.productName]=0; map[i.productName]+=i.quantity; }); });
     return Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([name,qty])=>({name,qty}));
-  }, [deptReqs, selMonth, filterYear]);
+  }, [deptReqs, selMonth, filterYear, fsm]);
   const monthMax = Math.max(...monthItems.map(i=>i.qty),1);
 
   if (!deptId) return null;
@@ -243,11 +247,14 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
   // รายการเบิกเดือนที่เลือก — รวมแผนด้วย
   const monthItems = React.useMemo(()=>{
     const midx=parseInt(selMonth);
+    const calM=fiscalToCalMonth(midx); // fiscal index → calendar month
     const actualMap={};
     deptReqs.filter(r=>{
       if(!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
-      return (d.getFullYear()+543)===filterYear && d.getMonth()===midx
+      const be=d.getFullYear()+543;
+      const fy=d.getMonth()>=fsm ? be : be-1;
+      return String(fy)===String(filterYear) && d.getMonth()===calM
         && (r.status==='DISPATCHED');
     }).forEach(r=>{(r.items||[]).forEach(i=>{
       if(!actualMap[i.productName])actualMap[i.productName]={actual:0,planned:0};
@@ -1568,7 +1575,7 @@ export const Catalog = ({ products, cart, posSearch, setPosSearch, remainingBudg
 // ============================================
 // Requests
 // ============================================
-export const Requests = ({ requests, stats, isAdmin, user, departments, requestFilter, setRequestFilter, setViewOrderDetails, lang, t }) => {
+export const Requests = ({ requests, stats, isAdmin, user, departments, requestFilter, setRequestFilter, setViewOrderDetails, lang, t, sales }) => {
   const [searchQuery, setSearchQuery] = React.useState('');
   const baseList = isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid);
   const getStatusMeta = (status) => {
@@ -1612,12 +1619,55 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
     { id: 'approved', label: lang === 'th' ? 'อนุมัติแล้ว' : 'Approved', count: stats.approved, cls: 'bg-emerald-500 text-white border-emerald-500' },
     { id: 'dispatched', label: lang === 'th' ? 'จ่ายแล้ว' : 'Dispatched', count: stats.dispatched, cls: 'bg-blue-500 text-white border-blue-500' },
     { id: 'rejected', label: lang === 'th' ? 'ปฏิเสธ/ยกเลิก' : 'Rejected', count: stats.rejected, cls: 'bg-slate-900 text-white border-slate-900' },
+    ...(isAdmin ? [{ id: 'sale', label: lang === 'th' ? 'ขาย' : 'Sales', count: (sales || []).length, cls: 'bg-indigo-500 text-white border-indigo-500' }] : []),
   ];
+  const isSaleTab = requestFilter === 'sale';
+  const saleList = React.useMemo(() => {
+    if (!isSaleTab) return [];
+    let list = [...(sales || [])];
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      list = list.filter(s =>
+        (s.buyerName || '').toLowerCase().includes(q) ||
+        (s.soldBy || '').toLowerCase().includes(q) ||
+        (s.items || []).some(i => (i.productName || '').toLowerCase().includes(q))
+      );
+    }
+    return list.sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
+  }, [isSaleTab, sales, searchQuery]);
   return (
     <div className="max-w-4xl mx-auto space-y-4 animate-in fade-in duration-500">
       <div className="relative"><svg className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder={lang === 'th' ? 'ค้นหาชื่อคน แผนก ชื่อของ หรือวันที่...' : 'Search by name, dept, item, or date...'} className="w-full pl-11 pr-10 py-3 bg-white border border-slate-200 rounded-[14px] text-[13px] outline-none focus:border-[#f56522] focus:ring-2 focus:ring-orange-100 transition-all"/>{searchQuery && <button onClick={() => setSearchQuery('')} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"><X size={14}/></button>}</div>
       <div className="flex flex-wrap gap-2">{tabs.map(f => (<button key={f.id} onClick={() => setRequestFilter(f.id)} className={`px-3 sm:px-4 py-2 rounded-full text-[12px] font-semibold border transition-all flex items-center gap-2 shrink-0 ${requestFilter === f.id ? f.cls + ' shadow-sm' : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'}`}>{f.label}<span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${requestFilter === f.id ? 'bg-white/25 text-inherit' : 'bg-slate-100 text-slate-500'}`}>{f.count}</span></button>))}</div>
-      {searchQuery && <p className="text-[12px] text-slate-400 font-medium px-1">{lang === 'th' ? `พบ ${filtered.length} รายการ` : `${filtered.length} result${filtered.length !== 1 ? 's' : ''}`}</p>}
+      {searchQuery && <p className="text-[12px] text-slate-400 font-medium px-1">{lang === 'th' ? `พบ ${isSaleTab ? saleList.length : filtered.length} รายการ` : `${isSaleTab ? saleList.length : filtered.length} result${(isSaleTab ? saleList.length : filtered.length) !== 1 ? 's' : ''}`}</p>}
+      {isSaleTab ? (
+        <div className="space-y-3">
+          {saleList.map(s => {
+            const items = s.items || [];
+            const totalQty = s.totalQty ?? items.reduce((sum, i) => sum + (i.quantity || 0), 0);
+            return (
+              <div key={s.id} className="bg-white rounded-[20px] shadow-sm border border-indigo-100">
+                <div className="p-4 sm:p-5">
+                  <div className="flex justify-between items-start mb-3">
+                    <p className="text-[11px] font-bold text-slate-400 font-mono">{s.timestamp?.seconds ? new Date(s.timestamp.seconds * 1000).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}</p>
+                    <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide shrink-0 bg-indigo-50 text-indigo-600">{lang === 'th' ? 'ขาย' : 'SALE'}</span>
+                  </div>
+                  <div className="mb-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-indigo-500">{lang === 'th' ? 'ผู้ซื้อ' : 'Buyer'}</p>
+                    <p className="text-[15px] font-black text-slate-800 leading-snug">{s.buyerName || '—'}</p>
+                    {s.note && <p className="text-[11px] font-semibold text-slate-500 mt-0.5">📋 {s.note}</p>}
+                  </div>
+                  {s.soldBy && <p className="text-[11px] font-semibold mb-3 text-indigo-500">🛒 {lang === 'th' ? 'ขายโดย ' : 'by '}{s.soldBy}</p>}
+                  <div className="border-t border-slate-100 mb-3"/>
+                  <div className="space-y-2 mb-3">{items.map((item, idx) => (<div key={idx} className="flex items-center gap-2.5"><div className="w-6 h-6 rounded-md overflow-hidden flex items-center justify-center shrink-0 border bg-slate-50 border-slate-100">{item.imageUrl ? <img src={item.imageUrl} className="w-full h-full object-cover"/> : <Package size={10} className="text-slate-300"/>}</div><span className="flex-1 text-[13px] font-semibold truncate text-slate-700">{item.productName}</span><span className="shrink-0 font-black text-[12px] font-mono min-w-[36px] text-right text-indigo-600">×{item.quantity}</span></div>))}</div>
+                  <div className="flex justify-between items-center pt-2.5 border-t border-slate-100"><p className="text-[12px] font-semibold font-mono text-indigo-600">฿{(s.totalAmount || 0).toLocaleString()}</p><div className="flex items-baseline gap-1"><span className="text-[10px] font-black uppercase tracking-widest text-slate-400">{lang === 'th' ? 'รวม' : 'Total'}</span><span className="text-[28px] font-black font-mono leading-none text-indigo-600">{totalQty}</span><span className="text-[12px] font-bold text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span></div></div>
+                </div>
+              </div>
+            );
+          })}
+          {saleList.length === 0 && (<div className="text-center py-16 text-slate-300"><p className="font-semibold text-[13px]">{lang === 'th' ? 'ยังไม่มีรายการขาย' : 'No sales yet'}</p></div>)}
+        </div>
+      ) : (
       <div className="space-y-3">
         {filtered.map(req => {
           const items = req.items || (req.productId ? [{ productId: req.productId, productName: req.productName, quantity: req.quantity, price: 0, totalPrice: req.totalPrice, imageUrl: '' }] : []);
@@ -1645,6 +1695,7 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
         })}
         {filtered.length === 0 && (<div className="text-center py-16 text-slate-300">{searchQuery ? (<><p className="font-semibold text-[13px] mb-2">{lang === 'th' ? `ไม่พบ "${searchQuery}"` : `No results for "${searchQuery}"`}</p><button onClick={() => setSearchQuery('')} className="text-[12px] text-[#f56522] font-semibold">{lang === 'th' ? 'ล้างการค้นหา' : 'Clear search'}</button></>) : <p className="font-semibold text-[13px]">{t.noHistory}</p>}</div>)}
       </div>
+      )}
     </div>
   );
 };
