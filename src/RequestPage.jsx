@@ -100,8 +100,8 @@ export const RequestPage = ({
           <p className="font-semibold text-[13px] text-slate-800 leading-snug line-clamp-2 mb-3">{p.name}</p>
           <div className="mt-auto flex items-end justify-between gap-1 pt-2 border-t border-slate-100">
             <div>
-              <p className="text-[10px] text-slate-400 mb-0.5">{lang === 'th' ? 'ราคา/หน่วย' : 'Price/unit'}</p>
-              <p className="text-[14px] font-bold font-mono text-[#f56522]">฿{(p.priceRequisition ?? p.price ?? 0).toLocaleString()}</p>
+              <p className="text-[10px] text-slate-400 mb-0.5">{mode === 'sale' ? (lang === 'th' ? 'ราคาขาย' : 'Sale price') : (lang === 'th' ? 'ราคา/หน่วย' : 'Price/unit')}</p>
+              <p className="text-[14px] font-bold font-mono text-[#f56522]">฿{(mode === 'sale' ? (p.priceSale ?? p.price ?? 0) : (p.priceRequisition ?? p.price ?? 0)).toLocaleString()}</p>
             </div>
             <span className={`text-[10px] font-semibold px-2 py-1 rounded-lg shrink-0 ${isOut ? 'bg-rose-50 text-rose-500' : p.stock < 10 ? 'bg-orange-50 text-orange-500' : 'bg-emerald-50 text-emerald-600'}`}>
               {isOut ? (lang === 'th' ? 'หมด' : 'Out') : `${p.stock} ${p.unit}`}
@@ -131,19 +131,46 @@ export const RequestPage = ({
       )}
 
       {/* POS Popup */}
-      {posModal.open && posModal.product && (
+      {posModal.open && posModal.product && (() => {
+        const pm = posModal.product;
+        const isSaleMode = mode === 'sale';
+        const unitPrice = isSaleMode ? (pm.priceSale ?? pm.price ?? 0) : (pm.priceRequisition ?? pm.price ?? 0);
+        const gallery = (pm.images && pm.images.length > 0) ? pm.images : (pm.imageUrl ? [pm.imageUrl] : []);
+        return (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[120] p-6">
-          <div className="bg-white rounded-[28px] p-8 w-full max-w-sm shadow-2xl relative text-slate-800">
+          <div className="bg-white rounded-[28px] p-7 w-full max-w-sm shadow-2xl relative text-slate-800 max-h-[90vh] overflow-y-auto">
             <button onClick={() => setPosModal({ open: false, product: null, qty: 1 })}
-              className="absolute top-4 right-4 p-2 hover:bg-slate-50 rounded-xl text-slate-400"><X size={20} /></button>
-            <div className="w-20 h-20 rounded-[16px] overflow-hidden bg-orange-50 flex items-center justify-center mx-auto mb-4 border border-orange-100">
-              {posModal.product.imageUrl ? <img src={posModal.product.imageUrl} className="w-full h-full object-cover" /> : <Package size={32} className="text-[#f56522]" />}
+              className="absolute top-4 right-4 p-2 hover:bg-slate-50 rounded-xl text-slate-400 z-10"><X size={20} /></button>
+
+            {/* รูปหลัก */}
+            <div className="w-full h-44 rounded-[18px] overflow-hidden bg-orange-50 flex items-center justify-center mb-3 border border-orange-100">
+              {gallery[0] ? <img src={gallery[0]} className="w-full h-full object-cover" /> : <Package size={40} className="text-[#f56522]" />}
             </div>
-            <h3 className="text-[16px] font-black text-center mb-1">{posModal.product.name}</h3>
-            <p className="text-[13px] text-center font-bold text-[#f56522] mb-5">
-              ฿{(posModal.product.priceRequisition ?? posModal.product.price ?? 0).toLocaleString()} / {posModal.product.unit}
-              <span className="text-slate-400 ml-2 font-semibold">· {lang === 'th' ? 'เหลือ' : 'Left'} {posModal.product.stock}</span>
+            {/* รูปเพิ่มเติม (ถ้ามีหลายรูป) */}
+            {gallery.length > 1 && (
+              <div className="flex gap-2 mb-3 overflow-x-auto pb-1">
+                {gallery.slice(0, 5).map((img, i) => (
+                  <div key={i} className="w-14 h-14 rounded-[10px] overflow-hidden bg-slate-50 border border-slate-100 shrink-0">
+                    <img src={img} className="w-full h-full object-cover" />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <h3 className="text-[17px] font-black mb-1">{pm.name}</h3>
+            <p className="text-[14px] font-bold text-[#f56522] mb-2">
+              {isSaleMode ? (lang === 'th' ? 'ราคาขาย ' : 'Sale ') : (lang === 'th' ? 'ราคา ' : '')}฿{unitPrice.toLocaleString()} / {pm.unit}
+              <span className="text-slate-400 ml-2 font-semibold text-[12px]">· {lang === 'th' ? 'เหลือ' : 'Left'} {pm.stock} {pm.unit}</span>
             </p>
+
+            {/* รายละเอียดสินค้า */}
+            {pm.description && (
+              <div className="bg-slate-50 rounded-[12px] p-3 mb-4">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">{lang === 'th' ? 'รายละเอียด' : 'Details'}</p>
+                <p className="text-[12px] text-slate-600 leading-relaxed whitespace-pre-wrap">{pm.description}</p>
+              </div>
+            )}
+
             <div className="flex items-center justify-center gap-5 mb-5">
               <button onClick={() => setPosModal(p => ({ ...p, qty: Math.max(1, (parseInt(p.qty) || 1) - 1) }))}
                 className="w-12 h-12 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 active:scale-95"><Minus size={18} /></button>
@@ -151,25 +178,26 @@ export const RequestPage = ({
                 onChange={e => {
                   const val = e.target.value;
                   if (val === '' || val === '0') { setPosModal(p => ({ ...p, qty: '' })); return; }
-                  let v = parseInt(val); if (isNaN(v) || v < 1) v = 1; if (v > posModal.product.stock) v = posModal.product.stock;
+                  let v = parseInt(val); if (isNaN(v) || v < 1) v = 1; if (v > pm.stock) v = pm.stock;
                   setPosModal(p => ({ ...p, qty: v }));
                 }}
                 onBlur={() => { if (!posModal.qty || posModal.qty < 1) setPosModal(p => ({ ...p, qty: 1 })); }}
                 className="w-20 text-center text-[28px] font-black font-mono text-slate-800 border-b-2 border-[#f56522] outline-none bg-transparent" />
-              <button onClick={() => setPosModal(p => ({ ...p, qty: Math.min(p.product.stock, (parseInt(p.qty) || 0) + 1) }))}
+              <button onClick={() => setPosModal(p => ({ ...p, qty: Math.min(pm.stock, (parseInt(p.qty) || 0) + 1) }))}
                 className="w-12 h-12 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 active:scale-95"><Plus size={18} /></button>
             </div>
             <div className="bg-orange-50 rounded-[14px] px-5 py-3 flex justify-between items-center mb-5 border border-orange-100">
               <span className="text-[12px] font-black text-orange-800 uppercase tracking-widest">{lang === 'th' ? 'ยอดรวม' : 'Total'}</span>
-              <span className="text-[22px] font-black font-mono text-[#f56522]">฿{((posModal.product.priceRequisition ?? posModal.product.price ?? 0) * (parseInt(posModal.qty) || 0)).toLocaleString()}</span>
+              <span className="text-[22px] font-black font-mono text-[#f56522]">฿{(unitPrice * (parseInt(posModal.qty) || 0)).toLocaleString()}</span>
             </div>
             <button onClick={confirmPosModal}
               className="w-full bg-[#f56522] hover:bg-orange-600 py-4 rounded-[16px] font-black text-white text-[13px] uppercase tracking-widest shadow-md active:scale-95 flex items-center justify-center gap-2">
-              <ShoppingCart size={17} /> {lang === 'th' ? 'เพิ่มลงตะกร้า' : 'Add to Cart'}
+              <ShoppingCart size={17} /> {isSaleMode ? (lang === 'th' ? 'เพิ่มลงตะกร้าขาย' : 'Add to sale') : (lang === 'th' ? 'เพิ่มลงตะกร้า' : 'Add to Cart')}
             </button>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ── Admin Mode + Form ── */}
       {isAdmin && (

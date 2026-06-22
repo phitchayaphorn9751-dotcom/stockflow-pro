@@ -171,6 +171,14 @@ export const CartSidebar = ({
   saleMode, onSaleConfirm,
 }) => {
 
+  // ยอดรวมตามโหมด: ขาย=ราคาขาย เบิก=ใช้ cartTotalAmount (ราคาเบิก) ที่ส่งมา
+  const displayTotal = saleMode
+    ? Object.entries(cart).reduce((sum, [id, qty]) => {
+        const p = products.find(pr => pr.id === id);
+        return sum + (p ? (p.priceSale ?? p.price ?? 0) * qty : 0);
+      }, 0)
+    : cartTotalAmount;
+
   // ปุ่มทุก mode ผ่าน onReview (= onSaleConfirm ที่ App.jsx ผูกกับ onReviewCart)
   // handleReview ใน RequestPage validate proxy ก่อน แล้วค่อยเปิด modal
   const handleReviewClick = () => {
@@ -210,7 +218,7 @@ export const CartSidebar = ({
             <p className="text-[11px] font-bold text-rose-400">{lang === 'th' ? 'สินค้าหมดแล้ว' : 'Out of stock'}</p>
           ) : (
             <div className="flex justify-between items-center">
-              <p className="text-[13px] font-bold font-mono text-[#f56522]">฿{(p.price * qty).toLocaleString()}</p>
+              <p className="text-[13px] font-bold font-mono text-[#f56522]">฿{((saleMode ? (p.priceSale ?? p.price ?? 0) : (p.priceRequisition ?? p.price ?? 0)) * qty).toLocaleString()}</p>
               <div className="flex items-center gap-2 bg-white border border-slate-200 px-2 py-1 rounded-[8px]">
                 <button onClick={() => updateCartQty(p.id, -1)} className="text-slate-400 hover:text-rose-500"><Minus size={13} /></button>
                 <span className="w-5 text-center text-[12px] font-bold font-mono">{qty}</span>
@@ -246,7 +254,7 @@ export const CartSidebar = ({
     <div className="border-t border-slate-100 shrink-0 bg-white px-5 pt-4 pb-4">
       <div className="flex justify-between items-center mb-1">
         <span className="text-slate-500 font-medium text-[13px]">{t.netTotal}</span>
-        <span className="font-bold font-mono text-[22px] text-[#f56522]">฿{cartTotalAmount.toLocaleString()}</span>
+        <span className="font-bold font-mono text-[22px] text-[#f56522]">฿{displayTotal.toLocaleString()}</span>
       </div>
       {cartTotalAmount > 0 && !saleMode && (
         <p className={`text-right text-[11px] font-semibold mb-3 ${remainingBudgetAfterCart < 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
