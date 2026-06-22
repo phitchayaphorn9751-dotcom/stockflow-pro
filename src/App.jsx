@@ -987,13 +987,25 @@ const App = () => {
       const thisBE = new Date().getFullYear() + 543;
       const budgetYear = String(fd.get('budgetYear') || thisBE);
       const isLegacy = Number(budgetYear) < thisBE; // ปีเก่า = งบ admin
+      const productionCost = parseFloat(fd.get('productionCost')) || 0; // ต้นทุนผลิตรวม VAT ทั้งล็อต
 
       // สร้างสินค้า (ผลิตครั้งเดียว — stock ตั้งตอนนี้ ไม่มีการเติมภายหลัง)
       const productPayload = {
         productCode, name: fd.get('name'), price, priceRequisition: priceReq, priceSale,
         unit: fd.get('unit'), imageUrl: images[0] || fd.get('imageUrl') || '', images: images.length > 0 ? images : [],
         description: fd.get('description') || '',
-        stock, productYear: budgetYear, updatedAt: serverTimestamp(),
+        stock, productYear: budgetYear, productionCostTotal: productionCost, updatedAt: serverTimestamp(),
+      };
+
+      // บันทึก log การผลิต → หักงบรวมปีนี้ (ถ้ามีต้นทุน)
+      const logProduction = async (cost, name) => {
+        if (cost > 0) {
+          await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'budgetHistory'), {
+            action: 'PRODUCTION', yearKey: budgetYear, productionCost: cost,
+            note: `ผลิต: ${name} ${stock} ${fd.get('unit')} (ต้นทุนรวม VAT ฿${cost.toLocaleString()})`,
+            savedAt: serverTimestamp(), savedBy: userData?.name || 'Admin',
+          });
+        }
       };
 
       if (isLegacy) {
@@ -1023,6 +1035,7 @@ const App = () => {
           firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'adminBatches', batchRef.id),
           { items: [{ productId: prodRef.id, productName: fd.get('name'), qty: stock, unitValue, lineValue }] }
         );
+        await logProduction(productionCost, fd.get('name'));
         showToast(
           lang === 'th'
             ? `เพิ่มสินค้า + ตั้งงบ admin ปี ${budgetYear} ฿${lineValue.toLocaleString()}`
@@ -1030,6 +1043,7 @@ const App = () => {
           'success'
         );
         setModalOpen(false);
+        setEditProduct(null);
         return;
       }
 
@@ -1079,6 +1093,7 @@ const App = () => {
         );
       }
 
+      await logProduction(productionCost, fd.get('name'));
       setModalOpen(false);
       setEditProduct(null);
     } catch (err) { showToast(err.message, 'error'); }
@@ -1109,12 +1124,23 @@ const App = () => {
   };
 
   // เพิ่มสต็อก (ผลิตซ้ำ) + toggle ว่าจะเพิ่มงบไหม
-  const handleAddStock = async ({ product, addQty, addBudget }) => {
+  const handleAddStock = async ({ product, addQty, addBudget, prodCost }) => {
     const qty = Number(addQty) || 0;
     if (qty <= 0) return;
     try {
       const newStock = (product.stock || 0) + qty;
       await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', product.id), { stock: newStock, updatedAt: serverTimestamp() });
+
+      // log ต้นทุนผลิตล็อตนี้ → หักงบรวมปีของสินค้า
+      const cost = Number(prodCost) || 0;
+      if (cost > 0) {
+        const thisBE2 = new Date().getFullYear() + 543;
+        await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'budgetHistory'), {
+          action: 'PRODUCTION', yearKey: String(product.productYear || thisBE2), productionCost: cost,
+          note: `ผลิตซ้ำ: ${product.name} +${qty} ${product.unit} (ต้นทุนรวม VAT ฿${cost.toLocaleString()})`,
+          savedAt: serverTimestamp(), savedBy: userData?.name || 'Admin',
+        });
+      }
 
       // ถ้าสินค้าผูกงบ admin (ปีเก่า) → อัปเดต qty/lineValue ใน batch ให้งบ admin เพิ่มตาม
       if (product.adminBatchId) {
@@ -1451,7 +1477,7 @@ const App = () => {
 
           <div className="flex-1 overflow-y-auto px-4 lg:px-12 py-4 lg:py-6 pb-20 lg:pb-6 custom-scrollbar">
             {activeTab === 'dashboard' && isAdmin && (
-              <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} sales={sales} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} db={db} APP_ID={APP_ID} firestoreDoc={firestoreDoc} onSnapshot={fbFunctions.onSnapshot} procurementSettings={procurementSettings} />
+              <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} sales={sales} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} db={db} APP_ID={APP_ID} firestoreDoc={firestoreDoc} onSnapshot={fbFunctions.onSnapshot} procurementSettings={procurementSettings} budgetHistory={budgetHistory} />
             )}
             {((activeTab === 'dashboard' && !isAdmin) || activeTab === 'mybudget') && (
               <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} user={user} sales={sales} procurementPlan={procurementPlan} products={products} yearlyQuotas={yearlyQuotas} currentYearKey={currentYearKey} setRequestFilter={setRequestFilter} procurementSettings={procurementSettings} adminBatches={adminBatches} />

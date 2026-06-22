@@ -1031,6 +1031,20 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct, p
           <p className="text-[11px] text-slate-400 -mt-1">
             {lang === 'th' ? '* ราคาเบิก = หักงบฝ่ายผู้เบิก · ราคาขาย = หักงบ PR ตอนขาย · ปี 68 กรอกราคาเดียวพอ (เว้นราคาขายว่างได้)' : '* Requisition price deducts dept budget; sale price deducts PR budget. Legacy may leave sale blank.'}
           </p>
+
+          {/* ต้นทุนผลิตรวม VAT (ทั้งล็อต) — หักงบรวม ไม่โชว์ผู้เบิก */}
+          {!isEdit && (
+          <div className="space-y-2 bg-slate-50 border border-slate-200 rounded-[14px] p-3.5">
+            <label className="block text-[12px] font-bold text-slate-600 flex items-center gap-1.5">
+              <Layers size={13} className="text-[#f56522]"/> {lang === 'th' ? 'ต้นทุนผลิตรวม VAT (ทั้งล็อต)' : 'Production cost incl. VAT (whole lot)'}
+            </label>
+            <input name="productionCost" type="number" step="0.01" min="0" defaultValue="" placeholder={lang === 'th' ? 'เช่น 32000 (ยอดที่จ่ายจริงทั้งล็อต)' : 'e.g. 32000 (total paid)'}
+              className="w-full bg-white border border-slate-200 rounded-[12px] px-4 py-3 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
+            <p className="text-[10px] text-slate-400 leading-relaxed">
+              {lang === 'th' ? '* ยอดนี้หักจากงบรวมทุกแผนกของปีนี้ · เป็นข้อมูลภายใน ไม่แสดงให้ผู้เบิกเห็น' : '* Deducted from the combined annual budget. Internal only.'}
+            </p>
+          </div>
+          )}
           <button type="submit" disabled={processing} className="w-full bg-slate-900 hover:bg-[#f56522] disabled:opacity-50 disabled:hover:bg-slate-900 py-4 rounded-[16px] font-bold text-white text-[14px] transition-all mt-4 shadow-lg active:scale-95 flex items-center justify-center gap-2">
             {processing ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />} {isEdit ? (lang === 'th' ? 'บันทึกการแก้ไข' : 'Save changes') : t.saveBtn}
           </button>
@@ -1046,8 +1060,9 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct, p
 export const AddStockModal = ({ show, product, onClose, onSave, lang }) => {
   const [qty, setQty] = React.useState('');
   const [addBudget, setAddBudget] = React.useState(false);
+  const [prodCost, setProdCost] = React.useState('');
 
-  React.useEffect(() => { setQty(''); setAddBudget(false); }, [product]);
+  React.useEffect(() => { setQty(''); setAddBudget(false); setProdCost(''); }, [product]);
 
   if (!show || !product) return null;
   const thisBE = new Date().getFullYear() + 543;
@@ -1078,6 +1093,16 @@ export const AddStockModal = ({ show, product, onClose, onSave, lang }) => {
             className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800"/>
         </div>
 
+        {/* ต้นทุนผลิตรวม VAT ล็อตนี้ — หักงบรวม */}
+        <div className="space-y-2 mb-4 bg-slate-50 border border-slate-200 rounded-[14px] p-3.5">
+          <label className="block text-[12px] font-bold text-slate-600 flex items-center gap-1.5">
+            <Layers size={13} className="text-[#f56522]"/> {lang === 'th' ? 'ต้นทุนผลิตรวม VAT (ล็อตนี้)' : 'Production cost incl. VAT'}
+          </label>
+          <input type="number" min="0" step="0.01" value={prodCost} onChange={e => setProdCost(e.target.value)} placeholder={lang === 'th' ? 'ยอดจ่ายจริงล็อตนี้ (เว้นว่าง=ไม่หักงบรวม)' : 'total paid'}
+            className="w-full bg-white border border-slate-200 rounded-[12px] px-4 py-3 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800"/>
+          <p className="text-[10px] text-slate-400">{lang === 'th' ? '* หักจากงบรวมทุกแผนกของปีนี้' : '* Deducted from combined annual budget'}</p>
+        </div>
+
         {/* toggle เพิ่มงบ */}
         <button type="button" onClick={() => setAddBudget(v => !v)}
           className={`w-full flex items-center justify-between p-3.5 rounded-[14px] border mb-2 transition-all ${addBudget ? 'bg-orange-50 border-orange-200' : 'bg-slate-50 border-slate-200'}`}>
@@ -1099,7 +1124,7 @@ export const AddStockModal = ({ show, product, onClose, onSave, lang }) => {
           <button onClick={onClose} className="flex-1 py-3 rounded-[14px] font-black text-slate-500 bg-slate-100 hover:bg-slate-200 text-[12px]">
             {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
           </button>
-          <button onClick={() => onSave({ product, addQty: qty, addBudget })} disabled={!(Number(qty) > 0)}
+          <button onClick={() => onSave({ product, addQty: qty, addBudget, prodCost })} disabled={!(Number(qty) > 0)}
             className="flex-[2] py-3 rounded-[14px] font-black text-white bg-[#f56522] hover:bg-orange-600 disabled:opacity-40 text-[12px] flex items-center justify-center gap-2">
             <Save size={14}/> {lang === 'th' ? `เพิ่มสต็อก +${Number(qty)||0}` : `Add +${Number(qty)||0}`}
           </button>

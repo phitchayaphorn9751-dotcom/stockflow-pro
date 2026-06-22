@@ -613,7 +613,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 // ============================================
 // AdminDashboard
 // ============================================
-export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport, db, APP_ID, firestoreDoc, onSnapshot, procurementSettings }) => {
+export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport, db, APP_ID, firestoreDoc, onSnapshot, procurementSettings, budgetHistory }) => {
 
   const goTo = (tab, filter='all') => { setActiveTab(tab); setIsSidebarOpen(false); if(setRequestFilter) setRequestFilter(filter); if(setIsCartOpen) setIsCartOpen(false); };
   const goToPending = () => { setActiveTab('requests'); setIsSidebarOpen(false); if(setRequestFilter) setRequestFilter('pending'); if(setIsCartOpen) setIsCartOpen(false); };
@@ -648,6 +648,15 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   const totalBudget = deptBudgets.reduce((s,d)=>s+d.quota, 0);
   const totalSpent  = deptBudgets.reduce((s,d)=>s+d.spent, 0);
   const selDeptColor = COLORS[Object.keys(departments).indexOf(filterDept) % COLORS.length];
+
+  // ── งบผลิตรวม: งบรวมทุกแผนกปีนี้ − ต้นทุนผลิตสะสม (รวม VAT) ──
+  const productionUsed = React.useMemo(() => {
+    return (budgetHistory || [])
+      .filter(h => h.action === 'PRODUCTION' && String(h.yearKey) === String(currentYearKey))
+      .reduce((s, h) => s + (h.productionCost || 0), 0);
+  }, [budgetHistory, currentYearKey]);
+  const productionRemaining = totalBudget - productionUsed;
+  const productionPct = totalBudget > 0 ? Math.min(100, (productionUsed / totalBudget) * 100) : 0;
 
   // early return หลัง hooks ทั้งหมด
   if (!data) return null;
@@ -799,6 +808,36 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           <p className="text-[12px] font-bold text-slate-400 mt-1">{t.realtimeOverview}</p>
         </div>
       </div>
+
+      {/* งบผลิตรวม (ทุกแผนก) — ผลิตของไปเท่าไหร่ของงบ */}
+      {totalBudget > 0 && (
+        <div className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
+          <div className="flex items-center gap-2 mb-3">
+            <Layers size={16} className="text-[#f56522]" />
+            <h3 className="text-[13px] font-black text-slate-800 uppercase tracking-widest">
+              {lang === 'th' ? `งบผลิตรวมทุกแผนก · ปี ${currentYearKey}` : `Production Budget ${currentYearKey}`}
+            </h3>
+          </div>
+          <div className="grid grid-cols-3 gap-3 mb-3">
+            <div className="bg-slate-50 rounded-[12px] p-3 text-center">
+              <p className="text-[10px] font-bold text-slate-400 mb-1">{lang === 'th' ? 'งบรวมทุกแผนก' : 'Total budget'}</p>
+              <p className="text-[16px] font-black text-slate-800 font-mono">฿{totalBudget.toLocaleString()}</p>
+            </div>
+            <div className="bg-orange-50 rounded-[12px] p-3 text-center">
+              <p className="text-[10px] font-bold text-orange-400 mb-1">{lang === 'th' ? 'ผลิตไปแล้ว (รวม VAT)' : 'Produced'}</p>
+              <p className="text-[16px] font-black text-[#f56522] font-mono">฿{productionUsed.toLocaleString()}</p>
+            </div>
+            <div className={`rounded-[12px] p-3 text-center ${productionRemaining < 0 ? 'bg-rose-50' : 'bg-emerald-50'}`}>
+              <p className={`text-[10px] font-bold mb-1 ${productionRemaining < 0 ? 'text-rose-400' : 'text-emerald-500'}`}>{lang === 'th' ? 'คงเหลือผลิต' : 'Remaining'}</p>
+              <p className={`text-[16px] font-black font-mono ${productionRemaining < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>฿{productionRemaining.toLocaleString()}</p>
+            </div>
+          </div>
+          <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+            <div className={`h-full transition-all ${productionPct >= 90 ? 'bg-rose-500' : 'bg-[#f56522]'}`} style={{ width: `${productionPct}%` }} />
+          </div>
+          <p className="text-[10px] font-bold text-slate-400 text-center mt-1.5">{lang === 'th' ? `ใช้งบผลิตไป ${Math.round(productionPct)}%` : `${Math.round(productionPct)}% used`}</p>
+        </div>
+      )}
 
       {/* Row 1: Pie + Pending */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">

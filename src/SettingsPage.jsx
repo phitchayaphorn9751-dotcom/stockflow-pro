@@ -12,7 +12,6 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
   const [showModal, setShowModal] = useState(false);
   const [selDept, setSelDept] = useState('');
   const [amount, setAmount] = useState('');
-  const [showCloseYearModal, setShowCloseYearModal] = useState(false);
   const [editBudgetDL, setEditBudgetDL] = useState(false);
 
   const currentYear = Number(currentYearKey);
@@ -273,83 +272,6 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
         </>
       )}
 
-      {/* ปุ่มปิดรอบปี */}
-      {byYear[selYear] && (
-        <div className="border-t-2 border-dashed border-rose-100 pt-4">
-          <div className="bg-rose-50 border border-rose-200 rounded-[16px] p-4">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-[13px] font-black text-rose-700 mb-1">🔒 ปิดรอบปีงบประมาณ {selYear}</p>
-                <p className="text-[11px] text-rose-500 leading-relaxed">
-                  สรุปยอดเกิน/เหลือแต่ละแผนก และ Reset งบเป็น 0 เพื่อเริ่มปีใหม่<br/>
-                  ข้อมูลใบเบิกและประวัติจะยังคงอยู่ครบ สต๊อกสินค้าไม่เปลี่ยนแปลง
-                </p>
-              </div>
-              <button onClick={() => setShowCloseYearModal(true)}
-                className="shrink-0 bg-rose-500 hover:bg-rose-600 text-white text-[12px] font-black px-4 py-2 rounded-[10px] transition-all active:scale-95">
-                ปิดรอบปี
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal ปิดรอบปี */}
-      {showCloseYearModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[200] p-0 sm:p-6 animate-in fade-in">
-          <div className="bg-white w-full sm:rounded-[28px] p-6 sm:p-8 sm:max-w-lg shadow-2xl max-h-[92vh] overflow-y-auto">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-[18px] font-black text-slate-800 flex items-center gap-2">
-                🔒 ปิดรอบปี {selYear}
-              </h3>
-              <button onClick={() => setShowCloseYearModal(false)} className="p-2 hover:bg-slate-100 rounded-full text-slate-400"><X size={18}/></button>
-            </div>
-
-            {/* สรุปแต่ละแผนก */}
-            <div className="space-y-2 mb-6">
-              <p className="text-[12px] font-black text-slate-500 uppercase tracking-widest mb-3">สรุปยอดปี {selYear}</p>
-              {(byYear[selYear] || []).map((r, i) => {
-                const diff = (r.quota || 0) - (r.spent || 0);
-                const isOver = diff < 0;
-                return (
-                  <div key={i} className={`flex items-center justify-between p-3 rounded-[12px] border ${isOver ? 'bg-rose-50 border-rose-200' : 'bg-emerald-50 border-emerald-200'}`}>
-                    <div className="flex items-center gap-2">
-                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-[11px] font-black ${isOver ? 'bg-rose-500 text-white' : 'bg-emerald-500 text-white'}`}>
-                        {(r.deptName || r.deptId || '').substring(0, 2)}
-                      </div>
-                      <span className="text-[13px] font-semibold text-slate-700">{r.deptName || r.deptId}</span>
-                    </div>
-                    <div className="text-right">
-                      <p className={`text-[14px] font-black font-mono ${isOver ? 'text-rose-600' : 'text-emerald-600'}`}>
-                        {isOver ? '▲ เกิน' : '▼ เหลือ'} ฿{Math.abs(diff).toLocaleString()}
-                      </p>
-                      <p className="text-[10px] text-slate-400">งบ ฿{(r.quota||0).toLocaleString()} / ใช้ ฿{(r.spent||0).toLocaleString()}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="bg-amber-50 border border-amber-200 rounded-[12px] p-3 mb-6">
-              <p className="text-[12px] font-semibold text-amber-700">
-                ⚠ หลังปิดรอบปี: งบประมาณทุกแผนกจะถูก Reset เป็น 0 · สต๊อกสินค้าคงไว้เหมือนเดิม · ประวัติใบเบิกยังอยู่ครบ
-              </p>
-            </div>
-
-            <div className="flex gap-3">
-              <button onClick={() => setShowCloseYearModal(false)}
-                className="flex-1 py-3 rounded-[14px] font-bold text-slate-500 bg-slate-100 hover:bg-slate-200">
-                ยกเลิก
-              </button>
-              <button onClick={() => { onCloseYear(selYear); setShowCloseYearModal(false); }}
-                className="flex-1 py-3 rounded-[14px] font-black text-white bg-rose-500 hover:bg-rose-600 active:scale-95 transition-all">
-                ยืนยันปิดรอบปี {selYear}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {showModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[200] p-0 sm:p-6 animate-in fade-in">
           <div className="bg-white w-full max-w-md shadow-2xl sm:rounded-[28px] rounded-t-[28px] overflow-hidden">
@@ -443,14 +365,21 @@ const FiscalYearTab = ({ lang, currentYearKey, procurementSettings, yearlyQuotas
     .filter(([k, v]) => k.endsWith(`_${currentYearKey}`) && (v.quota || 0) > 0).length;
   const reqOpen = phase === 'active';
 
+  const confirmClose = () => {
+    const msg = lang === 'th'
+      ? `ยืนยันปิดรอบปี ${currentYearKey}?\n\nงบทุกฝ่ายจะถูกเซ็ตเป็น 0 และเปิดรอบใหม่ไม่ได้ (สต็อก+ประวัติยังอยู่ครบ)`
+      : `Close fiscal year ${currentYearKey}? This is final.`;
+    if (window.confirm(msg)) onCloseYear(currentYearKey);
+  };
+
   const goNext = () => {
     const c = FY_PHASES[curIdx];
     if (!c || !c.next) return;
-    if (c.next === 'closed') { onCloseYear(currentYearKey); return; }
+    if (c.next === 'closed') { confirmClose(); return; }
     onSaveProcurementSettings({ phase: c.next, yearKey: currentYearKey });
   };
   const setPhase = (key) => {
-    if (key === 'closed') { onCloseYear(currentYearKey); return; }
+    if (key === 'closed') { confirmClose(); return; }
     onSaveProcurementSettings({ phase: key, yearKey: currentYearKey });
   };
 
@@ -526,15 +455,9 @@ const FiscalYearTab = ({ lang, currentYearKey, procurementSettings, yearlyQuotas
         ) : (
           <div className="flex-1 text-center py-3 text-[13px] font-bold text-slate-400">
             {lang === 'th'
-              ? `ปิดรอบปี ${currentYearKey} แล้ว · ขึ้นปีใหม่เริ่มที่ "เปิดปีงบ"`
-              : `Year ${currentYearKey} closed.`}
+              ? `ปิดรอบปี ${currentYearKey} แล้ว · ขึ้นปีใหม่ระบบจะเริ่มรอบใหม่อัตโนมัติ`
+              : `Year ${currentYearKey} closed. Next year starts a fresh cycle.`}
           </div>
-        )}
-        {phase !== 'open' && (
-          <button onClick={() => onSaveProcurementSettings({ phase: 'open', yearKey: currentYearKey })}
-            className="px-4 py-3.5 rounded-[16px] font-black text-slate-500 bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all text-[13px]">
-            {lang === 'th' ? 'รีเซ็ต' : 'Reset'}
-          </button>
         )}
       </div>
     </div>
