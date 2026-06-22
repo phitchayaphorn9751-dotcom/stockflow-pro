@@ -5,6 +5,20 @@ import {
   Workflow, Lock, PlayCircle, FolderPlus, ClipboardCheck, Coins, CheckCircle2
 } from 'lucide-react';
 
+// สถานะ phase ณ วันนี้: ดู override ก่อน ถ้าไม่มีดูวันที่ (true=เปิด)
+const isPhaseOpen = (phaseObj) => {
+  if (!phaseObj) return false;
+  if (phaseObj.manualOverride === true) return true;
+  if (phaseObj.manualOverride === false) return false;
+  if (!phaseObj.start && !phaseObj.end) return false;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const s = phaseObj.start ? new Date(phaseObj.start) : null;
+  const e = phaseObj.end ? new Date(phaseObj.end) : null;
+  if (s && today < s) return false;
+  if (e) { const ee = new Date(e); ee.setHours(23, 59, 59, 999); if (today > ee) return false; }
+  return true;
+};
+
 // ============================================
 // QuotaTab
 // ============================================
@@ -12,23 +26,19 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
   const [showModal, setShowModal] = useState(false);
   const [selDept, setSelDept] = useState('');
   const [amount, setAmount] = useState('');
-  const [editBudgetDL, setEditBudgetDL] = useState(false);
 
   const currentYear = Number(currentYearKey);
   // ใช้ปีงบประมาณปัจจุบันเสมอ ไม่ต้องเลือก
   const selYear = currentYearKey;
 
-  // deadline แยกตามปีที่เลือก — ดึงจาก procurementSettings[selYear]
   const yearSettings = procurementSettings?.[selYear] || procurementSettings || {};
-  const [budgetDL, setBudgetDL] = useState((yearSettings?.budgetDeadline || '').split('T')[0]);
 
-  React.useEffect(() => {
-    const ys = procurementSettings?.[selYear] || procurementSettings || {};
-    setBudgetDL((ys?.budgetDeadline || '').split('T')[0]);
-  }, [procurementSettings, selYear]);
-
-  const isBudgetLocked = yearSettings?.budgetDeadline
-    ? new Date() > new Date(yearSettings.budgetDeadline) : false;
+  // ช่วงตั้งงบ = phase "จัดสรรงบ" (budgeting) · ถ้ายังไม่ตั้ง phase ถือว่าเปิดให้ตั้งงบได้
+  const budgetingPhase = yearSettings?.phases?.budgeting;
+  const hasBudgetingPhase = !!(budgetingPhase && (budgetingPhase.start || budgetingPhase.end || budgetingPhase.manualOverride != null));
+  const isBudgetLocked = yearSettings?.yearClosed
+    ? true
+    : (hasBudgetingPhase ? !isPhaseOpen(budgetingPhase) : false);
 
   const handleSave = (e) => {
     e.preventDefault();
@@ -93,56 +103,19 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
               </div>
             );
           })()}
-          {/* budget deadline status — แยกตามปีที่เลือก */}
+          {/* สถานะช่วงตั้งงบ — อิงจาก phase "จัดสรรงบ" */}
           <div className="flex items-center gap-3 mt-2 flex-wrap">
             {isBudgetLocked ? (
               <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-500 border border-rose-200">
-                🔒 ปิดรับการตั้งงบปี {selYear} แล้ว
+                🔒 ปิดช่วงจัดสรรงบปี {selYear} แล้ว
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200">
-                ✏️ อยู่ในช่วงตั้งงบปี {selYear}
+                ✏️ อยู่ในช่วงจัดสรรงบปี {selYear}
               </span>
             )}
-            {yearSettings?.budgetDeadline && (() => {
-              const dl = new Date(yearSettings.budgetDeadline);
-              const diffDays = Math.ceil((dl - new Date()) / (1000*60*60*24));
-              const dateStr = dl.toLocaleDateString('th-TH', { day:'numeric', month:'long', year:'numeric' });
-              const timeStr = dl.toLocaleTimeString('th-TH', { hour:'2-digit', minute:'2-digit' });
-              return (
-                <span className={`text-[10px] font-semibold flex items-center gap-1 ${isBudgetLocked ? 'text-rose-400' : diffDays <= 3 ? 'text-amber-500' : 'text-slate-400'}`}>
-                  <Calendar size={10}/>
-                  Deadline: {dateStr} เวลา {timeStr} น.
-                  {!isBudgetLocked && diffDays > 0 && (
-                    <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[9px] font-black ${diffDays <= 3 ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-500'}`}>
-                      เหลือ {diffDays} วัน
-                    </span>
-                  )}
-                  {isBudgetLocked && <span className="ml-1 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-rose-100 text-rose-500">หมดเวลาแล้ว</span>}
-                </span>
-              );
-            })()}
-            {!editBudgetDL && (
-              <button onClick={() => setEditBudgetDL(true)}
-                className="text-[10px] font-bold text-[#f56522] underline">
-                ตั้ง Deadline งบปี {selYear}
-              </button>
-            )}
+            <span className="text-[10px] text-slate-400">{lang === 'th' ? '* กำหนดช่วงเวลาที่หน้า "วงจรปีงบ"' : '* Set the schedule in the fiscal cycle tab'}</span>
           </div>
-          {editBudgetDL && (
-            <div className="mt-2 flex items-center gap-3 bg-white border border-orange-200 rounded-[12px] p-3 flex-wrap">
-              <div>
-                <p className="text-[9px] font-bold text-slate-400 uppercase mb-1">Deadline ตั้งงบปี {selYear}</p>
-                <input type="date" value={budgetDL} onChange={e => setBudgetDL(e.target.value)}
-                  className="text-[12px] font-semibold border border-slate-200 rounded-[8px] px-3 py-1.5 outline-none focus:border-[#f56522]" />
-              </div>
-              <button onClick={() => { onSaveProcurementSettings({ budgetDeadline: budgetDL ? budgetDL + 'T23:59:59' : '', yearKey: selYear }); setEditBudgetDL(false); }}
-                className="flex items-center gap-1.5 bg-[#f56522] text-white text-[11px] font-bold px-3 py-1.5 rounded-[8px] active:scale-95">
-                <Save size={12} /> บันทึก
-              </button>
-              <button onClick={() => setEditBudgetDL(false)} className="text-[11px] text-slate-400">ยกเลิก</button>
-            </div>
-          )}
         </div>
         <button onClick={() => setShowModal(true)} disabled={isBudgetLocked}
           className="flex items-center gap-2 bg-[#f56522] disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold px-5 py-3 rounded-[14px] text-[12px] shadow-md active:scale-95 transition-all shrink-0">
@@ -342,22 +315,6 @@ const FY_PHASES = [
   { key: 'planning',  icon: ClipboardCheck, label: 'กรอกแผน',   desc: 'แต่ละฝ่ายกรอกแผนรายเดือน' },
   { key: 'active',    icon: PlayCircle,     label: 'เปิดเบิก',  desc: 'เปิดรับใบเบิก · ตัดงบ+สต็อกตามจริง' },
 ];
-
-// สถานะ phase ณ วันนี้: ดู override ก่อน ถ้าไม่มีดูวันที่
-// คืน true=เปิด false=ปิด
-const isPhaseOpen = (phaseObj) => {
-  if (!phaseObj) return false;
-  if (phaseObj.manualOverride === true) return true;
-  if (phaseObj.manualOverride === false) return false;
-  // auto: ดูช่วงวันที่
-  if (!phaseObj.start && !phaseObj.end) return false;
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const s = phaseObj.start ? new Date(phaseObj.start) : null;
-  const e = phaseObj.end ? new Date(phaseObj.end) : null;
-  if (s && today < s) return false;
-  if (e) { const ee = new Date(e); ee.setHours(23, 59, 59, 999); if (today > ee) return false; }
-  return true;
-};
 
 const FiscalYearTab = ({ lang, currentYearKey, procurementSettings, yearlyQuotas, departments, requests, onSaveProcurementSettings, onCloseYear }) => {
   const ys = procurementSettings?.[currentYearKey] || {};

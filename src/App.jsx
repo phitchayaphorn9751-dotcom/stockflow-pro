@@ -202,6 +202,13 @@ const App = () => {
   const [historyTab, setHistoryTab] = useState('requests');
   const isAdmin = userData?.dept === 'pr';
 
+  // สถานะรับใบเบิก: ปิดจริงถ้าพ้นช่วง phase active (admin เปิดสวิตช์ override ได้)
+  const reqClosed = useMemo(() => {
+    const ys = procurementSettings?.[currentYearKey] || {};
+    const hasPhaseConfig = ys.phases && Object.keys(ys.phases).length > 0;
+    return !!(ys.yearClosed || (hasPhaseConfig && !isPhaseOpen(ys.phases.active)));
+  }, [procurementSettings, currentYearKey]);
+
   // Firestore data
   const { products, requests, departments, allUsers, yearlyQuotas, archivedProducts, budgetHistory, sales, adminBatches } = useAppData(db, user, userData, fbFunctions);
 
@@ -1222,20 +1229,20 @@ const App = () => {
   const submitCartToAdmin = async (projectName = '', category = '', buyerName = '') => {
     if (Object.keys(cart).length === 0) return;
 
-    // soft gate: เตือนถ้าปีปิด หรือ phase เบิกยังไม่เปิด (ไม่บล็อก)
+    // hard block: พ้นช่วงเบิก (phase active ปิด) → เบิกไม่ได้
+    // admin เปิดสวิตช์ "เปิดเบิก" เป็น manualOverride=true ก็เบิกได้
     // ปีที่ยังไม่ตั้ง phases เลย (ข้อมูลเก่า) ถือว่าเบิกได้ตามปกติ
     const ys = procurementSettings?.[currentYearKey] || {};
     const hasPhaseConfig = ys.phases && Object.keys(ys.phases).length > 0;
     const reqClosed = ys.yearClosed || (hasPhaseConfig && !isPhaseOpen(ys.phases.active));
     if (reqClosed) {
-      const ok = await showConfirm(
-        lang === 'th' ? 'ช่วงเบิกยังไม่เปิด' : 'Requisition not open',
+      showToast(
         lang === 'th'
-          ? 'ตอนนี้ยังไม่อยู่ในช่วงเปิดเบิกตามวงจรปีงบ ต้องการส่งใบเบิกต่อหรือไม่?'
-          : 'The requisition phase is not open. Submit anyway?',
-        'warning'
+          ? 'ขณะนี้ปิดรับใบเบิก (นอกช่วงเปิดเบิกตามวงจรปีงบ)'
+          : 'Requisition is currently closed.',
+        'error'
       );
-      if (!ok) return;
+      return;
     }
 
     setProcessing(true);
@@ -1503,7 +1510,7 @@ const App = () => {
               <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} user={user} sales={sales} procurementPlan={procurementPlan} products={products} yearlyQuotas={yearlyQuotas} currentYearKey={currentYearKey} setRequestFilter={setRequestFilter} procurementSettings={procurementSettings} adminBatches={adminBatches} />
             )}
             {activeTab === 'catalog' && (
-              <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} />
+              <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} reqClosed={reqClosed} />
             )}
             {(activeTab === 'requests' || activeTab === 'myrequests') && (
               <Requests requests={activeTab === 'myrequests' ? requests.filter(r => r.requesterId === user?.uid) : (isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid))} stats={activeTab === 'myrequests' ? myStats : stats} isAdmin={isAdmin && activeTab === 'requests'} user={user} departments={departments} requestFilter={requestFilter} setRequestFilter={setRequestFilter} setViewOrderDetails={setViewOrderDetails} lang={lang} t={t} />

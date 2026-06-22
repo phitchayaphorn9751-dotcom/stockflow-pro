@@ -14,6 +14,7 @@ export const RequestPage = ({
   onSaveSale, onModeChange,
   saleConfirmOpen, setSaleConfirmOpen,
   requests, sales, registerReview,
+  reqClosed,
 }) => {
   const [mode, setMode] = React.useState('self');
   const [search, setSearch] = React.useState('');
@@ -58,6 +59,12 @@ export const RequestPage = ({
 
   const handleReview = () => {
     const newErrors = {};
+    // โหมดเบิก (self/proxy): ถ้าปิดรับใบเบิก → หยุด
+    if (mode !== 'sale' && reqClosed) {
+      newErrors.cart = lang === 'th' ? 'ขณะนี้ปิดรับใบเบิก (นอกช่วงเปิดเบิก)' : 'Requisition is closed';
+      setErrors(newErrors);
+      return;
+    }
     if (mode === 'proxy') {
       if (!deptSelect) newErrors.dept = lang === 'th' ? 'กรุณาเลือกแผนก' : 'Select department';
       if (!proxyUser)   newErrors.proxy = lang === 'th' ? 'กรุณาเลือกชื่อคน' : 'Select person';
@@ -107,6 +114,21 @@ export const RequestPage = ({
 
   return (
     <div className="max-w-6xl mx-auto animate-in fade-in duration-500 pb-20 space-y-5">
+
+      {/* แบนเนอร์ปิดรับใบเบิก (เฉพาะโหมดเบิก) */}
+      {mode !== 'sale' && reqClosed && (
+        <div className="bg-rose-50 border border-rose-200 rounded-[16px] p-4 flex items-start gap-3">
+          <div className="w-9 h-9 rounded-[10px] bg-rose-500 text-white flex items-center justify-center shrink-0 text-[18px] font-black">!</div>
+          <div>
+            <p className="text-[13px] font-black text-rose-700">{lang === 'th' ? 'ขณะนี้ปิดรับใบเบิก' : 'Requisition closed'}</p>
+            <p className="text-[11px] text-rose-500 mt-0.5 leading-relaxed">
+              {lang === 'th'
+                ? 'อยู่นอกช่วงเปิดเบิกตามวงจรปีงบ · หากต้องการเปิด ให้ admin เปิดสวิตช์ "เปิดเบิก" ที่หน้าตั้งค่า'
+                : 'Outside the requisition phase. Admin can open the "requisition" switch in settings.'}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* POS Popup */}
       {posModal.open && posModal.product && (
