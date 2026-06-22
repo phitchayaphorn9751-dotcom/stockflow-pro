@@ -67,7 +67,6 @@ export const RequestPage = ({
     }
     if (mode === 'proxy') {
       if (!deptSelect) newErrors.dept = lang === 'th' ? 'กรุณาเลือกแผนก' : 'Select department';
-      if (!proxyUser)   newErrors.proxy = lang === 'th' ? 'กรุณาเลือกชื่อคน' : 'Select person';
     }
     if (cartItemCount === 0) newErrors.cart = lang === 'th' ? 'กรุณาเลือกสินค้าอย่างน้อย 1 รายการ' : 'Select at least 1 item';
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
@@ -235,22 +234,28 @@ export const RequestPage = ({
                   {errors.dept && <p className="text-[11px] text-rose-500 mt-1">{errors.dept}</p>}
                 </div>
                 <div>
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ชื่อคน' : 'Person'} <span className="text-rose-500">*</span></label>
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ชื่อคน (พิมพ์ได้)' : 'Person'}</label>
                   <div className="relative">
-                    <select value={proxyUser?.uid || ''} onChange={e => {
-                      const u = usersInDept.find(u => u.uid === e.target.value);
-                      setProxyUser(u ? { dept: u.dept, name: u.name, email: u.email || '', uid: u.uid } : null);
-                      setErrors(p => ({ ...p, proxy: '' }));
-                    }} className={`w-full bg-slate-50 border rounded-[12px] px-4 py-3 text-[13px] font-bold outline-none appearance-none cursor-pointer transition-all
-                      ${errors.proxy ? 'border-rose-400 bg-rose-50' : 'border-slate-200 focus:border-[#f56522]'}`}
-                      disabled={!deptSelect}>
-                      <option value="">{!deptSelect ? (lang === 'th' ? '— เลือกแผนกก่อน —' : '— Select dept first —') : (lang === 'th' ? '— เลือกชื่อ —' : '— Select —')}</option>
-                      {usersInDept.map(u => <option key={u.uid} value={u.uid}>{u.name || u.email}</option>)}
-                    </select>
-                    <ChevronDown size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                    <input list="proxy-name-list" type="text" value={proxyUser?.name || ''}
+                      onChange={e => {
+                        const name = e.target.value;
+                        if (!name.trim()) { setProxyUser(null); return; }
+                        // ถ้าตรงกับคนที่มี account → เก็บ uid/email ด้วย, ไม่งั้นเก็บแค่ชื่อ
+                        const match = usersInDept.find(u => (u.name || u.email) === name);
+                        setProxyUser(match
+                          ? { dept: match.dept, name: match.name, email: match.email || '', uid: match.uid }
+                          : { dept: deptSelect, name: name.trim(), email: '', uid: '' });
+                        setErrors(p => ({ ...p, proxy: '' }));
+                      }}
+                      disabled={!deptSelect}
+                      placeholder={!deptSelect ? (lang === 'th' ? 'เลือกแผนกก่อน' : 'Select dept first') : (lang === 'th' ? 'พิมพ์ชื่อ หรือเลือกจากรายการ' : 'Type or pick a name')}
+                      className="w-full bg-slate-50 border border-slate-200 focus:border-[#f56522] rounded-[12px] px-4 py-3 text-[13px] font-bold outline-none transition-all disabled:opacity-50" />
+                    <datalist id="proxy-name-list">
+                      {usersInDept.map(u => <option key={u.uid} value={u.name || u.email} />)}
+                    </datalist>
                   </div>
-                  {proxyUser && <p className="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center gap-1"><CheckCircle2 size={11} /> {lang === 'th' ? 'เบิกในชื่อ' : 'As'}: {proxyUser.name}</p>}
-                  {errors.proxy && <p className="text-[11px] text-rose-500 mt-1">{errors.proxy}</p>}
+                  {proxyUser?.name && <p className="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center gap-1"><CheckCircle2 size={11} /> {lang === 'th' ? 'เบิกในชื่อ' : 'As'}: {proxyUser.name}</p>}
+                  <p className="text-[10px] text-slate-400 mt-1">{lang === 'th' ? '* ไม่บังคับ · เว้นว่างได้ (ตัดงบแผนกที่เลือก)' : '* Optional'}</p>
                 </div>
               </div>
             </div>

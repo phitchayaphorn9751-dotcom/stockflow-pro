@@ -818,6 +818,45 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </div>
       </div>
 
+      {/* Row 1: Pie + Pending */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+        <div className="lg:col-span-3 bg-white border border-slate-100 rounded-[22px] p-4 sm:p-5 shadow-sm overflow-hidden">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">📊 ภาพรวมงบประมาณทุกแผนก</p>
+          {totalBudget===0
+            ? <p className="text-[12px] text-slate-300 text-center py-8">ยังไม่มีการตั้งงบประมาณ</p>
+            : <PieSolid/>}
+        </div>
+        <div className="lg:col-span-2 flex flex-col gap-3">
+          <div onClick={goToPending} className="bg-gradient-to-br from-[#f56522] to-orange-600 rounded-[20px] p-5 cursor-pointer transition-all flex justify-between items-center shadow-lg shadow-orange-200 hover:shadow-xl hover:scale-[1.01]">
+            <div>
+              <p className="text-[10px] font-bold text-white/70 uppercase tracking-widest mb-1">ใบเบิกรออนุมัติ</p>
+              <p className="text-[52px] font-black font-mono text-white leading-none">{data.pendingCount}</p>
+              <p className="text-[11px] font-semibold text-white/60 mt-2">→ กดเพื่อดูรายการ</p>
+            </div>
+            <div className="w-14 h-14 rounded-full bg-white/15 flex items-center justify-center">
+              <ClipboardList size={26} className="text-white"/>
+            </div>
+          </div>
+          <div className="bg-white border border-slate-100 rounded-[20px] p-4 flex-1 overflow-hidden">
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">รายการล่าสุด</p>
+            <div className="space-y-2 overflow-y-auto custom-scrollbar max-h-40">
+              {data.pendingRequests.length===0
+                ? <p className="text-[11px] text-slate-300 text-center py-4">{t.noNoPending}</p>
+                : data.pendingRequests.slice(0,5).map(o=>(
+                <div key={o.id} onClick={e=>{e.stopPropagation();goToPending();if(setPendingOrderToOpen)setPendingOrderToOpen(o);}}
+                  className="flex items-center gap-2 px-3 py-2 rounded-[10px] bg-slate-50 hover:bg-orange-50 cursor-pointer transition-all border-l-2 border-[#f56522]">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[12px] font-bold text-slate-800 truncate">{o.requesterName}</p>
+                    <p className="text-[10px] text-slate-400 truncate">{departments[o.dept]?.name} · {(o.items||[]).slice(0,1).map(i=>`${i.productName} ×${i.quantity}`).join('')}</p>
+                  </div>
+                  <span className="text-[9px] font-black text-[#f56522] shrink-0">รออนุมัติ</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* งบผลิตรวม (ทุกแผนก) — ผลิตของไปเท่าไหร่ของงบ */}
       {totalBudget > 0 && (
         <div className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
@@ -865,45 +904,6 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           )}
         </div>
       )}
-
-      {/* Row 1: Pie + Pending */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <div className="lg:col-span-3 bg-white border border-slate-100 rounded-[22px] p-4 sm:p-5 shadow-sm overflow-hidden">
-          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">📊 ภาพรวมงบประมาณทุกแผนก</p>
-          {totalBudget===0
-            ? <p className="text-[12px] text-slate-300 text-center py-8">ยังไม่มีการตั้งงบประมาณ</p>
-            : <PieSolid/>}
-        </div>
-        <div className="lg:col-span-2 flex flex-col gap-3">
-          <div onClick={goToPending} className="bg-gradient-to-br from-[#f56522] to-orange-600 rounded-[20px] p-5 cursor-pointer transition-all flex justify-between items-center shadow-lg shadow-orange-200 hover:shadow-xl hover:scale-[1.01]">
-            <div>
-              <p className="text-[10px] font-bold text-white/70 uppercase tracking-widest mb-1">ใบเบิกรออนุมัติ</p>
-              <p className="text-[52px] font-black font-mono text-white leading-none">{data.pendingCount}</p>
-              <p className="text-[11px] font-semibold text-white/60 mt-2">→ กดเพื่อดูรายการ</p>
-            </div>
-            <div className="w-14 h-14 rounded-full bg-white/15 flex items-center justify-center">
-              <ClipboardList size={26} className="text-white"/>
-            </div>
-          </div>
-          <div className="bg-white border border-slate-100 rounded-[20px] p-4 flex-1 overflow-hidden">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">รายการล่าสุด</p>
-            <div className="space-y-2 overflow-y-auto custom-scrollbar max-h-40">
-              {data.pendingRequests.length===0
-                ? <p className="text-[11px] text-slate-300 text-center py-4">{t.noNoPending}</p>
-                : data.pendingRequests.slice(0,5).map(o=>(
-                <div key={o.id} onClick={e=>{e.stopPropagation();goToPending();if(setPendingOrderToOpen)setPendingOrderToOpen(o);}}
-                  className="flex items-center gap-2 px-3 py-2 rounded-[10px] bg-slate-50 hover:bg-orange-50 cursor-pointer transition-all border-l-2 border-[#f56522]">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[12px] font-bold text-slate-800 truncate">{o.requesterName}</p>
-                    <p className="text-[10px] text-slate-400 truncate">{departments[o.dept]?.name} · {(o.items||[]).slice(0,1).map(i=>`${i.productName} ×${i.quantity}`).join('')}</p>
-                  </div>
-                  <span className="text-[9px] font-black text-[#f56522] shrink-0">รออนุมัติ</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
 
       {/* Row 2: สินค้าคงคลัง */}
       <div className="bg-white border border-slate-100 rounded-[22px] p-5 shadow-sm">
@@ -1063,6 +1063,42 @@ export const UserDashboard = ({
       .sort((a, b) => b.year.localeCompare(a.year));
   }, [isPR, products, requests, sales]);
 
+  // ประวัติทั้งหมดของ PR: เบิกตัวเอง + เบิกแทน + ขาย
+  const prHistory = React.useMemo(() => {
+    if (!isPR) return [];
+    const rows = [];
+    // ใบเบิกที่ PR เป็นคนทำ (เบิกตัวเอง dept=pr หรือ เบิกแทน orderedByAdmin มีค่า)
+    (requests || []).forEach(r => {
+      const isSelf = r.dept === 'pr' && !r.orderedByAdmin;
+      const isProxy = !!r.orderedByAdmin;
+      if (!isSelf && !isProxy) return;
+      rows.push({
+        id: r.id,
+        kind: isProxy ? 'proxy' : 'self',
+        title: isProxy
+          ? `${lang === 'th' ? 'เบิกแทน' : 'Proxy'}: ${r.requesterName || '—'} (${departments?.[r.dept]?.name || r.dept})`
+          : (lang === 'th' ? 'เบิกตัวเอง' : 'Self requisition'),
+        amount: r.totalPrice || 0,
+        qty: r.totalItems || 0,
+        status: r.status,
+        ts: r.timestamp?.seconds || 0,
+      });
+    });
+    // การขาย
+    (sales || []).forEach(s => {
+      rows.push({
+        id: s.id,
+        kind: 'sale',
+        title: `${lang === 'th' ? 'ขาย' : 'Sale'}: ${s.buyerName || '—'}`,
+        amount: s.totalAmount || 0,
+        qty: s.totalQty || 0,
+        status: 'sale',
+        ts: s.timestamp?.seconds || 0,
+      });
+    });
+    return rows.sort((a, b) => b.ts - a.ts).slice(0, 12);
+  }, [isPR, requests, sales, departments, lang]);
+
   const monthlyChartData = React.useMemo(() => MONTHS_TH.map((label,midx) => {
     const actual = requests.filter(r => {
       const check = isMyBudget ? r.dept===deptId : r.requesterId===user?.uid;
@@ -1188,6 +1224,34 @@ export const UserDashboard = ({
                     </div>
                   </div>
                   <p className="text-[9px] font-bold text-slate-400 text-center mt-1.5">{lang === 'th' ? 'ตั้งต้น' : 'Initial'} ฿{initial.toLocaleString()} · {lang === 'th' ? 'ใช้รวม' : 'used'} ฿{used.toLocaleString()}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ประวัติทั้งหมดของ PR: เบิกตัวเอง / เบิกแทน / ขาย */}
+      {isPR && prHistory.length > 0 && (
+        <div className="bg-white border border-slate-100 rounded-[22px] p-6 shadow-sm">
+          <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 mb-4">
+            <History size={14} className="text-[#f56522]"/> {lang === 'th' ? 'ประวัติทั้งหมด (เบิก/เบิกแทน/ขาย)' : 'All activity'}
+          </h4>
+          <div className="space-y-2">
+            {prHistory.map(row => {
+              const badge = row.kind === 'sale'
+                ? { txt: lang === 'th' ? 'ขาย' : 'Sale', cls: 'bg-blue-50 text-blue-600' }
+                : row.kind === 'proxy'
+                  ? { txt: lang === 'th' ? 'เบิกแทน' : 'Proxy', cls: 'bg-purple-50 text-purple-600' }
+                  : { txt: lang === 'th' ? 'เบิกเอง' : 'Self', cls: 'bg-emerald-50 text-emerald-600' };
+              return (
+                <div key={`${row.kind}-${row.id}`} className="flex items-center gap-3 p-3 bg-slate-50 rounded-[12px]">
+                  <span className={`text-[9px] font-black px-2 py-1 rounded-full shrink-0 ${badge.cls}`}>{badge.txt}</span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[12px] font-bold text-slate-700 truncate">{row.title}</p>
+                    <p className="text-[10px] text-slate-400">{row.qty} {lang === 'th' ? 'ชิ้น' : 'items'}</p>
+                  </div>
+                  <span className="text-[12px] font-black text-[#f56522] font-mono shrink-0">฿{row.amount.toLocaleString()}</span>
                 </div>
               );
             })}
