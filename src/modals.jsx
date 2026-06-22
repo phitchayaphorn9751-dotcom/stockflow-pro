@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import {
   X, Package, CheckCircle2, XCircle, ClipboardList, Send, Loader2,
   Download, Layers, Save, User2, UserPlus, ShoppingCart, Upload,
-  Pencil, Minus, Plus, Truck, Search, ChevronDown, RefreshCw
+  Pencil, Minus, Plus, Truck, Search, ChevronDown, RefreshCw, PlusCircle
 } from 'lucide-react';
 
 const CATEGORIES = [
@@ -855,13 +855,24 @@ export const PosItemModal = ({ posItemModal, onClose, onUpdateQty, onSetQty, onC
 // ============================================
 // Add Product Modal
 // ============================================
-export const AddProductModal = ({ show, onClose, onSave, t, lang }) => {
+export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct }) => {
   const MAX_IMGS = 3;
   const thisBE = new Date().getFullYear() + 543;
   const yearOptions = [thisBE, thisBE - 1]; // ปีปัจจุบัน + ปีเก่า 1 ปี (setup ครั้งแรก)
+  const isEdit = !!editProduct;
   const [images, setImages] = React.useState([]); // [{b64, preview}]
   const [imgError, setImgError] = React.useState('');
   const fileRef = React.useRef();
+
+  // prefill รูปเดิมเมื่อแก้ไข
+  React.useEffect(() => {
+    if (editProduct) {
+      const imgs = editProduct.images?.length ? editProduct.images : (editProduct.imageUrl ? [editProduct.imageUrl] : []);
+      setImages(imgs.map(b64 => ({ b64, preview: b64 })));
+    } else {
+      setImages([]);
+    }
+  }, [editProduct]);
 
   const compressFile = (file) => new Promise((res, rej) => {
     if (!file.type.startsWith('image/')) { rej('กรุณาเลือกไฟล์รูปภาพเท่านั้น'); return; }
@@ -926,11 +937,12 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang }) => {
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[100] p-0 sm:p-6 animate-in fade-in">
       <div className="bg-white w-full sm:rounded-[28px] p-6 sm:p-8 sm:max-w-lg shadow-2xl relative text-slate-800 max-h-[92vh] overflow-y-auto custom-scrollbar">
         <div className="flex justify-between items-center mb-6">
-          <h3 className="text-[18px] font-bold flex items-center gap-2"><Package className="text-[#f56522]" /> {t.addProductTitle}</h3>
+          <h3 className="text-[18px] font-bold flex items-center gap-2"><Package className="text-[#f56522]" /> {isEdit ? (lang === 'th' ? 'แก้ไขสินค้า' : 'Edit Product') : t.addProductTitle}</h3>
           <button onClick={handleClose} className="p-2 hover:bg-slate-50 rounded-xl text-slate-400 transition-all"><X size={22} /></button>
         </div>
         <form onSubmit={handleSubmit} className="space-y-5">
-          {/* ปีงบ — บนสุด · ปีปัจจุบัน = งบ PR / ปีเก่า = งบ admin */}
+          {/* ปีงบ — แสดงเฉพาะตอนเพิ่มใหม่ (แก้ไขเปลี่ยนปีไม่ได้) */}
+          {!isEdit && (
           <div className="space-y-2">
             <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ปีงบของสินค้า' : 'Budget year'} <span className="text-rose-400">*</span></label>
             <select name="budgetYear" defaultValue={String(thisBE)} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-bold outline-none focus:border-[#f56522] transition-all text-slate-800 cursor-pointer">
@@ -946,10 +958,11 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang }) => {
                 : '* Current → PR budget. Past → admin budget. Produced once, no restock.'}
             </p>
           </div>
+          )}
 
           <div className="space-y-2">
             <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ชื่อพัสดุ' : 'Item Name'} <span className="text-rose-400">*</span></label>
-            <input name="name" required placeholder={t.productNamePlaceholder} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] outline-none focus:border-[#f56522] transition-all text-slate-800" />
+            <input name="name" required defaultValue={editProduct?.name || ''} placeholder={t.productNamePlaceholder} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] outline-none focus:border-[#f56522] transition-all text-slate-800" />
           </div>
 
           {/* รูปภาพ — สูงสุด 3 รูป */}
@@ -989,28 +1002,99 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang }) => {
 
           <div className="space-y-2">
             <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'รายละเอียดสินค้า (ไม่บังคับ)' : 'Description (optional)'}</label>
-            <textarea name="description" rows={3} placeholder={lang === 'th' ? 'เช่น สี, ขนาด, วัสดุ, หมายเหตุเพิ่มเติม...' : 'e.g. color, size, material...'}
+            <textarea name="description" rows={3} defaultValue={editProduct?.description || ''} placeholder={lang === 'th' ? 'เช่น สี, ขนาด, วัสดุ, หมายเหตุเพิ่มเติม...' : 'e.g. color, size, material...'}
               className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3 text-[13px] outline-none focus:border-[#f56522] transition-all text-slate-800 resize-none leading-relaxed"/>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
+          <div className={`grid ${isEdit ? 'grid-cols-2' : 'grid-cols-3'} gap-4`}>
             <div className="space-y-2">
               <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'หน่วยนับ' : 'Unit'} <span className="text-rose-400">*</span></label>
-              <input name="unit" required placeholder={lang === 'th' ? 'เช่น ชิ้น' : 'e.g. piece'} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] outline-none focus:border-[#f56522] transition-all text-slate-800" />
+              <input name="unit" required defaultValue={editProduct?.unit || ''} placeholder={lang === 'th' ? 'เช่น ชิ้น' : 'e.g. piece'} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] outline-none focus:border-[#f56522] transition-all text-slate-800" />
             </div>
             <div className="space-y-2">
               <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ราคา/หน่วย (฿)' : 'Price/unit (฿)'} <span className="text-rose-400">*</span></label>
-              <input name="price" type="number" step="0.01" min="0" required placeholder="0.00" className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
+              <input name="price" type="number" step="0.01" min="0" required defaultValue={editProduct?.price ?? ''} placeholder="0.00" className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
             </div>
+            {!isEdit && (
             <div className="space-y-2">
               <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'จำนวนผลิต' : 'Qty produced'} <span className="text-rose-400">*</span></label>
               <input name="stock" type="number" min="1" defaultValue="1" required className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
             </div>
+            )}
           </div>
           <button type="submit" className="w-full bg-slate-900 hover:bg-[#f56522] py-4 rounded-[16px] font-bold text-white text-[14px] transition-all mt-4 shadow-lg active:scale-95 flex items-center justify-center gap-2">
             <Save size={18} /> {t.saveBtn}
           </button>
         </form>
+      </div>
+    </div>
+  );
+};
+
+// ============================================
+// Add Stock Modal — เพิ่มสต็อก (ผลิตซ้ำ) + toggle เพิ่มงบ
+// ============================================
+export const AddStockModal = ({ show, product, onClose, onSave, lang }) => {
+  const [qty, setQty] = React.useState('');
+  const [addBudget, setAddBudget] = React.useState(false);
+
+  React.useEffect(() => { setQty(''); setAddBudget(false); }, [product]);
+
+  if (!show || !product) return null;
+  const thisBE = new Date().getFullYear() + 543;
+  const isLegacy = String(product.productYear || thisBE) !== String(thisBE);
+  const addedValue = (Number(qty) || 0) * (product.price || 0);
+
+  return (
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[110] p-0 sm:p-6 animate-in fade-in">
+      <div className="bg-white w-full sm:rounded-[28px] p-6 sm:p-8 sm:max-w-md shadow-2xl text-slate-800">
+        <div className="flex justify-between items-center mb-5">
+          <h3 className="text-[17px] font-bold flex items-center gap-2"><PlusCircle className="text-[#f56522]" size={20}/> {lang === 'th' ? 'เพิ่มสต็อก (ผลิตซ้ำ)' : 'Add Stock'}</h3>
+          <button onClick={onClose} className="p-2 hover:bg-slate-50 rounded-xl text-slate-400"><X size={20}/></button>
+        </div>
+
+        <div className="bg-slate-50 rounded-[14px] p-3.5 mb-4 flex items-center gap-3">
+          <div className="w-11 h-11 rounded-[10px] bg-white border border-slate-100 overflow-hidden flex items-center justify-center shrink-0">
+            {(product.images?.[0] || product.imageUrl) ? <img src={product.images?.[0] || product.imageUrl} className="w-full h-full object-cover"/> : <Package size={18} className="text-slate-300"/>}
+          </div>
+          <div className="min-w-0">
+            <p className="text-[14px] font-bold text-slate-800 truncate">{product.name}</p>
+            <p className="text-[11px] text-slate-400">{lang === 'th' ? 'คงเหลือ' : 'Stock'}: {product.stock || 0} {product.unit} · ฿{(product.price||0).toLocaleString()}/{product.unit}</p>
+          </div>
+        </div>
+
+        <div className="space-y-2 mb-4">
+          <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'จำนวนที่ผลิตเพิ่ม' : 'Qty to add'} <span className="text-rose-400">*</span></label>
+          <input type="number" min="1" value={qty} onChange={e => setQty(e.target.value)} autoFocus placeholder="0"
+            className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800"/>
+        </div>
+
+        {/* toggle เพิ่มงบ */}
+        <button type="button" onClick={() => setAddBudget(v => !v)}
+          className={`w-full flex items-center justify-between p-3.5 rounded-[14px] border mb-2 transition-all ${addBudget ? 'bg-orange-50 border-orange-200' : 'bg-slate-50 border-slate-200'}`}>
+          <div className="text-left">
+            <p className="text-[13px] font-black text-slate-700">{lang === 'th' ? 'เพิ่มงบประมาณด้วย?' : 'Add to budget too?'}</p>
+            <p className="text-[10px] text-slate-400 mt-0.5">{lang === 'th' ? (addBudget ? `จะเพิ่มงบ ${isLegacy ? 'admin' : 'PR'} +฿${addedValue.toLocaleString()}` : 'ใช้งบเดิมผลิต ไม่เพิ่มงบ') : (addBudget ? `+฿${addedValue.toLocaleString()}` : 'Use existing budget')}</p>
+          </div>
+          <div className={`w-11 h-6 rounded-full relative transition-all shrink-0 ${addBudget ? 'bg-[#f56522]' : 'bg-slate-300'}`}>
+            <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full transition-all ${addBudget ? 'left-[22px]' : 'left-0.5'}`}/>
+          </div>
+        </button>
+        <p className="text-[10px] text-slate-400 leading-relaxed mb-5">
+          {lang === 'th'
+            ? '* ผลิตซ้ำของเดิมโดยใช้งบที่เหลือ → ปิดไว้ · ถ้าได้งบมาเพิ่มสำหรับผลิตล็อตนี้ → เปิด'
+            : '* Off = produced from remaining budget. On = new budget for this batch.'}
+        </p>
+
+        <div className="flex gap-3">
+          <button onClick={onClose} className="flex-1 py-3 rounded-[14px] font-black text-slate-500 bg-slate-100 hover:bg-slate-200 text-[12px]">
+            {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
+          </button>
+          <button onClick={() => onSave({ product, addQty: qty, addBudget })} disabled={!(Number(qty) > 0)}
+            className="flex-[2] py-3 rounded-[14px] font-black text-white bg-[#f56522] hover:bg-orange-600 disabled:opacity-40 text-[12px] flex items-center justify-center gap-2">
+            <Save size={14}/> {lang === 'th' ? `เพิ่มสต็อก +${Number(qty)||0}` : `Add +${Number(qty)||0}`}
+          </button>
+        </div>
       </div>
     </div>
   );

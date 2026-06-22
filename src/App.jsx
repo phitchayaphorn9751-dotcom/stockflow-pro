@@ -17,7 +17,7 @@ import { Sidebar, Header, MobileBottomNav, CartSidebar } from './layout';
 // Modals
 import {
   OrderDetailModal, RejectModal, CartSummaryModal, PosItemModal,
-  AddProductModal, CreateUserModal, DeptModal, EditUserModal
+  AddProductModal, CreateUserModal, DeptModal, EditUserModal, AddStockModal
 } from './modals';
 
 // Pages
@@ -130,6 +130,8 @@ const App = () => {
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
+  const [editProduct, setEditProduct] = useState(null);
+  const [addStockProduct, setAddStockProduct] = useState(null);
   const [viewOrderDetails, setViewOrderDetails] = useState(null);
   const [pendingOrderToOpen, setPendingOrderToOpen] = useState(null);
 
@@ -940,6 +942,38 @@ const App = () => {
     try {
       const price = parseFloat(fd.get('price')) || 0;
       const stock = parseInt(fd.get('stock')) || 0;
+
+      // ── โหมดแก้ไข: อัปเดตข้อมูลสินค้าเดิม (ไม่แตะ stock/ปี) ──
+      if (editProduct) {
+        const updates = {
+          name: fd.get('name'), price, unit: fd.get('unit'),
+          description: fd.get('description') || '',
+          updatedAt: serverTimestamp(),
+        };
+        if (images.length > 0) { updates.images = images; updates.imageUrl = images[0]; }
+        else if (fd.get('imageUrl')) { updates.imageUrl = fd.get('imageUrl'); }
+        await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', editProduct.id), updates);
+
+        // ถ้าเป็นสินค้าปีเก่า (งบ admin) และแก้ราคา → sync unitValue/lineValue ใน batch
+        if (editProduct.adminBatchId && price !== editProduct.price) {
+          const batchRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'adminBatches', editProduct.adminBatchId);
+          const bSnap = await getDoc(batchRef);
+          if (bSnap.exists()) {
+            const b = bSnap.data();
+            const items = (b.items || []).map(it =>
+              it.productId === editProduct.id
+                ? { ...it, unitValue: price, lineValue: (it.qty || 0) * price }
+                : it
+            );
+            await updateDoc(batchRef, { items });
+          }
+        }
+        showToast(lang === 'th' ? 'แก้ไขสินค้าสำเร็จ' : 'Product updated', 'success');
+        setModalOpen(false);
+        setEditProduct(null);
+        return;
+      }
+
       const productCode = await getNextProductCode();
       const thisBE = new Date().getFullYear() + 543;
       const budgetYear = String(fd.get('budgetYear') || thisBE);
@@ -1050,6 +1084,70 @@ const App = () => {
       await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'archivedProducts', p.id), { ...p, archivedAt: serverTimestamp(), archivedBy: userData?.name || 'Admin' });
       await deleteDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', p.id));
       showToast(lang === 'th' ? 'ย้ายสินค้าไปยัง Archive แล้ว' : 'Product archived!', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+  };
+
+  // เปิด/ปิดเบิกสินค้า (active) — ปิดแล้วผู้เบิกไม่เห็น
+  const handleToggleProductActive = async (p) => {
+    const next = p.active === false ? true : false;
+    try {
+      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', p.id), { active: next });
+      showToast(
+        next ? (lang === 'th' ? `เปิดให้เบิก "${p.name}"` : 'Product enabled')
+             : (lang === 'th' ? `ปิดเบิก "${p.name}" (ผู้เบิกจะไม่เห็น)` : 'Product hidden'),
+        next ? 'success' : 'info'
+      );
+    } catch (e) { showToast(e.message, 'error'); }
+  };
+
+  // เพิ่มสต็อก (ผลิตซ้ำ) + toggle ว่าจะเพิ่มงบไหม
+  const handleAddStock = async ({ product, addQty, addBudget }) => {
+    const qty = Number(addQty) || 0;
+    if (qty <= 0) return;
+    try {
+      const newStock = (product.stock || 0) + qty;
+      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', product.id), { stock: newStock, updatedAt: serverTimestamp() });
+
+      // ถ้าสินค้าผูกงบ admin (ปีเก่า) → อัปเดต qty/lineValue ใน batch ให้งบ admin เพิ่มตาม
+      if (product.adminBatchId) {
+        const batchRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'adminBatches', product.adminBatchId);
+        const bSnap = await getDoc(batchRef);
+        if (bSnap.exists()) {
+          const b = bSnap.data();
+          const items = (b.items || []).map(it =>
+            it.productId === product.id
+              ? { ...it, qty: (it.qty || 0) + qty, lineValue: ((it.qty || 0) + qty) * (it.unitValue ?? product.price) }
+              : it
+          );
+          const updates = { items };
+          if (addBudget) updates.initialValue = (b.initialValue || 0) + qty * (product.price || 0);
+          await updateDoc(batchRef, updates);
+        }
+      }
+
+      // ถ้าเลือกเพิ่มงบ + เป็นสินค้าปีปัจจุบัน (งบ PR) → เพิ่มงบ PR
+      const thisBE = new Date().getFullYear() + 543;
+      const isCurrent = String(product.productYear || thisBE) === String(thisBE);
+      if (addBudget && isCurrent && product.price > 0) {
+        const addedValue = qty * product.price;
+        const prQuotaRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'yearlyQuotas', `pr_${currentYearKey}`);
+        const prSnap = await getDoc(prQuotaRef);
+        const newQuota = (prSnap.exists() ? (prSnap.data().quota || 0) : 0) + addedValue;
+        await setDoc(prQuotaRef, { deptId: 'pr', deptName: departments['pr']?.name || 'PR', quota: newQuota, yearKey: currentYearKey, updatedAt: serverTimestamp(), updatedBy: userData?.name || 'Admin' }, { merge: true });
+        await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'budgetHistory'), {
+          deptId: 'pr', deptName: departments['pr']?.name || 'PR', quota: newQuota, yearKey: currentYearKey,
+          action: 'STOCK_IN', note: `เพิ่มสต็อก: ${product.name} +${qty} × ฿${product.price.toLocaleString()} = ฿${addedValue.toLocaleString()}`,
+          savedAt: serverTimestamp(), savedBy: userData?.name || 'Admin',
+        });
+      }
+
+      showToast(
+        addBudget
+          ? (lang === 'th' ? `เพิ่มสต็อก +${qty} และเพิ่มงบแล้ว` : `Stock +${qty}, budget added`)
+          : (lang === 'th' ? `เพิ่มสต็อก +${qty} (ใช้งบเดิม)` : `Stock +${qty}`),
+        'success'
+      );
+      setAddStockProduct(null);
     } catch (e) { showToast(e.message, 'error'); }
   };
 
@@ -1355,7 +1453,7 @@ const App = () => {
             )}
             {activeTab === 'inventory' && isAdmin && (
               <div className="space-y-5">
-                <Inventory products={products} archivedProducts={archivedProducts} requests={requests} t={t} lang={lang} onAdd={() => setModalOpen(true)} onDelete={handleDeleteProduct} />
+                <Inventory products={products} archivedProducts={archivedProducts} requests={requests} t={t} lang={lang} onAdd={() => { setEditProduct(null); setModalOpen(true); }} onDelete={handleDeleteProduct} onEdit={(p) => { setEditProduct(p); setModalOpen(true); }} onToggleActive={handleToggleProductActive} onAddStock={(p) => setAddStockProduct(p)} />
               </div>
             )}
             {activeTab === 'settings' && isAdmin && (
@@ -1421,7 +1519,8 @@ const App = () => {
       />
 
       <PosItemModal posItemModal={posItemModal} onClose={closePosModal} onUpdateQty={(d) => setPosItemModal(prev => { let q = (prev.qty || 1) + d; if (q < 1) q = 1; if (q > prev.product.stock) q = prev.product.stock; return { ...prev, qty: q }; })} onSetQty={(v) => setPosItemModal(prev => ({ ...prev, qty: v }))} onConfirm={confirmPosModal} lang={lang} />
-      <AddProductModal show={modalOpen} onClose={() => setModalOpen(false)} onSave={handleSaveProduct} t={t} lang={lang} />
+      <AddProductModal show={modalOpen} onClose={() => { setModalOpen(false); setEditProduct(null); }} onSave={handleSaveProduct} t={t} lang={lang} editProduct={editProduct} />
+      <AddStockModal show={!!addStockProduct} product={addStockProduct} onClose={() => setAddStockProduct(null)} onSave={handleAddStock} lang={lang} />
       <CreateUserModal show={newUserModalOpen} onClose={() => setNewUserModalOpen(false)} onSave={handleCreateUser} processing={processing} t={t} departments={departments} />
       <EditUserModal show={editUserModal.open} editUser={editUserModal.user} departments={departments} allUsers={allUsers} onClose={() => setEditUserModal({ open: false, user: null })} onSave={handleEditUser} processing={processing} lang={lang} />
       <DeptModal show={deptModalOpen} editDept={editDept} onClose={() => { setDeptModalOpen(false); setEditDept(null); }} onSave={handleSaveDept} lang={lang} />

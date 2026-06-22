@@ -26,7 +26,7 @@ export const RequestPage = ({
     if (registerReview) registerReview(() => handleReview);
   }, [mode, proxyUser, cartItemCount, deptSelect]);
 
-  const filtered = products.filter(p => !search || p.name.toLowerCase().includes(search.toLowerCase()));
+  const filtered = products.filter(p => p.active !== false && (!search || p.name.toLowerCase().includes(search.toLowerCase())));
   const inStock  = filtered.filter(p => p.stock > 0);
   const outStock = filtered.filter(p => p.stock === 0);
 

@@ -4,7 +4,7 @@ import {
   Package, ClipboardList, FileText, CheckCircle2, History,
   Plus, Minus, Download, PlusCircle, Trash2, Save, Archive,
   User2, KeyRound, UserPlus, Settings, AlertCircle, Calendar, X, BookOpen, Search,
-  ShoppingBag, ChevronRight, ChevronDown
+  ShoppingBag, ChevronRight, ChevronDown, Eye, EyeOff, Pencil
 } from 'lucide-react';
 
 // ============================================
@@ -1476,16 +1476,27 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
 // ============================================
 // Inventory Page
 // ============================================
-export const Inventory = ({ products, archivedProducts, requests, t, lang, onAdd, onDelete }) => {
+export const Inventory = ({ products, archivedProducts, requests, t, lang, onAdd, onDelete, onEdit, onToggleActive, onAddStock }) => {
   const [search, setSearch] = React.useState('');
   const filtered = React.useMemo(() => { if (!search.trim()) return products; const q = search.toLowerCase(); return products.filter(p => p.name.toLowerCase().includes(q) || (p.productCode || '').toLowerCase().includes(q)); }, [products, search]);
-  const inStock  = filtered.filter(p => (p.stock || 0) > 0);
-  const outStock = filtered.filter(p => (p.stock || 0) === 0);
+
+  const thisBE = new Date().getFullYear() + 543;
+  // จัดกลุ่มตามปีผลิต (productYear) — ปีล่าสุดก่อน
+  const byYear = React.useMemo(() => {
+    const groups = {};
+    filtered.forEach(p => {
+      const y = String(p.productYear || thisBE);
+      (groups[y] = groups[y] || []).push(p);
+    });
+    return Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0]));
+  }, [filtered, thisBE]);
+
   const ProductCard = ({ p }) => {
+    const isActive = p.active !== false; // default เปิด
     const stockColor = p.stock === 0 ? 'text-rose-500' : p.stock < 10 ? 'text-amber-500' : 'text-emerald-600';
     const stockBg    = p.stock === 0 ? 'bg-rose-50 border-rose-100' : p.stock < 10 ? 'bg-amber-50 border-amber-100' : 'bg-emerald-50 border-emerald-100';
     return (
-      <div className={`bg-white rounded-[20px] border shadow-sm p-4 flex flex-col gap-3 transition-all ${p.stock === 0 ? 'border-slate-100 opacity-60' : 'border-slate-100 hover:border-orange-200 hover:shadow-md'}`}>
+      <div className={`bg-white rounded-[20px] border shadow-sm p-4 flex flex-col gap-3 transition-all ${!isActive ? 'border-slate-200 opacity-50' : p.stock === 0 ? 'border-slate-100 opacity-60' : 'border-slate-100 hover:border-orange-200 hover:shadow-md'}`}>
         <div className="w-full aspect-square rounded-[14px] overflow-hidden bg-slate-50 border border-slate-100 flex items-center justify-center relative">
           {(p.images?.length > 0 || p.imageUrl)
             ? <>
@@ -1493,22 +1504,60 @@ export const Inventory = ({ products, archivedProducts, requests, t, lang, onAdd
                 {p.images?.length > 1 && <span className="absolute bottom-1 right-1 bg-black/50 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">{p.images.length} รูป</span>}
               </>
             : <Package size={28} className="text-slate-200"/>}
+          {!isActive && <span className="absolute top-1.5 left-1.5 bg-slate-700 text-white text-[9px] font-black px-2 py-0.5 rounded-full">{lang === 'th' ? 'ปิดเบิก' : 'Hidden'}</span>}
         </div>
         <div><p className="font-bold text-[14px] text-slate-800 line-clamp-2 leading-snug">{p.name}</p>{p.productCode && <p className="text-[10px] font-mono text-slate-400 mt-0.5">{p.productCode}</p>}</div>
         <p className="text-[13px] font-bold font-mono text-[#f56522]">฿{(p.price || 0).toLocaleString()}<span className="text-slate-400 font-semibold text-[11px] ml-1">/ {p.unit}</span></p>
-        <div className="flex justify-between items-center mt-auto pt-3 border-t border-slate-100"><span className={`text-[11px] font-black px-3 py-1.5 rounded-lg border ${stockBg} ${stockColor}`}>{p.stock === 0 ? (lang === 'th' ? 'หมดแล้ว' : 'Out of stock') : `${p.stock} ${p.unit} ${lang === 'th' ? 'คงเหลือ' : 'left'}`}</span><button onClick={() => onDelete(p)} className="p-2 bg-white border border-slate-200 rounded-lg text-slate-300 hover:text-rose-500 hover:border-rose-100 transition-all"><Trash2 size={14}/></button></div>
+        <span className={`text-[11px] font-black px-3 py-1.5 rounded-lg border self-start ${stockBg} ${stockColor}`}>{p.stock === 0 ? (lang === 'th' ? 'หมดแล้ว' : 'Out of stock') : `${p.stock} ${p.unit} ${lang === 'th' ? 'คงเหลือ' : 'left'}`}</span>
+
+        {/* ปุ่มจัดการ */}
+        <div className="flex items-center gap-1.5 mt-auto pt-3 border-t border-slate-100">
+          {/* toggle เปิด/ปิดเบิก */}
+          <button onClick={() => onToggleActive(p)} title={isActive ? (lang==='th'?'ปิดเบิก':'Hide') : (lang==='th'?'เปิดเบิก':'Show')}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-black border transition-all ${isActive ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-slate-100 border-slate-200 text-slate-400'}`}>
+            {isActive ? <Eye size={13}/> : <EyeOff size={13}/>}
+            {isActive ? (lang==='th'?'เปิด':'On') : (lang==='th'?'ปิด':'Off')}
+          </button>
+          {/* เพิ่มสต็อก */}
+          <button onClick={() => onAddStock(p)} title={lang==='th'?'เพิ่มสต็อก':'Add stock'}
+            className="p-1.5 bg-white border border-slate-200 rounded-lg text-slate-400 hover:text-[#f56522] hover:border-orange-100 transition-all"><PlusCircle size={14}/></button>
+          {/* แก้ไข */}
+          <button onClick={() => onEdit(p)} title={lang==='th'?'แก้ไข':'Edit'}
+            className="p-1.5 bg-white border border-slate-200 rounded-lg text-slate-400 hover:text-blue-500 hover:border-blue-100 transition-all"><Pencil size={14}/></button>
+          {/* ลบ */}
+          <button onClick={() => onDelete(p)} title={lang==='th'?'ลบ':'Delete'}
+            className="p-1.5 bg-white border border-slate-200 rounded-lg text-slate-300 hover:text-rose-500 hover:border-rose-100 transition-all ml-auto"><Trash2 size={14}/></button>
+        </div>
       </div>
     );
   };
+
   return (
     <div className="max-w-6xl mx-auto animate-in fade-in duration-500 space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div className="relative flex-1 max-w-sm"><svg className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder={lang === 'th' ? 'ค้นหาชื่อหรือรหัสพัสดุ...' : 'Search items...'} className="w-full pl-10 pr-9 py-3 bg-white border border-slate-200 rounded-[14px] text-[13px] outline-none focus:border-[#f56522] focus:ring-2 focus:ring-orange-100 transition-all"/>{search && <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={14}/></button>}</div>
         <button onClick={onAdd} className="shrink-0 bg-[#f56522] text-white font-black py-3 px-6 rounded-[14px] text-[11px] uppercase shadow-md active:scale-95 transition-all flex items-center gap-2 tracking-widest"><PlusCircle size={16}/> {t.addProductTitle}</button>
       </div>
-      {inStock.length > 0 && (<div><p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3">{lang === 'th' ? `พัสดุในคลัง (${inStock.length})` : `In Stock (${inStock.length})`}</p><div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">{inStock.map(p => <ProductCard key={p.id} p={p}/>)}</div></div>)}
-      {outStock.length > 0 && (<div><div className="flex items-center gap-3 my-4"><div className="flex-1 border-t border-rose-100"/><p className="text-[11px] font-black text-rose-400 uppercase tracking-widest flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-rose-400 inline-block"/>{lang === 'th' ? `หมดแล้ว (${outStock.length})` : `Out of Stock (${outStock.length})`}</p><div className="flex-1 border-t border-rose-100"/></div><div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">{outStock.map(p => <ProductCard key={p.id} p={p}/>)}</div></div>)}
+
+      {/* สินค้าแยกตามปี — คั่นด้วยเส้นบาง */}
+      {byYear.map(([year, items]) => (
+        <div key={year}>
+          <div className="flex items-center gap-3 mb-3">
+            <p className="text-[12px] font-black text-slate-700 whitespace-nowrap">
+              {lang === 'th' ? `ปี ${year}` : year}
+              {Number(year) < thisBE && <span className="ml-2 text-[10px] font-bold text-[#f56522] bg-orange-50 px-2 py-0.5 rounded-full">{lang === 'th' ? 'งบ Admin' : 'admin'}</span>}
+            </p>
+            <span className="text-[10px] font-bold text-slate-300">{items.length} {lang === 'th' ? 'รายการ' : 'items'}</span>
+            <div className="flex-1 border-t border-slate-100"/>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {items.map(p => <ProductCard key={p.id} p={p}/>)}
+          </div>
+        </div>
+      ))}
+
       {filtered.length === 0 && (<div className="text-center py-16 text-slate-300"><Package size={40} className="mx-auto mb-3 opacity-30"/><p className="font-semibold text-[14px]">{search ? (lang === 'th' ? `ไม่พบ "${search}"` : `No results for "${search}"`) : (lang === 'th' ? 'ยังไม่มีสินค้าในคลัง' : 'No products')}</p>{search && <button onClick={() => setSearch('')} className="mt-2 text-[12px] text-[#f56522] font-semibold">{lang === 'th' ? 'ล้างการค้นหา' : 'Clear'}</button>}</div>)}
+
       {archivedProducts.length > 0 && (
         <div>
           <div className="flex items-center gap-3 mb-4"><Archive size={16} className="text-slate-400"/><h4 className="text-[13px] font-bold text-slate-400">{lang === 'th' ? `Archive (${archivedProducts.length})` : `Archived (${archivedProducts.length})`}</h4></div>
