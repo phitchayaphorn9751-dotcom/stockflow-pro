@@ -94,7 +94,7 @@ export const RequestPage = ({
           <div className="mt-auto flex items-end justify-between gap-1 pt-2 border-t border-slate-100">
             <div>
               <p className="text-[10px] text-slate-400 mb-0.5">{lang === 'th' ? 'ราคา/หน่วย' : 'Price/unit'}</p>
-              <p className="text-[14px] font-bold font-mono text-[#f56522]">฿{(p.price || 0).toLocaleString()}</p>
+              <p className="text-[14px] font-bold font-mono text-[#f56522]">฿{(p.priceRequisition ?? p.price ?? 0).toLocaleString()}</p>
             </div>
             <span className={`text-[10px] font-semibold px-2 py-1 rounded-lg shrink-0 ${isOut ? 'bg-rose-50 text-rose-500' : p.stock < 10 ? 'bg-orange-50 text-orange-500' : 'bg-emerald-50 text-emerald-600'}`}>
               {isOut ? (lang === 'th' ? 'หมด' : 'Out') : `${p.stock} ${p.unit}`}
@@ -119,7 +119,7 @@ export const RequestPage = ({
             </div>
             <h3 className="text-[16px] font-black text-center mb-1">{posModal.product.name}</h3>
             <p className="text-[13px] text-center font-bold text-[#f56522] mb-5">
-              ฿{posModal.product.price.toLocaleString()} / {posModal.product.unit}
+              ฿{(posModal.product.priceRequisition ?? posModal.product.price ?? 0).toLocaleString()} / {posModal.product.unit}
               <span className="text-slate-400 ml-2 font-semibold">· {lang === 'th' ? 'เหลือ' : 'Left'} {posModal.product.stock}</span>
             </p>
             <div className="flex items-center justify-center gap-5 mb-5">
@@ -139,7 +139,7 @@ export const RequestPage = ({
             </div>
             <div className="bg-orange-50 rounded-[14px] px-5 py-3 flex justify-between items-center mb-5 border border-orange-100">
               <span className="text-[12px] font-black text-orange-800 uppercase tracking-widest">{lang === 'th' ? 'ยอดรวม' : 'Total'}</span>
-              <span className="text-[22px] font-black font-mono text-[#f56522]">฿{(posModal.product.price * (parseInt(posModal.qty) || 0)).toLocaleString()}</span>
+              <span className="text-[22px] font-black font-mono text-[#f56522]">฿{((posModal.product.priceRequisition ?? posModal.product.price ?? 0) * (parseInt(posModal.qty) || 0)).toLocaleString()}</span>
             </div>
             <button onClick={confirmPosModal}
               className="w-full bg-[#f56522] hover:bg-orange-600 py-4 rounded-[16px] font-black text-white text-[13px] uppercase tracking-widest shadow-md active:scale-95 flex items-center justify-center gap-2">

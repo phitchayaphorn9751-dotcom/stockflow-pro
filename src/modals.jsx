@@ -855,7 +855,7 @@ export const PosItemModal = ({ posItemModal, onClose, onUpdateQty, onSetQty, onC
 // ============================================
 // Add Product Modal
 // ============================================
-export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct }) => {
+export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct, processing }) => {
   const MAX_IMGS = 3;
   const thisBE = new Date().getFullYear() + 543;
   const yearOptions = [thisBE, thisBE - 1]; // ปีปัจจุบัน + ปีเก่า 1 ปี (setup ครั้งแรก)
@@ -914,7 +914,6 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct })
     if (results.length > 0) {
       setImages(prev => {
         const updated = [...prev, ...results].slice(0, MAX_IMGS);
-        console.log('Images after add:', updated.length);
         return updated;
       });
     }
@@ -926,7 +925,6 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct })
   const handleSubmit = (e) => {
     e.preventDefault();
     const b64List = images.map(i => i.b64);
-    console.log('Saving images count:', b64List.length);
     onSave(e, b64List);
   };
 
@@ -1006,14 +1004,10 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct })
               className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3 text-[13px] outline-none focus:border-[#f56522] transition-all text-slate-800 resize-none leading-relaxed"/>
           </div>
 
-          <div className={`grid ${isEdit ? 'grid-cols-2' : 'grid-cols-3'} gap-4`}>
+          <div className={`grid ${isEdit ? 'grid-cols-1' : 'grid-cols-2'} gap-4`}>
             <div className="space-y-2">
               <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'หน่วยนับ' : 'Unit'} <span className="text-rose-400">*</span></label>
               <input name="unit" required defaultValue={editProduct?.unit || ''} placeholder={lang === 'th' ? 'เช่น ชิ้น' : 'e.g. piece'} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] outline-none focus:border-[#f56522] transition-all text-slate-800" />
-            </div>
-            <div className="space-y-2">
-              <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ราคา/หน่วย (฿)' : 'Price/unit (฿)'} <span className="text-rose-400">*</span></label>
-              <input name="price" type="number" step="0.01" min="0" required defaultValue={editProduct?.price ?? ''} placeholder="0.00" className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
             </div>
             {!isEdit && (
             <div className="space-y-2">
@@ -1022,8 +1016,23 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct })
             </div>
             )}
           </div>
-          <button type="submit" className="w-full bg-slate-900 hover:bg-[#f56522] py-4 rounded-[16px] font-bold text-white text-[14px] transition-all mt-4 shadow-lg active:scale-95 flex items-center justify-center gap-2">
-            <Save size={18} /> {t.saveBtn}
+
+          {/* ราคา 2 แบบ — เบิก / ขาย */}
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ราคาเบิก (฿)' : 'Requisition price (฿)'} <span className="text-rose-400">*</span></label>
+              <input name="priceRequisition" type="number" step="0.01" min="0" required defaultValue={editProduct?.priceRequisition ?? editProduct?.price ?? ''} placeholder="0.00" className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
+            </div>
+            <div className="space-y-2">
+              <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'ราคาขาย (฿)' : 'Sale price (฿)'}</label>
+              <input name="priceSale" type="number" step="0.01" min="0" defaultValue={editProduct?.priceSale ?? editProduct?.price ?? ''} placeholder={lang === 'th' ? 'เว้นว่าง = เท่าราคาเบิก' : 'blank = same'} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-400 -mt-1">
+            {lang === 'th' ? '* ราคาเบิก = หักงบฝ่ายผู้เบิก · ราคาขาย = หักงบ PR ตอนขาย · ปี 68 กรอกราคาเดียวพอ (เว้นราคาขายว่างได้)' : '* Requisition price deducts dept budget; sale price deducts PR budget. Legacy may leave sale blank.'}
+          </p>
+          <button type="submit" disabled={processing} className="w-full bg-slate-900 hover:bg-[#f56522] disabled:opacity-50 disabled:hover:bg-slate-900 py-4 rounded-[16px] font-bold text-white text-[14px] transition-all mt-4 shadow-lg active:scale-95 flex items-center justify-center gap-2">
+            {processing ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />} {isEdit ? (lang === 'th' ? 'บันทึกการแก้ไข' : 'Save changes') : t.saveBtn}
           </button>
         </form>
       </div>
@@ -1043,7 +1052,7 @@ export const AddStockModal = ({ show, product, onClose, onSave, lang }) => {
   if (!show || !product) return null;
   const thisBE = new Date().getFullYear() + 543;
   const isLegacy = String(product.productYear || thisBE) !== String(thisBE);
-  const addedValue = (Number(qty) || 0) * (product.price || 0);
+  const addedValue = (Number(qty) || 0) * (product.priceRequisition ?? product.price ?? 0);
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[110] p-0 sm:p-6 animate-in fade-in">
@@ -1059,7 +1068,7 @@ export const AddStockModal = ({ show, product, onClose, onSave, lang }) => {
           </div>
           <div className="min-w-0">
             <p className="text-[14px] font-bold text-slate-800 truncate">{product.name}</p>
-            <p className="text-[11px] text-slate-400">{lang === 'th' ? 'คงเหลือ' : 'Stock'}: {product.stock || 0} {product.unit} · ฿{(product.price||0).toLocaleString()}/{product.unit}</p>
+            <p className="text-[11px] text-slate-400">{lang === 'th' ? 'คงเหลือ' : 'Stock'}: {product.stock || 0} {product.unit} · ฿{(product.priceRequisition ?? product.price ?? 0).toLocaleString()}/{product.unit}</p>
           </div>
         </div>
 

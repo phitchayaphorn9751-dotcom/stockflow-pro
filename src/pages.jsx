@@ -944,26 +944,54 @@ export const UserDashboard = ({
   const circumference = 2*Math.PI*38;
   const filled = (pct/100)*circumference;
 
-  // ── งบ admin (สินค้าเซ็ตเก่า) แยกตามปี — แสดงเฉพาะ PR ──
+  // ── งบ PR แยกตามปีผลิตสินค้า + breakdown เบิก/ขาย — เฉพาะ PR ──
   const isPR = deptId === 'pr';
-  const adminBudgetByYear = React.useMemo(() => {
+  const prBudgetByYear = React.useMemo(() => {
     if (!isPR) return [];
-    const batchRemaining = (batch) => (batch.items || []).reduce((sum, it) => {
-      const p = (products || []).find(prod => prod.id === it.productId);
-      const stk = p ? (p.stock || 0) : 0;
-      return sum + stk * (it.unitValue ?? 0);
-    }, 0);
+    const thisBE = new Date().getFullYear() + 543;
+    const getReqP  = (p) => Number(p?.priceRequisition ?? p?.price ?? 0);
+    const getSaleP = (p) => Number(p?.priceSale ?? p?.price ?? 0);
+    // map สินค้า → ปี + ราคา + สต็อก
+    const prodMap = {};
+    (products || []).forEach(p => { prodMap[p.id] = { year: String(p.productYear || thisBE), req: getReqP(p), sale: getSaleP(p), stock: p.stock || 0 }; });
+
     const byYear = {};
-    (adminBatches || []).forEach(b => {
-      const y = String(b.batchYear);
-      if (!byYear[y]) byYear[y] = { initial: 0, remaining: 0 };
-      byYear[y].initial += (b.initialValue || 0);
-      byYear[y].remaining += batchRemaining(b);
+    const ensure = (y) => (byYear[y] = byYear[y] || { year: y, requisitioned: 0, sold: 0, initial: 0 });
+
+    // งบตั้งต้น: มูลค่าผลิตทั้งหมดต่อปี = (stock คงเหลือ + ที่ใช้ไป) ประเมินจาก initial ทำยาก → ใช้ quota ของ PR ปีนั้นถ้ามี, ไม่งั้นใช้มูลค่าคงคลังปัจจุบัน
+    (products || []).forEach(p => {
+      const y = String(p.productYear || thisBE);
+      ensure(y).initial += getReqP(p) * (p.stock || 0); // มูลค่าคงเหลือเป็นฐาน (จะบวกที่ใช้ไปด้านล่าง)
     });
-    return Object.entries(byYear)
-      .map(([year, v]) => ({ year, ...v, used: v.initial - v.remaining }))
+
+    // ยอดเบิก: รวม item จาก requests ที่อนุมัติ/จ่ายแล้ว ตามปีของสินค้า (ราคาเบิก)
+    (requests || []).forEach(r => {
+      if (r.status !== 'APPROVED' && r.status !== 'DISPATCHED') return;
+      (r.items || []).forEach(it => {
+        const info = prodMap[it.productId];
+        const y = info ? info.year : String(thisBE);
+        ensure(y).requisitioned += (it.totalPrice ?? (it.price || 0) * (it.quantity || 0));
+      });
+    });
+
+    // ยอดขาย: รวม item จาก sales ตามปีของสินค้า (ราคาขาย)
+    (sales || []).forEach(s => {
+      (s.items || []).forEach(it => {
+        const info = prodMap[it.productId];
+        const y = info ? info.year : String(thisBE);
+        ensure(y).sold += (it.totalPrice ?? (it.price || 0) * (it.quantity || 0));
+      });
+    });
+
+    return Object.values(byYear)
+      .map(v => {
+        const used = v.requisitioned + v.sold;
+        const initial = v.initial + used; // คงเหลือ + ใช้ไป = ตั้งต้น
+        return { ...v, used, initial, remaining: Math.max(0, initial - used) };
+      })
+      .filter(v => v.initial > 0 || v.used > 0)
       .sort((a, b) => b.year.localeCompare(a.year));
-  }, [isPR, adminBatches, products]);
+  }, [isPR, products, requests, sales]);
 
   const monthlyChartData = React.useMemo(() => MONTHS_TH.map((label,midx) => {
     const actual = requests.filter(r => {
@@ -1051,31 +1079,45 @@ export const UserDashboard = ({
         </button>
       </div>
 
-      {/* งบ Admin (สินค้าเซ็ตเก่า) แยกตามปี — เฉพาะ PR */}
-      {isPR && adminBudgetByYear.length > 0 && (
+      {/* งบ PR แยกตามปี + breakdown เบิก/ขาย — เฉพาะ PR */}
+      {isPR && prBudgetByYear.length > 0 && (
         <div className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
           <div className="flex items-center gap-2 mb-4">
             <Layers size={16} className="text-[#f56522]" />
             <h3 className="text-[13px] font-black text-slate-800 uppercase tracking-widest">
-              {lang === 'th' ? 'งบ Admin (สินค้าเซ็ตเก่า)' : 'Admin Budget (Legacy)'}
+              {lang === 'th' ? 'งบ PR แยกตามปี (เบิก / ขาย)' : 'PR Budget by Year'}
             </h3>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {adminBudgetByYear.map(({ year, initial, remaining, used }) => {
-              const p = initial > 0 ? Math.min(100, (used / initial) * 100) : 0;
+            {prBudgetByYear.map(({ year, initial, remaining, used, requisitioned, sold }) => {
+              const thisBE = new Date().getFullYear() + 543;
+              const reqPct  = initial > 0 ? Math.min(100, (requisitioned / initial) * 100) : 0;
+              const soldPct = initial > 0 ? Math.min(100 - reqPct, (sold / initial) * 100) : 0;
               return (
                 <div key={year} className="bg-slate-50 rounded-[14px] p-3.5">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-[12px] font-black text-slate-700">{lang === 'th' ? `ปี ${year}` : year}</span>
+                    <span className="text-[12px] font-black text-slate-700">
+                      {lang === 'th' ? `ปี ${year}` : year}
+                      {Number(year) < thisBE && <span className="ml-1.5 text-[9px] font-bold text-[#f56522] bg-orange-50 px-1.5 py-0.5 rounded-full">admin</span>}
+                    </span>
                     <span className="text-[13px] font-black text-[#f56522] font-mono">฿{remaining.toLocaleString()}</span>
                   </div>
-                  <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
-                    <div className="h-full bg-[#f56522] transition-all" style={{ width: `${p}%` }} />
+                  {/* แถบรวม: ฟ้า=เบิก เขียว=ขาย */}
+                  <div className="h-2 bg-slate-200 rounded-full overflow-hidden flex mb-2">
+                    <div className="h-full bg-blue-500 transition-all" style={{ width: `${reqPct}%` }} />
+                    <div className="h-full bg-emerald-500 transition-all" style={{ width: `${soldPct}%` }} />
                   </div>
-                  <div className="flex justify-between mt-1.5 text-[9px] font-bold text-slate-400">
-                    <span>{lang === 'th' ? 'ใช้ไป' : 'Used'}: ฿{used.toLocaleString()}</span>
-                    <span>{lang === 'th' ? 'ตั้งต้น' : 'Initial'}: ฿{initial.toLocaleString()}</span>
+                  <div className="flex flex-col gap-1">
+                    <div className="flex justify-between items-center px-2 py-1 bg-blue-50 rounded-lg">
+                      <span className="text-[10px] font-bold text-blue-700">{lang === 'th' ? 'เบิกไป' : 'Requisitioned'}</span>
+                      <span className="text-[11px] font-black text-blue-700 font-mono">฿{requisitioned.toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between items-center px-2 py-1 bg-emerald-50 rounded-lg">
+                      <span className="text-[10px] font-bold text-emerald-700">{lang === 'th' ? 'ขายไป' : 'Sold'}</span>
+                      <span className="text-[11px] font-black text-emerald-700 font-mono">฿{sold.toLocaleString()}</span>
+                    </div>
                   </div>
+                  <p className="text-[9px] font-bold text-slate-400 text-center mt-1.5">{lang === 'th' ? 'ตั้งต้น' : 'Initial'} ฿{initial.toLocaleString()} · {lang === 'th' ? 'ใช้รวม' : 'used'} ฿{used.toLocaleString()}</p>
                 </div>
               );
             })}
@@ -1338,7 +1380,7 @@ export const Catalog = ({ products, cart, posSearch, setPosSearch, remainingBudg
           <p className="font-semibold text-[13px] text-slate-800 leading-snug line-clamp-2 mb-1">{p.name}</p>
           {p.description && <p className="text-[11px] text-slate-400 line-clamp-2 mb-2 leading-relaxed">{p.description}</p>}
           <div className="mt-auto flex items-end justify-between gap-1 pt-2 border-t border-slate-100">
-            <div><p className="text-[10px] text-slate-400 mb-0.5">{lang === 'th' ? 'ราคา/หน่วย' : 'Price/unit'}</p><p className="text-[14px] font-bold font-mono text-[#f56522]">฿{(p.price || 0).toLocaleString()}</p></div>
+            <div><p className="text-[10px] text-slate-400 mb-0.5">{lang === 'th' ? 'ราคาขาย' : 'Sale price'}</p><p className="text-[14px] font-bold font-mono text-[#f56522]">฿{(p.priceSale ?? p.price ?? 0).toLocaleString()}</p></div>
             <span className={`text-[10px] font-semibold px-2 py-1 rounded-lg shrink-0 ${isOut ? 'bg-rose-50 text-rose-500' : p.stock < 10 ? 'bg-orange-50 text-orange-500' : 'bg-emerald-50 text-emerald-600'}`}>
               {isOut ? (lang === 'th' ? 'หมด' : 'Out') : `${p.stock} ${p.unit}`}
             </span>
@@ -1507,7 +1549,10 @@ export const Inventory = ({ products, archivedProducts, requests, t, lang, onAdd
           {!isActive && <span className="absolute top-1.5 left-1.5 bg-slate-700 text-white text-[9px] font-black px-2 py-0.5 rounded-full">{lang === 'th' ? 'ปิดเบิก' : 'Hidden'}</span>}
         </div>
         <div><p className="font-bold text-[14px] text-slate-800 line-clamp-2 leading-snug">{p.name}</p>{p.productCode && <p className="text-[10px] font-mono text-slate-400 mt-0.5">{p.productCode}</p>}</div>
-        <p className="text-[13px] font-bold font-mono text-[#f56522]">฿{(p.price || 0).toLocaleString()}<span className="text-slate-400 font-semibold text-[11px] ml-1">/ {p.unit}</span></p>
+        <div className="flex flex-col gap-0.5">
+          <p className="text-[13px] font-bold font-mono text-[#f56522]">{lang === 'th' ? 'เบิก' : 'Req'} ฿{(p.priceRequisition ?? p.price ?? 0).toLocaleString()}<span className="text-slate-400 font-semibold text-[11px] ml-1">/ {p.unit}</span></p>
+          <p className="text-[11px] font-bold font-mono text-emerald-600">{lang === 'th' ? 'ขาย' : 'Sale'} ฿{(p.priceSale ?? p.price ?? 0).toLocaleString()}</p>
+        </div>
         <span className={`text-[11px] font-black px-3 py-1.5 rounded-lg border self-start ${stockBg} ${stockColor}`}>{p.stock === 0 ? (lang === 'th' ? 'หมดแล้ว' : 'Out of stock') : `${p.stock} ${p.unit} ${lang === 'th' ? 'คงเหลือ' : 'left'}`}</span>
 
         {/* ปุ่มจัดการ */}
