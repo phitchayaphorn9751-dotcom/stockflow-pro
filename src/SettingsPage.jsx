@@ -471,19 +471,22 @@ const fmtDT = (ts) => {
 };
 
 // สีและป้ายของการเคลื่อนไหวแต่ละแบบ
+// sign/effect บอกว่าตัวเลข "ทำอะไรกับ stock" — สำคัญเพราะของถูกตัดตอนส่งใบเบิก
+// ส่วนตอนจ่ายของ stock ไม่ขยับแล้ว (แค่ปล่อยของที่กันไว้) เลขเปล่าๆ จึงอ่านผิดง่าย
 const MOVE_META = {
-  IN:       { label: 'รับเข้า',      cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', sign: '+' },
-  ADJUST:   { label: 'ปรับด้วยมือ',  cls: 'bg-violet-50 text-violet-700 border-violet-200',    sign: '' },
-  HOLD:     { label: 'ส่งใบเบิก',    cls: 'bg-orange-50 text-orange-700 border-orange-200',    sign: '−' },
-  APPROVE:  { label: 'อนุมัติ',      cls: 'bg-slate-50 text-slate-500 border-slate-200',       sign: '' },
-  OUT:      { label: 'จ่ายของออก',   cls: 'bg-blue-50 text-blue-700 border-blue-200',          sign: '' },
-  SOLD:     { label: 'ขาย',          cls: 'bg-indigo-50 text-indigo-700 border-indigo-200',    sign: '−' },
-  RETURN:   { label: 'คืนสต๊อก',     cls: 'bg-teal-50 text-teal-700 border-teal-200',          sign: '+' },
+  IN:      { label: 'รับเข้า',     cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', sign: '+', tone: 'text-emerald-600', effect: 'สต๊อกเพิ่ม' },
+  ADJUST:  { label: 'ปรับด้วยมือ', cls: 'bg-violet-50 text-violet-700 border-violet-200',    sign: '±', tone: 'text-violet-600',  effect: 'แก้ตัวเลข' },
+  HOLD:    { label: 'ส่งใบเบิก',   cls: 'bg-orange-50 text-orange-700 border-orange-200',    sign: '−', tone: 'text-orange-600',  effect: 'สต๊อกลด' },
+  APPROVE: { label: 'อนุมัติ',     cls: 'bg-slate-50 text-slate-500 border-slate-200',       sign: '',  tone: 'text-slate-400',   effect: 'ไม่แตะสต๊อก' },
+  OUT:     { label: 'จ่ายของออก',  cls: 'bg-blue-50 text-blue-700 border-blue-200',          sign: '',  tone: 'text-blue-600',    effect: 'ส่งมอบ · สต๊อกไม่ขยับ' },
+  SOLD:    { label: 'ขาย',         cls: 'bg-indigo-50 text-indigo-700 border-indigo-200',    sign: '−', tone: 'text-indigo-600',  effect: 'สต๊อกลด' },
+  RETURN:  { label: 'คืนสต๊อก',    cls: 'bg-teal-50 text-teal-700 border-teal-200',          sign: '+', tone: 'text-teal-600',    effect: 'สต๊อกเพิ่ม' },
 };
 
 // แถวไทม์ไลน์หนึ่งการเคลื่อนไหว
 const MoveRow = ({ m }) => {
   const meta = MOVE_META[m.type] || MOVE_META.APPROVE;
+  const sign = meta.sign === '±' ? (m.qty >= 0 ? '+' : '−') : meta.sign;
   return (
     <div className="flex items-start gap-3 py-2 border-b border-slate-50 last:border-0">
       <span className={`shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-black ${meta.cls}`}>{meta.label}</span>
@@ -494,11 +497,30 @@ const MoveRow = ({ m }) => {
         </p>
       </div>
       {m.qty != null && (
-        <span className="shrink-0 font-mono font-black text-[13px] text-slate-700">{meta.sign}{Math.abs(m.qty)}</span>
+        <div className="shrink-0 text-right">
+          <span className={`font-mono font-black text-[13px] ${meta.tone}`}>{sign}{Math.abs(m.qty)}</span>
+          <p className="text-[9px] font-bold text-slate-400 whitespace-nowrap">{meta.effect}</p>
+        </div>
       )}
     </div>
   );
 };
+
+// คำอธิบายว่าเลขในไทม์ไลน์อ่านยังไง
+const MoveLegend = () => (
+  <div className="bg-white border border-slate-200 rounded-[12px] px-3 py-2.5 mb-2">
+    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">อ่านตัวเลขยังไง</p>
+    <div className="grid sm:grid-cols-3 gap-x-4 gap-y-1 text-[11px] text-slate-600">
+      <p><span className="font-mono font-black text-orange-600">−</span> สต๊อกลดจริง <span className="text-slate-400">(ส่งใบเบิก · ขาย)</span></p>
+      <p><span className="font-mono font-black text-teal-600">+</span> สต๊อกเพิ่มจริง <span className="text-slate-400">(คืนของ · รับเข้า)</span></p>
+      <p><span className="font-mono font-black text-blue-600">ไม่มีเครื่องหมาย</span> ส่งมอบของ สต๊อกไม่ขยับ</p>
+    </div>
+    <p className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">
+      ระบบตัดสต๊อก<strong>ตั้งแต่ตอนส่งใบเบิก</strong> ไม่ใช่ตอนจ่ายของ —
+      ขั้น “จ่ายของออก” จึงเป็นแค่การส่งของให้ผู้เบิกและปล่อยของที่กันไว้ ตัวเลขคงเหลือไม่เปลี่ยนอีก
+    </p>
+  </div>
+);
 
 const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHistory = [], archivedProducts = [] }) => {
   const price = (p) => Number(p?.priceRequisition ?? p?.price ?? 0);
@@ -794,9 +816,10 @@ const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHi
                         <p className="text-[12px] text-slate-400">ยังไม่มีการเคลื่อนไหว</p>
                       ) : (
                         <>
-                          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
+                          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
                             ไทม์ไลน์ — ใหม่ไปเก่า ({e.moves.length} รายการ)
                           </p>
+                          <MoveLegend />
                           {e.moves.map((m, i) => <MoveRow key={i} m={m} />)}
                         </>
                       )}
