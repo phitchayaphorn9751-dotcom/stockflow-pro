@@ -506,6 +506,100 @@ const MoveRow = ({ m }) => {
   );
 };
 
+// ผลการไล่ย้อน "กันไว้" — ชี้ว่าตัวเลขเริ่มเพี้ยนตรงไหนและน่าจะเพราะอะไร
+const ReplayPanel = ({ e }) => {
+  const diff = e.reserved - e.open;
+  if (diff === 0 && e.clampLoss === 0) return null;
+
+  // วินิจฉัยจากทิศทางของส่วนต่าง — แต่ละทิศมาจากบั๊กคนละตัว
+  let verdict, why;
+  if (e.clampLoss !== 0) {
+    verdict = `มีจังหวะที่ค่า "กันไว้" จะติดลบ ระบบเลยปัดเป็น 0 — ข้อมูลหายไป ${Math.abs(e.clampLoss)}`;
+    why = 'แปลว่ามีการจ่ายของหรือคืนของมากกว่าที่เคยกันไว้ ดูแถวที่ไฮไลต์ด้านล่าง';
+  } else if (diff < 0) {
+    verdict = `ใบเบิกที่ค้างอยู่ขอไว้มากกว่าที่ระบบหักสต๊อกจริง ${Math.abs(diff)}`;
+    why = 'เกิดจากการเพิ่มจำนวนในใบเบิกหลังส่งใบแล้ว โดยระบบไม่ได้ไปหักสต๊อกตาม (บั๊กเดิมของขั้นตอนอนุมัติ) — ของจำนวนนี้ถูกรับปากไว้ทั้งที่ไม่เคยถูกกันไว้จริง';
+  } else {
+    verdict = `ระบบกันของไว้มากกว่าใบเบิกที่ค้างอยู่ ${diff}`;
+    why = 'เกิดจากการลดจำนวนในใบเบิกหลังส่งใบ หรือแก้จำนวนตอนจ่ายของ โดยไม่ได้ปล่อยของที่กันไว้คืน — ของจำนวนนี้ถูกล็อกค้างไว้เฉยๆ';
+  }
+
+  return (
+    <div className="bg-white border-2 border-rose-200 rounded-[14px] p-3.5 mb-3">
+      <p className="text-[11px] font-black text-rose-700 uppercase tracking-widest mb-2">ผลการไล่ย้อน</p>
+
+      <div className="grid sm:grid-cols-3 gap-2 mb-3">
+        {[
+          { k: 'ไล่ย้อนจากทุกรายการแล้วควรเป็น', v: e.replayEnd },
+          { k: 'ใบเบิกที่ค้างอยู่ขอไว้รวม', v: e.open },
+          { k: 'ค่าจริงในระบบตอนนี้', v: e.reserved },
+        ].map(c => (
+          <div key={c.k} className="bg-slate-50 rounded-[10px] px-3 py-2">
+            <p className="text-[9px] font-bold text-slate-400 leading-tight">{c.k}</p>
+            <p className="text-[17px] font-black font-mono text-slate-800">{c.v}</p>
+          </div>
+        ))}
+      </div>
+
+      <p className="text-[12px] font-black text-rose-700">{verdict}</p>
+      <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">{why}</p>
+
+      {e.openOrders.length > 0 && (
+        <div className="mt-3 pt-3 border-t border-slate-100">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+            ใบที่ค้างอยู่ตอนนี้ {e.openOrders.length === 1 ? '(ใบเดียว — ส่วนต่างอยู่ที่ใบนี้แน่นอน)' : '(ส่วนต่างอยู่ในใบใดใบหนึ่งเหล่านี้)'}
+          </p>
+          {e.openOrders.map(o => (
+            <div key={o.id} className="flex items-start gap-2 py-1">
+              <span className="font-mono font-black text-[13px] text-orange-600 shrink-0">×{o.qty}</span>
+              <div className="min-w-0">
+                <p className="text-[12px] text-slate-700">{o.who} · {o.status === 'pending' ? 'รออนุมัติ' : 'อนุมัติแล้ว'} · {fmtDT(o.ts)}</p>
+                {o.marks.length > 0
+                  ? <p className="text-[10px] text-violet-600 font-bold">ร่องรอย: {o.marks.join(' · ')}</p>
+                  : <p className="text-[10px] text-slate-400">ไม่มีร่องรอยการแก้ไขบันทึกไว้ (ระบบเดิมไม่ได้บันทึกทุกครั้ง)</p>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {e.replay.length > 0 && (
+        <details className="mt-3">
+          <summary className="text-[11px] font-black text-slate-500 cursor-pointer select-none">
+            ดูการไล่ย้อนทีละจังหวะ ({e.replay.length} จังหวะ)
+          </summary>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full text-[11px]">
+              <thead>
+                <tr className="text-slate-400 border-b border-slate-100">
+                  <th className="text-left  py-1.5 pr-2 font-black uppercase text-[9px]">จังหวะ</th>
+                  <th className="text-left  py-1.5 pr-2 font-black uppercase text-[9px]">เมื่อ</th>
+                  <th className="text-right py-1.5 pr-2 font-black uppercase text-[9px]">ผลต่อกันไว้</th>
+                  <th className="text-right py-1.5 font-black uppercase text-[9px]">กันไว้สะสม</th>
+                </tr>
+              </thead>
+              <tbody>
+                {e.replay.map((s, i) => (
+                  <tr key={i} className={`border-b border-slate-50 ${s.lost ? 'bg-rose-50' : ''}`}>
+                    <td className="py-1.5 pr-2 text-slate-600">{(MOVE_META[s.type] || {}).label}</td>
+                    <td className="py-1.5 pr-2 text-slate-400 whitespace-nowrap">{fmtDT(s.ts)}</td>
+                    <td className={`py-1.5 pr-2 text-right font-mono font-bold ${s.delta > 0 ? 'text-orange-600' : 'text-blue-600'}`}>
+                      {s.delta > 0 ? '+' : ''}{s.delta}
+                    </td>
+                    <td className="py-1.5 text-right font-mono font-black text-slate-800">
+                      {s.running}{s.lost ? <span className="text-rose-500 font-bold"> (ปัดขึ้นจาก {s.running - s.lost})</span> : ''}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </div>
+  );
+};
+
 // คำอธิบายว่าเลขในไทม์ไลน์อ่านยังไง
 const MoveLegend = () => (
   <div className="bg-white border border-slate-200 rounded-[12px] px-3 py-2.5 mb-2">
@@ -567,13 +661,13 @@ const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHi
         id: p.id, name: p.name, unit: p.unit || '', archived: p._archived,
         stock: p.stock || 0, reserved: p.stockReserved || 0,
         dispatched: 0, sold: 0, returned: 0, open: 0,
-        moves: [],
+        moves: [], openOrders: [],
       };
     });
     // สินค้าที่ถูกลบทิ้งไปแล้วแต่ยังมีชื่อค้างในใบเบิก — ยังต้องแสดง ไม่งั้นยอดหาย
     const ensure = (id, name) => (map[id] = map[id] || {
       id, name: name || '(ไม่พบสินค้า)', unit: '', archived: true, missing: true,
-      stock: 0, reserved: 0, dispatched: 0, sold: 0, returned: 0, open: 0, moves: [],
+      stock: 0, reserved: 0, dispatched: 0, sold: 0, returned: 0, open: 0, moves: [], openOrders: [],
     });
 
     requests.forEach(r => {
@@ -584,6 +678,20 @@ const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHi
 
         // ทุกใบเบิกตัดสต๊อกตั้งแต่ตอนส่ง
         e.moves.push({ type: 'HOLD', ts: r.timestamp, qty: q, detail: `${who} ส่งใบเบิก — ตัดสต๊อกและกันของไว้` });
+
+        // ใบที่ยังไม่จบ — เก็บร่องรอยว่าเคยถูกแก้ไหม ไว้ชี้ตัวต้นเหตุตอนตัวเลขไม่ตรง
+        if (r.status === 'pending' || r.status === 'APPROVED') {
+          e.openOrders.push({
+            id: r.id, who, qty: q, status: r.status, ts: r.timestamp,
+            marks: [
+              r.adminNote && `หมายเหตุแอดมิน: ${r.adminNote}`,
+              r.dispatchNote && `หมายเหตุตอนแก้: ${r.dispatchNote}`,
+              r.editedBy && `แก้โดย ${r.editedBy}`,
+              r.resubmittedAt && 'เคยถูกปฏิเสธแล้วส่งใหม่',
+              r.approvedBy && `อนุมัติโดย ${r.approvedBy}`,
+            ].filter(Boolean),
+          });
+        }
 
         if (r.status === 'DISPATCHED') {
           e.dispatched += q;
@@ -626,13 +734,40 @@ const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHi
       });
     });
 
-    return Object.values(map).map(e => ({
-      ...e,
-      // ตั้งต้น = ของที่ยังอยู่ + ของที่ออกไปแล้ว (ของที่คืนกลับมาอยู่ใน stock แล้ว ไม่บวกซ้ำ)
-      opening: e.stock + e.reserved + e.dispatched + e.sold,
-      ok: e.reserved === e.open,
-      moves: e.moves.sort((a, b) => (b.ts?.seconds || 0) - (a.ts?.seconds || 0)),
-    })).sort((a, b) => (b.dispatched + b.sold) - (a.dispatched + a.sold) || a.name.localeCompare(b.name));
+    return Object.values(map).map(e => {
+      // ── ไล่ย้อน "กันไว้" จาก 0 ตามลำดับเวลา ──
+      // มี 3 อย่างเท่านั้นที่ขยับค่านี้: ส่งใบเบิก (+) · จ่ายของ (−) · ปฏิเสธ/ยกเลิก (−)
+      // เอาผลลัพธ์ไปเทียบกับค่าจริงใน Firestore เพื่อดูว่าเพี้ยนตั้งแต่จังหวะไหน
+      // ใบเก่าที่ไม่มี dispatchedAt จะใช้วันที่ส่งใบเป็นวันจ่ายของ → เวลาชนกัน
+      // ต้องบังคับให้ "ส่งใบเบิก" มาก่อนเสมอ ไม่งั้นจะดูเหมือนจ่ายของก่อนกันของไว้
+      const rank = { HOLD: 0, OUT: 1, RETURN: 1 };
+      const steps = e.moves
+        .filter(m => ['HOLD', 'OUT', 'RETURN'].includes(m.type))
+        .slice().sort((a, b) =>
+          (a.ts?.seconds || 0) - (b.ts?.seconds || 0) || rank[a.type] - rank[b.type]);
+      let run = 0, clampLoss = 0;
+      const replay = steps.map(m => {
+        const delta = m.type === 'HOLD' ? (m.qty || 0) : -(m.qty || 0);
+        const raw = run + delta;
+        // โค้ดเดิมใช้ Math.max(0, ...) — ถ้าค่าจะติดลบ ส่วนที่หายไปคือข้อมูลที่ถูกกลืน
+        const clamped = Math.max(0, raw);
+        const lost = clamped - raw;
+        clampLoss += lost;
+        run = clamped;
+        return { ...m, delta, running: run, lost };
+      });
+
+      return {
+        ...e,
+        opening: e.stock + e.reserved + e.dispatched + e.sold,
+        ok: e.reserved === e.open,
+        replay,
+        replayEnd: run,        // ค่าที่ควรได้ถ้าทุกการเคลื่อนไหวถูกบันทึกครบ
+        clampLoss,             // จำนวนที่หายเพราะถูกปัดเป็น 0
+        unexplained: e.reserved - run, // ต่างจากที่ไล่ย้อนได้ = มีอะไรเกิดขึ้นนอกไทม์ไลน์
+        moves: e.moves.sort((a, b) => (b.ts?.seconds || 0) - (a.ts?.seconds || 0)),
+      };
+    }).sort((a, b) => (b.dispatched + b.sold) - (a.dispatched + a.sold) || a.name.localeCompare(b.name));
   }, [products, archivedProducts, requests, sales, budgetHistory]);
 
   const [openRow, setOpenRow] = React.useState(null);
@@ -816,6 +951,7 @@ const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHi
                         <p className="text-[12px] text-slate-400">ยังไม่มีการเคลื่อนไหว</p>
                       ) : (
                         <>
+                          <ReplayPanel e={e} />
                           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
                             ไทม์ไลน์ — ใหม่ไปเก่า ({e.moves.length} รายการ)
                           </p>
