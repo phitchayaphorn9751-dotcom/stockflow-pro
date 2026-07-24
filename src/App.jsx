@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 
 // Config & utils
 import { translations, APP_ID, EMAILJS_TEMPLATE_ADMIN, EMAILJS_TEMPLATE_USER, sendEmail } from './config';
-import { buildCSV, printOrder, printReport, DEFAULT_FISCAL_START_MONTH, getFiscalStartMonth, getFiscalYear, isInFiscalYear, findProductBatch, getBatchRemainingValue, getAdminBudgetByYear, getAdminInitialByYear } from './utils';
+import { buildCSV, printOrder, printReport, DEFAULT_FISCAL_START_MONTH, getFiscalStartMonth, getFiscalYear, sumRequests, COMMITTED_STATUSES, findProductBatch, getBatchRemainingValue, getAdminBudgetByYear, getAdminInitialByYear } from './utils';
 
 // Hooks
 import { useUI, useFirebase, useAppData } from './hooks';
@@ -304,16 +304,11 @@ const App = () => {
   // ============================================
   // Computed values
   // ============================================
+  // ใช้ไป = จ่ายของแล้ว (DISPATCHED) ในปีงบปัจจุบันเท่านั้น — sumRequests คือค่ากลางของทั้งระบบ
   const deptSpentThisMonth = useMemo(() => {
     const spent = {};
-    Object.keys(departments).forEach(id => spent[id] = 0);
-    requests.forEach(r => {
-      // ใช้ไป = จ่ายของแล้ว (DISPATCHED) เท่านั้น
-      if (r.status === 'DISPATCHED' && r.dept && r.timestamp?.seconds) {
-        if (isInFiscalYear(r.timestamp, currentYearKey, fiscalStartMonth) && spent[r.dept] !== undefined) {
-          spent[r.dept] += (r.totalPrice || 0);
-        }
-      }
+    Object.keys(departments).forEach(id => {
+      spent[id] = sumRequests(requests, { dept: id, yearKey: currentYearKey, fsm: fiscalStartMonth });
     });
     return spent;
   }, [requests, departments, currentYearKey, fiscalStartMonth]);
@@ -497,61 +492,35 @@ const App = () => {
       `</tr>`
     ).join('\n');
 
-  // ── สร้างเซ็ตสินค้าเก่าของ admin + ตีมูลค่า ──
-  // items: [{ productId, productName, qty, unitValue, lineValue }]
-  const handleCreateAdminBatch = async ({ name, batchYear, items }) => {
-    try {
-      if (!name || !batchYear || !items || items.length === 0) {
-        showToast(lang === 'th' ? 'กรุณากรอกข้อมูลให้ครบ' : 'Please fill all fields', 'error');
-        return;
-      }
-      const initialValue = items.reduce((s, it) => s + (it.lineValue || 0), 0);
-      // สร้าง batch document
-      const batchRef = await addDoc(
-        collection(db, 'artifacts', APP_ID, 'public', 'data', 'adminBatches'),
-        {
-          name,
-          batchYear: String(batchYear),
-          initialValue,
-          remainingValue: initialValue, // เก็บไว้เป็น snapshot ทุนเริ่มต้น (ค่าจริงคำนวณสดจากสต๊อก)
-          items,
-          status: 'active',
-          createdAt: serverTimestamp(),
-          createdBy: userData?.name || 'Admin',
-        }
-      );
-      // ผูก batch เข้ากับสินค้าแต่ละชิ้น + บวกสต๊อกเข้าระบบ
-      for (const it of items) {
-        const pRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', it.productId);
-        const pSnap = await getDoc(pRef);
-        const curStock = pSnap.exists() ? (pSnap.data().stock || 0) : 0;
-        await updateDoc(pRef, {
-          adminBatchId: batchRef.id,
-          adminBatchYear: String(batchYear),
-          stock: curStock + (it.qty || 0), // นำสต๊อกเซ็ตเก่าเข้าระบบ
-        });
-      }
-      showToast(
-        lang === 'th'
-          ? `สร้างเซ็ต "${name}" (ปี ${batchYear}) มูลค่า ฿${initialValue.toLocaleString()} สำเร็จ`
-          : `Batch "${name}" created!`,
-        'success'
-      );
-    } catch (e) { showToast(e.message, 'error'); }
-  };
-
   // ── บันทึกการขาย ──
   const handleSaveSale = async ({ buyerName, items, totalAmount, totalQty, note, category, soldBy }) => {
     try {
-      const enrichedItems = []; // เก็บ trace ว่า item ไหนตัดงบ admin เซ็ตใด ปีใด
+      // ── รอบที่ 1: อ่านของจริงและตรวจสต๊อกให้ครบก่อน ยังไม่เขียนอะไรทั้งนั้น ──
+      // เดิมตรวจไปตัดไปแบบ clamp เป็น 0 เงียบๆ → ขายเกินสต๊อกได้เมื่อเปิดหลายเครื่องพร้อมกัน
+      const stockPlan = [];
       for (const item of items) {
         const pRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', item.productId);
         const pSnap = await getDoc(pRef);
+        if (!pSnap.exists()) { stockPlan.push({ item, pRef, pData: null }); continue; }
+        const pData = pSnap.data();
+        const currentStock = pData.stock || 0;
+        if (currentStock < item.quantity) {
+          throw new Error(
+            lang === 'th'
+              ? `สินค้า ${item.productName} มีสต๊อกไม่พอ (เหลือ ${currentStock})`
+              : `${item.productName}: only ${currentStock} left`
+          );
+        }
+        stockPlan.push({ item, pRef, pData, currentStock });
+      }
+
+      // ── รอบที่ 2: ตัดสต๊อกจริง ──
+      const enrichedItems = []; // เก็บ trace ว่า item ไหนตัดงบ admin เซ็ตใด ปีใด
+      const batchDeducted = {}; // {batchId: มูลค่าที่ตัดไปแล้วในรอบนี้} — กันคิดซ้ำเมื่อขายหลายชิ้นจากเซ็ตเดียว
+      for (const { item, pRef, pData, currentStock } of stockPlan) {
         let batchTrace = {};
-        if (pSnap.exists()) {
-          const pData = pSnap.data();
-          const currentStock = pData.stock || 0;
-          await updateDoc(pRef, { stock: Math.max(0, currentStock - item.quantity) });
+        if (pData) {
+          await updateDoc(pRef, { stock: currentStock - item.quantity });
 
           // ── ตัดงบ admin (ขาย = ตัดแค่งบ admin เท่านั้น) ──
           // งบเป็น derived จากสต๊อก การตัดสต๊อกข้างบนลดงบ admin อัตโนมัติแล้ว
@@ -559,7 +528,11 @@ const App = () => {
           const batch = findProductBatch(adminBatches, { ...pData, id: item.productId });
           if (batch) {
             batchTrace = { adminBatchId: batch.id, adminBatchYear: batch.batchYear };
-            const remainAfter = getBatchRemainingValue(batch, products) - ((item.unitValue ?? pData.price ?? 0) * item.quantity);
+            // ใช้ราคาตีมูลค่าของเซ็ต (unitValue) ไม่ใช่ราคาขาย — งบ admin คิดจากมูลค่าที่ตีไว้ตอนนำเข้า
+            const batchItem = (batch.items || []).find(it => it.productId === item.productId);
+            const unitValue = batchItem?.unitValue ?? pData.priceRequisition ?? pData.price ?? 0;
+            batchDeducted[batch.id] = (batchDeducted[batch.id] || 0) + unitValue * item.quantity;
+            const remainAfter = getBatchRemainingValue(batch, products) - batchDeducted[batch.id];
             if (remainAfter <= 0) {
               await updateDoc(
                 firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'adminBatches', batch.id),
@@ -599,36 +572,51 @@ const App = () => {
     finally { setProcessing(false); }
   };
 
-  const handleSavePendingEdit = async (order, editedItems, note) => {
-    try {
-      const finalItems = editedItems || order.items;
-      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id), {
-        items: finalItems,
-        totalItems: finalItems.reduce((s, i) => s + i.quantity, 0),
-        totalPrice: finalItems.reduce((s, i) => s + (i.totalPrice || 0), 0),
-        adminNote: note || '',
-        editedBy: userData?.name || 'Admin',
-      });
-      const requesterEmail = order.requesterEmail || allUsers.find(u => u.uid === order.requesterId)?.email;
-      if (requesterEmail && note) {
-        sendEmail(EMAILJS_TEMPLATE_USER, {
-          to_email: requesterEmail, to_name: order.requesterName,
-          requester_name: order.requesterName,
-          dept_name: departments[order.dept]?.name || order.dept,
-          items_list: finalItems.map(i => `${i.productName} ×${i.quantity}`).join('\n'),
-          items_rows: buildItemsRows(finalItems),
-          total_qty: finalItems.reduce((s, i) => s + (i.quantity || 0), 0).toString(),
-          total_price: finalItems.reduce((s, i) => s + (i.totalPrice || 0), 0).toLocaleString(),
-          request_date: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' }),
-          approved_by: userData?.name || 'Admin',
-          status_text: `Admin แก้ไขจำนวนสินค้า 📝${note ? ` — หมายเหตุ: ${note}` : ''}`,
-          status_icon: '📝',
-          app_url: window.location.href,
-        });
+  // ============================================
+  // ปรับสต๊อกจาก "รายการเดิม → รายการใหม่" — ที่เดียวสำหรับทุก flow
+  // --------------------------------------------
+  // stock          = ของที่เหลือให้เบิก/ขายได้ (หักออกตั้งแต่ตอนส่งใบเบิก)
+  // stockReserved  = ของที่กันไว้ให้ใบเบิกที่ยังไม่ได้จ่าย
+  //
+  // release=false → ของยังถูกจองอยู่ (ส่งใบเบิก / อนุมัติ / ส่งใหม่)
+  // release=true  → ปล่อยจองทั้งหมด (จ่ายของ / ปฏิเสธ / ยกเลิก)
+  //
+  // เดิมโค้ดส่วนนี้กระจายอยู่ 5 ที่และคำนวณไม่ตรงกัน ทำให้ของหายจากระบบเมื่อ
+  // admin แก้จำนวนแล้วอนุมัติ (สต๊อกไม่ขยับ) และ stockReserved ค้างเมื่อแก้ตอนจ่ายของ
+  // ============================================
+  const applyStockChange = async (oldItems = [], newItems = [], { release = false } = {}) => {
+    const sumQty = (items, pid) =>
+      items.filter(i => i.productId === pid).reduce((s, i) => s + (i.quantity || 0), 0);
+    const ids = [...new Set([...oldItems, ...newItems].map(i => i.productId))];
+
+    // รอบที่ 1: คิดค่าใหม่ทั้งหมดและตรวจว่าสต๊อกไม่ติดลบ ก่อนเขียนอะไรลง Firestore
+    const writes = [];
+    for (const pid of ids) {
+      const product = products.find(p => p.id === pid);
+      if (!product) continue;
+      const oldQty = sumQty(oldItems, pid);
+      const newQty = sumQty(newItems, pid);
+      const stock = (product.stock || 0) - (newQty - oldQty);
+      if (stock < 0) {
+        throw new Error(
+          lang === 'th'
+            ? `สินค้า ${product.name} มีสต๊อกไม่พอ (เหลือ ${product.stock || 0})`
+            : `${product.name}: only ${product.stock || 0} left`
+        );
       }
-      setViewOrderDetails(null);
-      showToast(lang === 'th' ? 'บันทึกการแก้ไขเรียบร้อย' : 'Saved!', 'success');
-    } catch (e) { showToast(e.message, 'error'); }
+      writes.push({
+        pid,
+        stock,
+        stockReserved: Math.max(0, (product.stockReserved || 0) - oldQty + (release ? 0 : newQty)),
+      });
+    }
+
+    // รอบที่ 2: เขียนจริง
+    for (const w of writes) {
+      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', w.pid), {
+        stock: w.stock, stockReserved: w.stockReserved,
+      });
+    }
   };
 
   const handleApprove = async (order) => {
@@ -640,6 +628,9 @@ const App = () => {
         ...(order.dispatchNote ? { adminNote: order.dispatchNote } : {}),
       };
       if (order._editedItems) {
+        // แก้จำนวนตอนอนุมัติ → ต้องคืน/ตัดสต๊อกตามส่วนต่างด้วย ไม่งั้นของค้างในระบบถาวร
+        const originalItems = requests.find(r => r.id === order.id)?.items || [];
+        await applyStockChange(originalItems, order._editedItems);
         updateData.items = order._editedItems;
         updateData.totalItems = order._editedItems.reduce((s, i) => s + i.quantity, 0);
         updateData.totalPrice = order._editedItems.reduce((s, i) => s + (i.totalPrice || 0), 0);
@@ -677,36 +668,8 @@ const App = () => {
     try {
       const finalItems = order.items || [];
       const originalItems = requests.find(r => r.id === order.id)?.items || [];
-      for (const finalItem of finalItems) {
-        const origItem = originalItems.find(i => i.productId === finalItem.productId);
-        const origQty = origItem?.quantity || 0;
-        const diff = finalItem.quantity - origQty;
-        const product = products.find(p => p.id === finalItem.productId);
-        if (product) {
-          if (diff !== 0) {
-            await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', finalItem.productId), {
-              stock: product.stock - diff,
-              stockReserved: Math.max(0, (product.stockReserved || 0) - origQty + finalItem.quantity),
-            });
-          } else {
-            await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', finalItem.productId), {
-              stockReserved: Math.max(0, (product.stockReserved || 0) - origQty),
-            });
-          }
-        }
-      }
-      for (const origItem of originalItems) {
-        const stillInFinal = finalItems.find(i => i.productId === origItem.productId);
-        if (!stillInFinal) {
-          const product = products.find(p => p.id === origItem.productId);
-          if (product) {
-            await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', origItem.productId), {
-              stock: product.stock + origItem.quantity,
-              stockReserved: Math.max(0, (product.stockReserved || 0) - origItem.quantity),
-            });
-          }
-        }
-      }
+      // จ่ายของ = ปรับสต๊อกตามส่วนต่าง + ปล่อยของที่จองไว้ทั้งหมด (รวมรายการที่ถูกตัดออก)
+      await applyStockChange(originalItems, finalItems, { release: true });
       const updateData = {
         status: 'DISPATCHED',
         dispatchedBy: userData?.name || 'Admin',
@@ -756,19 +719,17 @@ const App = () => {
     try {
       const order = requests.find(r => r.id === orderId);
       if (!order) return;
+      // ยังไม่จ่ายของ → คืนของเข้าคลังทั้งหมดและปล่อยจอง
       if (order.status !== 'DISPATCHED') {
-        for (const item of (order.items || [])) {
-          const product = products.find(p => p.id === item.productId);
-          if (product) {
-            await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', item.productId), {
-              stock: product.stock + item.quantity,
-              stockReserved: Math.max(0, (product.stockReserved || 0) - item.quantity),
-            });
-          }
-        }
+        await applyStockChange(order.items || [], [], { release: true });
       }
       await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', orderId), {
-        status: newStatus, ...(reason ? { rejectReason: reason, rejectedBy: userData?.name || 'Admin' } : {})
+        status: newStatus,
+        // บันทึกวันที่คืนของ — เดิมไม่เคยเก็บ ทำให้ไล่ไทม์ไลน์สต๊อกย้อนหลังไม่ได้
+        ...(newStatus === 'rejected'
+          ? { rejectedAt: serverTimestamp() }
+          : { canceledAt: serverTimestamp(), canceledBy: userData?.name || 'Admin' }),
+        ...(reason ? { rejectReason: reason, rejectedBy: userData?.name || 'Admin' } : {})
       });
       setViewOrderDetails(null);
       setRejectModal({ open: false, orderId: null });
@@ -886,29 +847,45 @@ const App = () => {
     } catch (e) { showToast(e.message, 'error'); }
   };
   const handleResubmit = async (orderId, editedItems) => {
+    // ปิดรับใบเบิกแล้วต้องส่งใหม่ไม่ได้เหมือนกัน — เดิมช่องนี้ไม่ได้เช็ค เลยเป็นทางลัดทะลุเข้ามา
+    if (reqClosed) {
+      showToast(
+        lang === 'th' ? 'ขณะนี้ปิดรับใบเบิก (นอกช่วงเปิดเบิกตามวงจรปีงบ)' : 'Requisition is currently closed.',
+        'error'
+      );
+      return;
+    }
     setProcessing(true);
     try {
       const order = requests.find(r => r.id === orderId);
       if (!order) return;
-      // คืน stock ของ order เดิม (ไม่ได้ตัดตอน reject แต่ตัดตอน submit เดิม)
-      // สร้าง request ใหม่จาก items ที่แก้แล้ว
+      // สต๊อกของใบเดิมถูกคืนไปแล้วตอนถูกปฏิเสธ (doRejectOrCancel) → ตรงนี้ตัดใหม่ตามจำนวนที่แก้
+      // ตรวจให้ครบทุกรายการก่อน แล้วค่อยตัดทีเดียว
       const orderItems = [];
       for (const item of editedItems) {
         const p = products.find(prod => prod.id === item.productId);
         if (!p) continue;
-        if (p.stock < item.quantity) throw new Error(`สินค้า ${item.productName} มีสต๊อกไม่พอ`);
+        if (p.stock < item.quantity) throw new Error(`สินค้า ${item.productName} มีสต๊อกไม่พอ (เหลือ ${p.stock})`);
         orderItems.push({ ...item, totalPrice: item.price * item.quantity });
-        await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', item.productId), {
-          stock: p.stock - item.quantity,
-          stockReserved: (p.stockReserved || 0) + item.quantity,
-        });
       }
+      await applyStockChange([], orderItems);
+      // คิดธง "เกินงบ" ใหม่จากจำนวนที่แก้แล้ว (เดิมค้างค่าเดิมจากตอนส่งครั้งแรก)
+      // ไม่นับใบนี้ซ้ำ เพราะตอนนี้สถานะยังเป็น rejected จึงไม่อยู่ใน COMMITTED_STATUSES
+      const newTotal = orderItems.reduce((s, i) => s + i.totalPrice, 0);
+      const reQuota = yearlyQuotas[`${order.dept}_${currentYearKey}`]?.quota ?? departments[order.dept]?.quota ?? 0;
+      const reSpent = sumRequests(requests, {
+        dept: order.dept, yearKey: currentYearKey, fsm: fiscalStartMonth, statuses: COMMITTED_STATUSES,
+      });
+      const reOver = reQuota > 0 ? Math.max(0, (reSpent + newTotal) - reQuota) : 0;
+
       // อัพเดต order เดิมเป็น pending ใหม่
       await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', orderId), {
         status: 'pending',
         items: orderItems,
         totalItems: orderItems.reduce((s, i) => s + i.quantity, 0),
-        totalPrice: orderItems.reduce((s, i) => s + i.totalPrice, 0),
+        totalPrice: newTotal,
+        isOverBudget: reOver > 0,
+        overBudgetAmount: reOver,
         rejectReason: null,
         rejectedBy: null,
         resubmittedAt: serverTimestamp(),
@@ -1007,6 +984,17 @@ const App = () => {
         if (images.length > 0) { updates.images = images; updates.imageUrl = images[0]; }
         else if (fd.get('imageUrl')) { updates.imageUrl = fd.get('imageUrl'); }
         await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', editProduct.id), updates);
+
+        // แก้จำนวนสต็อกด้วยมือ → บันทึกไว้ เดิมเขียนทับเงียบๆ ไล่ย้อนไม่ได้ว่าใครแก้เมื่อไหร่
+        if (updates.stock !== undefined && updates.stock !== (editProduct.stock || 0)) {
+          const from = editProduct.stock || 0, to = updates.stock;
+          await logStockMovement({
+            action: 'STOCK_ADJUST',
+            product: { id: editProduct.id, name: updates.name || editProduct.name },
+            qty: to - from,
+            note: `แก้จำนวนสต็อกด้วยมือ: ${from} → ${to} (${to - from > 0 ? '+' : ''}${to - from})`,
+          });
+        }
 
         // ถ้าเป็นสินค้าปีเก่า (งบ admin) และแก้ราคาเบิก → sync unitValue/lineValue ใน batch
         if (editProduct.adminBatchId && priceReq !== (editProduct.priceRequisition ?? editProduct.price)) {
@@ -1156,6 +1144,22 @@ const App = () => {
   };
 
   // เพิ่มสต็อก (ผลิตซ้ำ) + toggle ว่าจะเพิ่มงบไหม
+  // ── บันทึกการเคลื่อนไหวสต๊อกที่ไม่ได้มาจากใบเบิก/การขาย (รับเข้า · ปรับด้วยมือ) ──
+  // เก็บใน budgetHistory ที่มีอยู่แล้ว + แนบ productId/qty ให้รายงานบัญชีเดินสินค้าดึงไปใช้ได้ตรงๆ
+  // เดิมการเติมสต๊อกจะถูกบันทึกเฉพาะตอนติ๊ก "เพิ่มงบ" ส่วนการแก้ stock ด้วยมือไม่บันทึกเลย
+  // ทำให้ไล่ย้อนไม่ได้ว่าของเข้ามาตอนไหน
+  const logStockMovement = async ({ action, product, qty, note }) => {
+    try {
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'budgetHistory'), {
+        action, productId: product.id, productName: product.name, qty,
+        note: note || '', yearKey: currentYearKey,
+        savedAt: serverTimestamp(), savedBy: userData?.name || 'Admin',
+      });
+    } catch (e) {
+      console.warn('บันทึกประวัติสต๊อกไม่สำเร็จ (ไม่กระทบตัวสต๊อก):', e?.message || e);
+    }
+  };
+
   const handleAddStock = async ({ product, addQty, addBudget, prodCost }) => {
     const qty = Number(addQty) || 0;
     if (qty <= 0) return;
@@ -1190,6 +1194,7 @@ const App = () => {
       // ถ้าเลือกเพิ่มงบ + เป็นสินค้าปีปัจจุบัน (งบ PR) → เพิ่มงบ PR
       const thisBE = new Date().getFullYear() + 543;
       const isCurrent = String(product.productYear || thisBE) === String(thisBE);
+      let loggedWithBudget = false;
       if (addBudget && isCurrent && (product.priceRequisition ?? product.price ?? 0) > 0) {
         const addedValue = qty * (product.priceRequisition ?? product.price ?? 0);
         const prQuotaRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'yearlyQuotas', `pr_${currentYearKey}`);
@@ -1198,8 +1203,19 @@ const App = () => {
         await setDoc(prQuotaRef, { deptId: 'pr', deptName: departments['pr']?.name || 'PR', quota: newQuota, yearKey: currentYearKey, updatedAt: serverTimestamp(), updatedBy: userData?.name || 'Admin' }, { merge: true });
         await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'budgetHistory'), {
           deptId: 'pr', deptName: departments['pr']?.name || 'PR', quota: newQuota, yearKey: currentYearKey,
-          action: 'STOCK_IN', note: `เพิ่มสต็อก: ${product.name} +${qty} × ฿${(product.priceRequisition ?? product.price ?? 0).toLocaleString()} = ฿${addedValue.toLocaleString()}`,
+          action: 'STOCK_IN',
+          productId: product.id, productName: product.name, qty, // ← ให้รายงานบัญชีเดินสินค้าอ่านได้
+          note: `เพิ่มสต็อก: ${product.name} +${qty} × ฿${(product.priceRequisition ?? product.price ?? 0).toLocaleString()} = ฿${addedValue.toLocaleString()}`,
           savedAt: serverTimestamp(), savedBy: userData?.name || 'Admin',
+        });
+        loggedWithBudget = true;
+      }
+
+      // เติมสต๊อกแบบใช้งบเดิม — เดิมไม่บันทึกอะไรเลย ตอนนี้บันทึกทุกครั้ง
+      if (!loggedWithBudget) {
+        await logStockMovement({
+          action: 'STOCK_IN_NOBUDGET', product, qty,
+          note: `เพิ่มสต็อก: ${product.name} +${qty} (ใช้งบเดิม)`,
         });
       }
 
@@ -1265,7 +1281,9 @@ const App = () => {
 
     setProcessing(true);
     try {
+      // รอบที่ 1: ตรวจสต๊อกให้ครบทุกรายการก่อน ยังไม่เขียนอะไร
       const orderItems = [];
+      const batchDeducted = {}; // {batchId: มูลค่าที่ตัดในรอบนี้} — กันคิดซ้ำเมื่อเบิกหลายชิ้นจากเซ็ตเดียว
       for (const productId of Object.keys(cart)) {
         const p = products.find(prod => prod.id === productId);
         const qty = cart[productId];
@@ -1283,20 +1301,24 @@ const App = () => {
           price: reqPrice, totalPrice: reqPrice * qty, imageUrl: p.imageUrl || '',
           ...batchTrace,
         });
-        await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', p.id), {
-          stock: p.stock - qty,
-          stockReserved: (p.stockReserved || 0) + qty,
-        });
-
-        // ถ้าตัดแล้วเซ็ตหมด → mark depleted
         if (batch) {
-          const remainAfter = getBatchRemainingValue(batch, products) - (reqPrice * qty);
-          if (remainAfter <= 0) {
-            await updateDoc(
-              firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'adminBatches', batch.id),
-              { status: 'depleted', depletedAt: serverTimestamp() }
-            );
-          }
+          const batchItem = (batch.items || []).find(it => it.productId === p.id);
+          const unitValue = batchItem?.unitValue ?? reqPrice;
+          batchDeducted[batch.id] = (batchDeducted[batch.id] || 0) + unitValue * qty;
+        }
+      }
+
+      // รอบที่ 2: ตัดสต๊อก + กันของไว้ (ใช้ฟังก์ชันกลางตัวเดียวกับทุก flow)
+      await applyStockChange([], orderItems);
+
+      // เซ็ตไหนของหมดแล้ว → mark depleted
+      for (const [batchId, deducted] of Object.entries(batchDeducted)) {
+        const batch = adminBatches.find(b => b.id === batchId);
+        if (batch && getBatchRemainingValue(batch, products) - deducted <= 0) {
+          await updateDoc(
+            firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'adminBatches', batchId),
+            { status: 'depleted', depletedAt: serverTimestamp() }
+          );
         }
       }
       const requester = proxyUser || {
@@ -1306,11 +1328,13 @@ const App = () => {
         uid: user.uid,
       };
       // ── เช็คงบเกินก่อน addDoc ──
+      // นับใบที่ผูกพันงบแล้ว (รอ+อนุมัติ+จ่าย) เฉพาะปีงบปัจจุบัน
+      // เดิมไม่กรองปี → พอขึ้นปีใหม่ยอดปีเก่าถูกรวมมาด้วย ใบใหม่เลยติดธง "เกินงบ" แทบทุกใบ
       const deptQKey = `${requester.dept}_${currentYearKey}`;
       const deptQ = yearlyQuotas[deptQKey]?.quota ?? departments[requester.dept]?.quota ?? 0;
-      const deptSpentSoFar = requests
-        .filter(r => r.dept === requester.dept && (r.status === 'pending' || r.status === 'APPROVED' || r.status === 'DISPATCHED'))
-        .reduce((s, r) => s + (r.totalPrice || 0), 0);
+      const deptSpentSoFar = sumRequests(requests, {
+        dept: requester.dept, yearKey: currentYearKey, fsm: fiscalStartMonth, statuses: COMMITTED_STATUSES,
+      });
       const overAmt = deptQ > 0 ? Math.max(0, (deptSpentSoFar + cartTotalAmount) - deptQ) : 0;
       const isOverBudget = overAmt > 0;
 
@@ -1336,15 +1360,9 @@ const App = () => {
         ? [{ email: sharedAdminEmail, name: 'Admin' }]
         : (adminUsers.length > 0 ? adminUsers : [{ email: user.email, name: 'Admin' }]);
 
-      // ── เช็คงบเกิน ──
-      const deptQuotaKey = `${requester.dept}_${currentYearKey}`;
-      const deptQuota = yearlyQuotas[deptQuotaKey]?.quota ?? departments[requester.dept]?.quota ?? 0;
-      const deptSpent = requests
-        .filter(r => r.dept === requester.dept && (r.status === 'APPROVED' || r.status === 'DISPATCHED'))
-        .reduce((s, r) => s + (r.totalPrice || 0), 0);
-      const overAmount = deptQuota > 0 ? Math.max(0, (deptSpent + cartTotalAmount) - deptQuota) : 0;
-      const overBudgetNote = overAmount > 0
-        ? `\n⚠️ ใบเบิกนี้เกินงบประมาณ ${overAmount.toLocaleString()} บาท (งบคงเหลือ: ${Math.max(0, deptQuota - deptSpent).toLocaleString()} บาท)`
+      // หมายเหตุงบเกินในอีเมล — ใช้เลขชุดเดียวกับที่บันทึกลงใบเบิก (เดิมคำนวณซ้ำได้คนละเลข)
+      const overBudgetNote = isOverBudget
+        ? `\n⚠️ ใบเบิกนี้เกินงบประมาณ ${overAmt.toLocaleString()} บาท (งบคงเหลือ: ${Math.max(0, deptQ - deptSpentSoFar).toLocaleString()} บาท)`
         : '';
 
       for (const admin of emailTargets) {
@@ -1531,7 +1549,7 @@ const App = () => {
               <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} user={user} sales={sales} procurementPlan={procurementPlan} products={products} yearlyQuotas={yearlyQuotas} currentYearKey={currentYearKey} setRequestFilter={setRequestFilter} procurementSettings={procurementSettings} adminBatches={adminBatches} />
             )}
             {activeTab === 'catalog' && (
-              <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} reqClosed={reqClosed} customSalePrices={customSalePrices} setCustomSalePrices={setCustomSalePrices} />
+              <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} mode={requestMode} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} reqClosed={reqClosed} customSalePrices={customSalePrices} setCustomSalePrices={setCustomSalePrices} />
             )}
             {(activeTab === 'requests' || activeTab === 'myrequests') && (
               <Requests requests={activeTab === 'myrequests' ? requests.filter(r => r.requesterId === user?.uid) : (isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid))} stats={activeTab === 'myrequests' ? myStats : stats} isAdmin={isAdmin && activeTab === 'requests'} user={user} departments={departments} requestFilter={requestFilter} setRequestFilter={setRequestFilter} setViewOrderDetails={setViewOrderDetails} lang={lang} t={t} sales={sales} onEditSale={setEditSale} />
@@ -1542,7 +1560,7 @@ const App = () => {
               </div>
             )}
             {activeTab === 'settings' && isAdmin && (
-              <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onEditUser={(u) => setEditUserModal({ open: true, user: u })} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} appSettings={appSettings} onSaveSettings={handleSaveSettings} procurementSettings={procurementSettings} onSaveProcurementSettings={handleSaveProcurementSettings} onCloseYear={handleCloseYear} />
+              <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onEditUser={(u) => setEditUserModal({ open: true, user: u })} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} products={products} sales={sales} budgetHistory={budgetHistory} archivedProducts={archivedProducts} appSettings={appSettings} onSaveSettings={handleSaveSettings} procurementSettings={procurementSettings} onSaveProcurementSettings={handleSaveProcurementSettings} onCloseYear={handleCloseYear} />
             )}
             {activeTab === 'historyreport' && isAdmin && (
               <HistoryReportPage t={t} lang={lang} requests={requests} sales={sales} departments={departments} yearlyQuotas={yearlyQuotas} budgetHistory={budgetHistory} currentYear={currentYear} historyYearFilter={historyYearFilter} setHistoryYearFilter={setHistoryYearFilter} historyMonthFilter={historyMonthFilter} setHistoryMonthFilter={setHistoryMonthFilter} historyDeptFilter={historyDeptFilter} setHistoryDeptFilter={setHistoryDeptFilter} historyTab={historyTab} setViewOrderDetails={setViewOrderDetails} onPrint={(reqs) => printReport(reqs, departments, lang === 'th' ? 'รายงานการเบิกพัสดุ' : 'Requisition Report') || showToast(lang === 'th' ? 'ไม่มีข้อมูลที่จะพิมพ์' : 'No data to print', 'error')} />
@@ -1577,7 +1595,7 @@ const App = () => {
       </main>
 
       {/* Modals */}
-      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onSavePendingEdit={handleSavePendingEdit} onResubmit={handleResubmit} isAdmin={isAdmin} user={user} departments={departments} products={products} lang={lang} />
+      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onResubmit={handleResubmit} isAdmin={isAdmin} user={user} departments={departments} products={products} lang={lang} />
       <RejectModal rejectModal={rejectModal} rejectReason={rejectReason} setRejectReason={setRejectReason} onClose={() => setRejectModal({ open: false, orderId: null })} onConfirm={() => doRejectOrCancel(rejectModal.orderId, 'rejected', rejectReason)} processing={processing} lang={lang} />
 
       {/* CartSummaryModal — props ใหม่ */}

@@ -11,13 +11,15 @@ export const RequestPage = ({
   updateCartQty, removeCartItem,
   cartItemCount, cartTotalAmount,
   lang, t, user, userData,
-  onSaveSale, onModeChange,
+  onSaveSale, mode, onModeChange,
   saleConfirmOpen, setSaleConfirmOpen,
   requests, sales, registerReview,
   reqClosed,
   customSalePrices, setCustomSalePrices,
 }) => {
-  const [mode, setMode] = React.useState('self');
+  // mode ถือไว้ที่ App ตัวเดียว (self / proxy / sale)
+  // เดิมเก็บ state ซ้ำในนี้ → สลับแท็บแล้วคอมโพเนนต์ unmount ค่ารีเซ็ตเป็น 'self'
+  // แต่ App ยังจำ 'sale' อยู่ → กดส่งแล้วถูกบันทึกเป็นการขายแทนใบเบิก
   const [search, setSearch] = React.useState('');
   const [deptSelect, setDeptSelect] = React.useState('');
   const [note, setNote] = React.useState('');
@@ -38,10 +40,10 @@ export const RequestPage = ({
   }, [deptSelect, allUsers, user]);
 
   const handleModeChange = (m) => {
-    setMode(m);
     if (onModeChange) onModeChange(m);
     setProxyUser(null); setDeptSelect('');
     setNote(''); setErrors({}); setCart({}); setIsCartOpen(false);
+    if (setCustomSalePrices) setCustomSalePrices({}); // ราคาขายที่แก้ไว้ ไม่ควรข้ามโหมด
   };
 
   const handleCard = (p) => {

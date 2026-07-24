@@ -8,13 +8,6 @@ export const formatYScale = (val) => {
   return `฿${Math.round(val)}`;
 };
 
-export const isSameMonthYear = (timestamp, yearMonthStr) => {
-  if (!timestamp || !timestamp.seconds) return false;
-  const d = new Date(timestamp.seconds * 1000);
-  const [y, m] = yearMonthStr.split('-').map(Number);
-  return d.getFullYear() === y && d.getMonth() === m;
-};
-
 // ============================================
 // CSV Export
 // ============================================
@@ -65,8 +58,8 @@ export const printOrder = (order, departments, userData) => {
   const dateStr = order.timestamp?.seconds
     ? new Date(order.timestamp.seconds * 1000).toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' })
     : '-';
-  const statusLabel = order.status === 'APPROVED' ? 'อนุมัติแล้ว' : order.status === 'pending' ? 'รออนุมัติ' : order.status === 'canceled' ? 'ยกเลิก' : 'ปฏิเสธ';
-  const statusColor = order.status === 'APPROVED' ? '#16a34a' : order.status === 'pending' ? '#f56522' : '#94a3b8';
+  const statusLabel = order.status === 'DISPATCHED' ? 'จ่ายของแล้ว' : order.status === 'APPROVED' ? 'อนุมัติแล้ว' : order.status === 'pending' ? 'รออนุมัติ' : order.status === 'canceled' ? 'ยกเลิก' : 'ปฏิเสธ';
+  const statusColor = order.status === 'DISPATCHED' ? '#2563eb' : order.status === 'APPROVED' ? '#16a34a' : order.status === 'pending' ? '#f56522' : '#94a3b8';
 
   const html = `
     <div style="font-family:'Sarabun',sans-serif;max-width:700px;margin:auto;padding:32px;color:#1e293b">
@@ -132,8 +125,8 @@ export const printReport = (reqs, departments, title = 'รายงานกา
       : '-';
     const dept = departments[r.dept]?.name || r.dept || '-';
     const items = (r.items||[]).map(i => `${i.productName} ×${i.quantity}`).join(', ') || '-';
-    const statusLabel = r.status === 'APPROVED' ? 'อนุมัติ' : r.status === 'pending' ? 'รอ' : r.status === 'canceled' ? 'ยกเลิก' : 'ปฏิเสธ';
-    const statusColor = r.status === 'APPROVED' ? '#16a34a' : r.status === 'pending' ? '#f56522' : '#94a3b8';
+    const statusLabel = r.status === 'DISPATCHED' ? 'จ่ายแล้ว' : r.status === 'APPROVED' ? 'อนุมัติ' : r.status === 'pending' ? 'รอ' : r.status === 'canceled' ? 'ยกเลิก' : 'ปฏิเสธ';
+    const statusColor = r.status === 'DISPATCHED' ? '#2563eb' : r.status === 'APPROVED' ? '#16a34a' : r.status === 'pending' ? '#f56522' : '#94a3b8';
     return `<tr style="border-bottom:1px solid #f1f5f9">
       <td style="padding:8px 12px;font-size:12px;white-space:nowrap;color:#475569">${date}</td>
       <td style="padding:8px 12px;font-size:12px;font-weight:600;color:#1e293b">${r.requesterName||'-'}</td>
@@ -144,7 +137,9 @@ export const printReport = (reqs, departments, title = 'รายงานกา
     </tr>`;
   }).join('');
 
-  const totalApproved = reqs.filter(r => r.status === 'APPROVED').reduce((s, r) => s+(r.totalPrice||0), 0);
+  // ยอดที่ใช้งบจริง = จ่ายของแล้ว (DISPATCHED) — เดิมนับแค่ APPROVED ทำให้ยอดในรายงานเป็น 0
+  const dispatchedReqs = reqs.filter(r => SPENT_STATUSES.includes(r.status));
+  const totalApproved = dispatchedReqs.reduce((s, r) => s+(r.totalPrice||0), 0);
   const totalAll = reqs.reduce((s, r) => s+(r.totalPrice||0), 0);
 
   const html = `<!DOCTYPE html><html><head>
@@ -180,11 +175,11 @@ export const printReport = (reqs, departments, title = 'รายงานกา
     </table>
     <div style="margin-top:20px;padding-top:14px;border-top:2px solid #1e293b;display:flex;justify-content:space-between;align-items:flex-end">
       <div>
-        <p style="margin:0;font-size:12px;color:#64748b">ทั้งหมด ${reqs.length} รายการ &nbsp;·&nbsp; อนุมัติแล้ว ${reqs.filter(r=>r.status==='APPROVED').length} รายการ</p>
+        <p style="margin:0;font-size:12px;color:#64748b">ทั้งหมด ${reqs.length} รายการ &nbsp;·&nbsp; จ่ายของแล้ว ${dispatchedReqs.length} รายการ</p>
         <p style="margin:4px 0 0;font-size:12px;color:#64748b">ยอดรวมทุกสถานะ: <strong>฿${totalAll.toLocaleString()}</strong></p>
       </div>
       <div style="text-align:right">
-        <p style="margin:0;font-size:12px;color:#64748b">ยอดที่อนุมัติแล้ว</p>
+        <p style="margin:0;font-size:12px;color:#64748b">ยอดที่ใช้งบจริง (จ่ายของแล้ว)</p>
         <p style="margin:4px 0 0;font-size:26px;font-weight:900;font-family:monospace;color:#f56522">฿${totalApproved.toLocaleString()}</p>
       </div>
     </div>
@@ -234,6 +229,31 @@ export const isInFiscalYear = (timestamp, yearKey, fsm) => {
   const d = new Date(timestamp.seconds * 1000);
   return getFiscalYear(d, fsm) === Number(yearKey);
 };
+
+// ============================================
+// Spent Helpers (Single Source of Truth)
+// --------------------------------------------
+// แก้ปัญหา: เดิม "งบที่ใช้ไป" ถูกคำนวณคนละแบบ 5 ที่ (บางที่นับ pending ด้วย
+// บางที่อิงปีปฏิทิน บางที่ไม่กรองปีเลย) ทำให้ตัวเลขแต่ละหน้าไม่ตรงกัน
+// ต่อไปทุกไฟล์ต้องใช้ sumRequests() เท่านั้น
+// ============================================
+
+// "ใช้งบไปแล้วจริง" = จ่ายของออกไปแล้วเท่านั้น
+export const SPENT_STATUSES = ['DISPATCHED'];
+
+// "ผูกพันงบแล้ว" = รวมใบที่ยังค้างในระบบด้วย — ใช้ตอนเช็คว่าใบใหม่จะทำให้งบเกินไหม
+export const COMMITTED_STATUSES = ['pending', 'APPROVED', 'DISPATCHED'];
+
+// รวมยอดใบเบิก — กรองตามแผนก / ปีงบ / สถานะ ได้ทั้งหมด
+// dept    : ไม่ระบุ = ทุกแผนก
+// yearKey : ไม่ระบุ = ทุกปี (ระบุแล้วต้องส่ง fsm มาด้วย)
+export const sumRequests = (requests, { dept, yearKey, fsm, statuses = SPENT_STATUSES } = {}) =>
+  (requests || []).reduce((sum, r) => {
+    if (!statuses.includes(r.status)) return sum;
+    if (dept && r.dept !== dept) return sum;
+    if (yearKey !== undefined && yearKey !== null && !isInFiscalYear(r.timestamp, yearKey, fsm)) return sum;
+    return sum + (r.totalPrice || 0);
+  }, 0);
 
 // ============================================
 // Admin Batch Helpers (งบ admin จากสินค้าเซ็ตเก่า)

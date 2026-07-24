@@ -405,6 +405,13 @@ export const OrderDetailModal = ({
               {isAdminEditing ? (lang === 'th' ? 'ยืนยันและจ่ายของ' : 'Confirm & Dispatch') : (lang === 'th' ? 'จ่ายของ & ปิด Order' : 'Dispatch & Close Order')}
             </button>
           )}
+          {/* Admin: ยกเลิกใบที่อนุมัติไปแล้ว (คืนของที่จองไว้) — เดิมอนุมัติผิดแล้วแก้ไม่ได้เลย */}
+          {isApproved && isAdmin && (
+            <button onClick={() => onCancel(order.id)}
+              className="w-full py-3.5 rounded-[14px] font-bold text-rose-500 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
+              <XCircle size={18} /> {lang === 'th' ? 'ยกเลิกใบเบิกนี้ (คืนสต๊อก)' : 'Cancel & Return Stock'}
+            </button>
+          )}
           {/* ยกเลิกใบเบิกตัวเอง — ทั้ง user ปกติและ PR */}
           {isPending && order.requesterId === user?.uid && (
             <button onClick={() => onCancel(order.id)}
