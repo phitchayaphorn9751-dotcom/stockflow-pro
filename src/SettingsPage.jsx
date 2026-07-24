@@ -4,6 +4,7 @@ import {
   KeyRound, PlusCircle, Calendar, Plus, X, ChevronDown, Pencil,
   Workflow, Lock, PlayCircle, FolderPlus, ClipboardCheck, Coins, CheckCircle2
 } from 'lucide-react';
+import { sumRequests, getFiscalStartMonth } from './utils';
 
 // สถานะ phase ณ วันนี้: ดู override ก่อน ถ้าไม่มีดูวันที่ (true=เปิด)
 const isPhaseOpen = (phaseObj) => {
@@ -26,6 +27,10 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
   const [showModal, setShowModal] = useState(false);
   const [selDept, setSelDept] = useState('');
   const [amount, setAmount] = useState('');
+  // ปีที่เลือกดูในส่วน "ประวัติงบปีก่อนหน้า"
+  // เดิมใช้ viewYear/setViewYear โดยไม่เคยประกาศ → พอมีข้อมูลงบมากกว่า 1 ปี
+  // useEffect ด้านล่างจะโยน ReferenceError ทำให้หน้าตั้งค่าพังทั้งหน้า
+  const [viewYear, setViewYear] = useState('');
 
   const currentYear = Number(currentYearKey);
   // ใช้ปีงบประมาณปัจจุบันเสมอ ไม่ต้องเลือก
@@ -50,11 +55,12 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
 
   const allRecords = Object.entries(yearlyQuotas)
     .map(([key, val]) => {
-      const spent = requests.filter(r => {
-        if (r.status !== 'APPROVED' && r.status !== 'DISPATCHED' && r.status !== 'pending') return false;
-        if (!r.timestamp?.seconds) return false;
-        return r.dept === val.deptId && new Date(r.timestamp.seconds * 1000).getFullYear()+543 === Number(val.yearKey);
-      }).reduce((s, r) => s + (r.totalPrice || 0), 0);
+      // ใช้สูตรกลางเดียวกับ Dashboard: จ่ายของแล้ว + อิงปีงบ (เดิมนับ pending ปนมา + อิงปีปฏิทิน)
+      const spent = sumRequests(requests, {
+        dept: val.deptId,
+        yearKey: val.yearKey,
+        fsm: getFiscalStartMonth(procurementSettings, val.yearKey),
+      });
       return { ...val, key, spent, remaining: val.quota - spent };
     })
     .sort((a, b) => (b.yearKey || '').localeCompare(a.yearKey || '') || (a.deptName || '').localeCompare(b.deptName || ''));
@@ -85,7 +91,7 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
           {/* เดือนเริ่มต้นปีงบประมาณ */}
           {(() => {
             const MONTHS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
-            const fsm = yearSettings?.fiscalStartMonth ?? 4;
+            const fsm = getFiscalStartMonth(procurementSettings, selYear);
             const endMonth = (fsm - 1 + 12) % 12;
             return (
               <div className="flex items-center gap-2 mt-2 mb-2 flex-wrap">
@@ -441,6 +447,387 @@ const FiscalYearTab = ({ lang, currentYearKey, procurementSettings, yearlyQuotas
 // ============================================
 // SettingsPage
 // ============================================
+// ============================================
+// DataAuditTab — ตรวจความสอดคล้องของสต๊อก (อ่านอย่างเดียว ไม่แก้ข้อมูล)
+// --------------------------------------------
+// กติกาที่ต้องเป็นจริงเสมอ:
+//   stockReserved ของสินค้าหนึ่ง = ผลรวมจำนวนในใบเบิกที่ยังไม่ได้จ่ายของ (pending + APPROVED)
+// ถ้ากันไว้เกิน = สต๊อกถูกหักเกินไปเท่านั้นและไม่เคยถูกคืน (อาการจากบั๊กเดิม
+// ที่ admin แก้จำนวนตอนอนุมัติแล้วสต๊อกไม่ขยับตาม)
+// ============================================
+const AuditCard = ({ tone, children }) => (
+  <div className={`rounded-[16px] border p-4 ${tone === 'bad' ? 'bg-rose-50 border-rose-200' : 'bg-emerald-50 border-emerald-200'}`}>
+    {children}
+  </div>
+);
+
+// วันที่จาก firestore timestamp
+const tsDate = (ts) => (ts?.seconds ? new Date(ts.seconds * 1000) : null);
+const fmtDT = (ts) => {
+  const d = tsDate(ts);
+  return d ? d.toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year: '2-digit' })
+           + ' ' + d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
+    : '—';
+};
+
+// สีและป้ายของการเคลื่อนไหวแต่ละแบบ
+const MOVE_META = {
+  IN:       { label: 'รับเข้า',      cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', sign: '+' },
+  ADJUST:   { label: 'ปรับด้วยมือ',  cls: 'bg-violet-50 text-violet-700 border-violet-200',    sign: '' },
+  HOLD:     { label: 'ส่งใบเบิก',    cls: 'bg-orange-50 text-orange-700 border-orange-200',    sign: '−' },
+  APPROVE:  { label: 'อนุมัติ',      cls: 'bg-slate-50 text-slate-500 border-slate-200',       sign: '' },
+  OUT:      { label: 'จ่ายของออก',   cls: 'bg-blue-50 text-blue-700 border-blue-200',          sign: '' },
+  SOLD:     { label: 'ขาย',          cls: 'bg-indigo-50 text-indigo-700 border-indigo-200',    sign: '−' },
+  RETURN:   { label: 'คืนสต๊อก',     cls: 'bg-teal-50 text-teal-700 border-teal-200',          sign: '+' },
+};
+
+// แถวไทม์ไลน์หนึ่งการเคลื่อนไหว
+const MoveRow = ({ m }) => {
+  const meta = MOVE_META[m.type] || MOVE_META.APPROVE;
+  return (
+    <div className="flex items-start gap-3 py-2 border-b border-slate-50 last:border-0">
+      <span className={`shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-black ${meta.cls}`}>{meta.label}</span>
+      <div className="flex-1 min-w-0">
+        <p className="text-[12px] text-slate-700 leading-snug">{m.detail}</p>
+        <p className="text-[10px] text-slate-400 mt-0.5">
+          {fmtDT(m.ts)}{m.approxDate && <span className="text-amber-500 font-bold"> · วันที่โดยประมาณ</span>}
+        </p>
+      </div>
+      {m.qty != null && (
+        <span className="shrink-0 font-mono font-black text-[13px] text-slate-700">{meta.sign}{Math.abs(m.qty)}</span>
+      )}
+    </div>
+  );
+};
+
+const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHistory = [], archivedProducts = [] }) => {
+  const price = (p) => Number(p?.priceRequisition ?? p?.price ?? 0);
+  const baht  = (n) => '฿' + Math.round(n).toLocaleString();
+
+  const audit = React.useMemo(() => {
+    const expected = {}, openBy = {};
+    requests.forEach(r => {
+      if (r.status !== 'pending' && r.status !== 'APPROVED') return;
+      (r.items || []).forEach(i => {
+        expected[i.productId] = (expected[i.productId] || 0) + (i.quantity || 0);
+        (openBy[i.productId] = openBy[i.productId] || []).push(`${r.requesterName || '-'} ×${i.quantity}`);
+      });
+    });
+    const rows = [];
+    let lostUnits = 0, lostValue = 0;
+    products.forEach(p => {
+      const exp = expected[p.id] || 0;
+      const act = p.stockReserved || 0;
+      const diff = act - exp;
+      if (diff === 0) return;
+      if (diff > 0) { lostUnits += diff; lostValue += diff * price(p); }
+      rows.push({
+        id: p.id, name: p.name, actual: act, expected: exp, diff,
+        stock: p.stock ?? 0,
+        shouldBe: diff > 0 ? (p.stock || 0) + diff : (p.stock ?? 0),
+        open: openBy[p.id] || [],
+      });
+    });
+    rows.sort((a, b) => b.diff - a.diff);
+    return { rows, lostUnits, lostValue, negative: products.filter(p => (p.stock || 0) < 0) };
+  }, [products, requests]);
+
+  // ── บัญชีเดินสินค้า: ยอดรวม + ไทม์ไลน์ ต่อสินค้าหนึ่งตัว ──
+  // สร้างครั้งเดียวใช้ทั้งตารางสรุปและไทม์ไลน์
+  const ledger = React.useMemo(() => {
+    const all = [
+      ...products.map(p => ({ ...p, _archived: false })),
+      ...archivedProducts.map(p => ({ ...p, _archived: true })),
+    ];
+    const map = {};
+    all.forEach(p => {
+      map[p.id] = {
+        id: p.id, name: p.name, unit: p.unit || '', archived: p._archived,
+        stock: p.stock || 0, reserved: p.stockReserved || 0,
+        dispatched: 0, sold: 0, returned: 0, open: 0,
+        moves: [],
+      };
+    });
+    // สินค้าที่ถูกลบทิ้งไปแล้วแต่ยังมีชื่อค้างในใบเบิก — ยังต้องแสดง ไม่งั้นยอดหาย
+    const ensure = (id, name) => (map[id] = map[id] || {
+      id, name: name || '(ไม่พบสินค้า)', unit: '', archived: true, missing: true,
+      stock: 0, reserved: 0, dispatched: 0, sold: 0, returned: 0, open: 0, moves: [],
+    });
+
+    requests.forEach(r => {
+      (r.items || []).forEach(i => {
+        const e = ensure(i.productId, i.productName);
+        const who = r.requesterName || '-';
+        const q = i.quantity || 0;
+
+        // ทุกใบเบิกตัดสต๊อกตั้งแต่ตอนส่ง
+        e.moves.push({ type: 'HOLD', ts: r.timestamp, qty: q, detail: `${who} ส่งใบเบิก — ตัดสต๊อกและกันของไว้` });
+
+        if (r.status === 'DISPATCHED') {
+          e.dispatched += q;
+          if (r.approvedAt) e.moves.push({ type: 'APPROVE', ts: r.approvedAt, detail: `อนุมัติโดย ${r.approvedBy || '-'}` });
+          e.moves.push({ type: 'OUT', ts: r.dispatchedAt || r.timestamp, qty: q, approxDate: !r.dispatchedAt,
+            detail: `จ่ายของให้ ${who} — ของออกจากคลังจริง` });
+        } else if (r.status === 'APPROVED') {
+          e.open += q;
+          e.moves.push({ type: 'APPROVE', ts: r.approvedAt || r.timestamp, approxDate: !r.approvedAt,
+            detail: `อนุมัติโดย ${r.approvedBy || '-'} — รอจ่ายของ` });
+        } else if (r.status === 'pending') {
+          e.open += q;
+        } else {
+          // rejected / canceled → คืนของเข้าคลัง
+          e.returned += q;
+          const ts = r.rejectedAt || r.canceledAt || r.timestamp;
+          e.moves.push({ type: 'RETURN', ts, qty: q, approxDate: !(r.rejectedAt || r.canceledAt),
+            detail: `${r.status === 'rejected' ? 'ปฏิเสธ' : 'ยกเลิก'}ใบของ ${who} — คืนของเข้าคลัง${r.rejectReason ? ` (${r.rejectReason})` : ''}` });
+        }
+      });
+    });
+
+    sales.forEach(s => {
+      (s.items || []).forEach(i => {
+        const e = ensure(i.productId, i.productName);
+        e.sold += i.quantity || 0;
+        e.moves.push({ type: 'SOLD', ts: s.timestamp, qty: i.quantity || 0,
+          detail: `ขายให้ ${s.buyerName || '-'} โดย ${s.soldBy || '-'}` });
+      });
+    });
+
+    // รับเข้า / ปรับด้วยมือ — มีเฉพาะรายการที่บันทึกตั้งแต่เพิ่มระบบ log (มี productId)
+    budgetHistory.forEach(h => {
+      if (!h.productId || !['STOCK_IN', 'STOCK_IN_NOBUDGET', 'STOCK_ADJUST'].includes(h.action)) return;
+      const e = ensure(h.productId, h.productName);
+      e.moves.push({
+        type: h.action === 'STOCK_ADJUST' ? 'ADJUST' : 'IN',
+        ts: h.savedAt, qty: h.qty,
+        detail: `${h.note || h.action} · โดย ${h.savedBy || '-'}`,
+      });
+    });
+
+    return Object.values(map).map(e => ({
+      ...e,
+      // ตั้งต้น = ของที่ยังอยู่ + ของที่ออกไปแล้ว (ของที่คืนกลับมาอยู่ใน stock แล้ว ไม่บวกซ้ำ)
+      opening: e.stock + e.reserved + e.dispatched + e.sold,
+      ok: e.reserved === e.open,
+      moves: e.moves.sort((a, b) => (b.ts?.seconds || 0) - (a.ts?.seconds || 0)),
+    })).sort((a, b) => (b.dispatched + b.sold) - (a.dispatched + a.sold) || a.name.localeCompare(b.name));
+  }, [products, archivedProducts, requests, sales, budgetHistory]);
+
+  const [openRow, setOpenRow] = React.useState(null);
+  const hasLoggedMoves = budgetHistory.some(h => h.productId);
+
+  return (
+    <div className="space-y-5 animate-in fade-in">
+      <div>
+        <h3 className="text-[14px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-3">
+          <ClipboardCheck size={18} className="text-[#f56522]" />
+          {lang === 'th' ? 'ตรวจสอบความถูกต้องของข้อมูล' : 'Data Integrity Check'}
+        </h3>
+        <p className="text-[11px] font-bold text-slate-400 mt-1">
+          {lang === 'th'
+            ? 'อ่านอย่างเดียว ไม่แก้ไขอะไรทั้งสิ้น · เทียบสต๊อกที่กันไว้กับใบเบิกที่ยังค้างอยู่'
+            : 'Read-only. Compares reserved stock against open requisitions.'}
+        </p>
+      </div>
+
+      {/* 1) สต๊อกที่กันไว้ไม่ตรง */}
+      {audit.rows.length === 0 ? (
+        <AuditCard tone="ok">
+          <p className="text-[13px] font-black text-emerald-700">
+            ✓ {lang === 'th' ? 'ไม่พบความผิดปกติ' : 'No inconsistencies found'}
+          </p>
+          <p className="text-[11px] text-emerald-600 mt-1">
+            {lang === 'th'
+              ? 'สต๊อกที่กันไว้ตรงกับใบเบิกที่ค้างอยู่ครบทุกรายการ'
+              : 'Reserved stock matches all open requisitions.'}
+          </p>
+        </AuditCard>
+      ) : (
+        <>
+          <AuditCard tone="bad">
+            <p className="text-[13px] font-black text-rose-700">
+              {lang === 'th'
+                ? `พบสินค้าที่ข้อมูลไม่ตรง ${audit.rows.length} รายการ`
+                : `${audit.rows.length} product(s) inconsistent`}
+            </p>
+            {audit.lostUnits > 0 && (
+              <p className="text-[12px] text-rose-600 mt-1 font-bold">
+                {lang === 'th'
+                  ? `ของหายจากคลังรวม ${audit.lostUnits} ชิ้น · มูลค่า ${baht(audit.lostValue)}`
+                  : `${audit.lostUnits} unit(s) lost · ${baht(audit.lostValue)}`}
+              </p>
+            )}
+          </AuditCard>
+
+          <div className="bg-white border border-slate-200 rounded-[16px] overflow-x-auto">
+            <table className="w-full text-[12px]">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-slate-400">
+                  <th className="text-left  px-3 py-2.5 font-black uppercase text-[10px]">{lang === 'th' ? 'สินค้า' : 'Product'}</th>
+                  <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">{lang === 'th' ? 'จองอยู่' : 'Reserved'}</th>
+                  <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">{lang === 'th' ? 'ควรจอง' : 'Should be'}</th>
+                  <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">{lang === 'th' ? 'ส่วนต่าง' : 'Diff'}</th>
+                  <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">stock</th>
+                  <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">{lang === 'th' ? 'ควรแก้เป็น' : 'Fix to'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {audit.rows.map(r => (
+                  <tr key={r.id} className="border-b border-slate-50 last:border-0">
+                    <td className="px-3 py-2.5">
+                      <p className="font-bold text-slate-800">{r.name}</p>
+                      {r.open.length > 0 && (
+                        <p className="text-[10px] text-slate-400 mt-0.5">
+                          {lang === 'th' ? 'ใบที่ค้าง: ' : 'Open: '}{r.open.join(', ')}
+                        </p>
+                      )}
+                    </td>
+                    <td className="text-center px-3 py-2.5 font-mono font-bold">{r.actual}</td>
+                    <td className="text-center px-3 py-2.5 font-mono">{r.expected}</td>
+                    <td className={`text-center px-3 py-2.5 font-mono font-black ${r.diff > 0 ? 'text-rose-600' : 'text-amber-600'}`}>
+                      {r.diff > 0 ? '+' : ''}{r.diff}
+                    </td>
+                    <td className="text-center px-3 py-2.5 font-mono">{r.stock}</td>
+                    <td className="text-center px-3 py-2.5 font-mono font-black text-emerald-600">
+                      {r.diff > 0 ? r.shouldBe : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-[11px] text-slate-400 px-1">
+            {lang === 'th'
+              ? '“ส่วนต่าง” เป็นบวก = ของถูกกันไว้เกินจริง สต๊อกถูกหักเกินไปเท่านั้นและไม่เคยคืน → ควรบวกคืนเป็นเลขในช่อง “ควรแก้เป็น”'
+              : 'Positive diff = over-reserved; stock was over-deducted and never returned.'}
+          </p>
+        </>
+      )}
+
+      {/* 2) สต๊อกติดลบ */}
+      {audit.negative.length > 0 && (
+        <AuditCard tone="bad">
+          <p className="text-[13px] font-black text-rose-700 mb-2">
+            {lang === 'th' ? 'สินค้าที่สต๊อกติดลบ' : 'Negative stock'}
+          </p>
+          {audit.negative.map(p => (
+            <p key={p.id} className="text-[12px] text-rose-600 font-mono">· {p.name}: {p.stock}</p>
+          ))}
+        </AuditCard>
+      )}
+
+      {/* 3) ภาพรวมใบเบิก */}
+      <div className="bg-white border border-slate-200 rounded-[16px] p-4">
+        <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3">
+          {lang === 'th' ? 'ภาพรวมใบเบิก' : 'Requisitions by status'}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(requests.reduce((acc, r) => { acc[r.status] = (acc[r.status] || 0) + 1; return acc; }, {}))
+            .sort((a, b) => b[1] - a[1])
+            .map(([status, n]) => (
+              <span key={status} className="px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold">
+                {status} · {n}
+              </span>
+            ))}
+        </div>
+      </div>
+
+      {/* 4) บัญชีเดินสินค้า */}
+      <div className="pt-2">
+        <h3 className="text-[14px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-3">
+          <Layers size={18} className="text-[#f56522]" />
+          {lang === 'th' ? 'บัญชีเดินสินค้า' : 'Stock Ledger'}
+        </h3>
+        <p className="text-[11px] font-bold text-slate-400 mt-1">
+          {lang === 'th'
+            ? 'ของตั้งต้นเท่าไหร่ · เบิก/ขายไปเท่าไหร่ · เหลือเท่าไหร่ · คลิกที่แถวเพื่อดูว่าตัดของตอนไหน'
+            : 'Opening balance, movements out, remaining. Click a row for the timeline.'}
+        </p>
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-[16px] overflow-x-auto">
+        <table className="w-full text-[12px]">
+          <thead>
+            <tr className="bg-slate-50 border-b border-slate-200 text-slate-400">
+              <th className="text-left  px-3 py-2.5 font-black uppercase text-[10px]">สินค้า</th>
+              <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">ตั้งต้น*</th>
+              <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">เบิกออก</th>
+              <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">ขายออก</th>
+              <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">คืนกลับ</th>
+              <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">ค้างจอง</th>
+              <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">กันไว้</th>
+              <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">คงเหลือ</th>
+              <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">ตรวจ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ledger.map(e => (
+              <React.Fragment key={e.id}>
+                <tr onClick={() => setOpenRow(openRow === e.id ? null : e.id)}
+                  className={`border-b border-slate-50 cursor-pointer transition-colors ${openRow === e.id ? 'bg-orange-50/60' : 'hover:bg-slate-50'}`}>
+                  <td className="px-3 py-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <ChevronDown size={12} className={`text-slate-300 transition-transform ${openRow === e.id ? 'rotate-180' : ''}`} />
+                      <span className="font-bold text-slate-800">{e.name}</span>
+                    </div>
+                    {(e.archived || e.missing) && (
+                      <span className="ml-5 text-[9px] font-black text-slate-400 uppercase">
+                        {e.missing ? 'ลบออกจากระบบแล้ว' : 'นำออกจากคลังแล้ว'}
+                      </span>
+                    )}
+                  </td>
+                  <td className="text-center px-3 py-2.5 font-mono font-bold text-slate-700">{e.opening}</td>
+                  <td className="text-center px-3 py-2.5 font-mono text-blue-600">{e.dispatched || '—'}</td>
+                  <td className="text-center px-3 py-2.5 font-mono text-indigo-600">{e.sold || '—'}</td>
+                  <td className="text-center px-3 py-2.5 font-mono text-teal-600">{e.returned || '—'}</td>
+                  <td className="text-center px-3 py-2.5 font-mono text-orange-600">{e.open || '—'}</td>
+                  <td className="text-center px-3 py-2.5 font-mono">{e.reserved || '—'}</td>
+                  <td className="text-center px-3 py-2.5 font-mono font-black text-slate-800">{e.stock}</td>
+                  <td className="text-center px-3 py-2.5">
+                    <span className={`font-black text-[13px] ${e.ok ? 'text-emerald-500' : 'text-rose-500'}`}>{e.ok ? '✓' : '✗'}</span>
+                  </td>
+                </tr>
+                {openRow === e.id && (
+                  <tr className="bg-slate-50/70">
+                    <td colSpan={9} className="px-5 py-3">
+                      {e.moves.length === 0 ? (
+                        <p className="text-[12px] text-slate-400">ยังไม่มีการเคลื่อนไหว</p>
+                      ) : (
+                        <>
+                          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
+                            ไทม์ไลน์ — ใหม่ไปเก่า ({e.moves.length} รายการ)
+                          </p>
+                          {e.moves.map((m, i) => <MoveRow key={i} m={m} />)}
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                )}
+              </React.Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* หมายเหตุความน่าเชื่อถือของตัวเลข — ต้องบอกให้ชัด ไม่ทำเป็นว่าข้อมูลครบ */}
+      <div className="bg-amber-50 border border-amber-200 rounded-[16px] p-4 space-y-1.5">
+        <p className="text-[12px] font-black text-amber-800">ข้อจำกัดของตัวเลขในตารางนี้</p>
+        <p className="text-[11px] text-amber-700 leading-relaxed">
+          <strong>*ตั้งต้น</strong> เป็นค่าคำนวณย้อนกลับ (คงเหลือ + กันไว้ + เบิกออก + ขายออก)
+          ไม่ใช่จำนวนตอนสร้างสินค้าครั้งแรก — ถ้าเคยเติมสต๊อกหรือแก้ตัวเลขด้วยมือ ของพวกนั้นจะรวมอยู่ในนี้ด้วย
+        </p>
+        <p className="text-[11px] text-amber-700 leading-relaxed">
+          ระบบเพิ่งเริ่มบันทึก <strong>วันที่คืนของ · การเติมสต๊อก · การแก้สต๊อกด้วยมือ</strong>
+          {hasLoggedMoves ? ' — รายการก่อนหน้านั้นจึงไม่มีในไทม์ไลน์' : ' — ยังไม่มีรายการใดถูกบันทึก จะเริ่มเห็นตั้งแต่การเคลื่อนไหวครั้งถัดไป'}
+        </p>
+        <p className="text-[11px] text-amber-700 leading-relaxed">
+          รายการที่ขึ้นว่า <strong>“วันที่โดยประมาณ”</strong> คือรายการเก่าที่ไม่มีวันที่บันทึกไว้ ระบบใช้วันที่ส่งใบเบิกแทน
+        </p>
+      </div>
+    </div>
+  );
+};
+
 const SettingsPage = ({
   t, lang,
   departments, allUsers, yearlyQuotas, deptSpentThisMonth,
@@ -448,7 +835,7 @@ const SettingsPage = ({
   settingsTab, setSettingsTab,
   onUpdateQuota, onCreateUser, onDeleteUser, onEditUser,
   onAddDept, onEditDept, onDeleteDept,
-  requests, appSettings, onSaveSettings,
+  requests, products, sales, budgetHistory, archivedProducts, appSettings, onSaveSettings,
   procurementSettings, onSaveProcurementSettings, onCloseYear,
 }) => {
   const [openDepts, setOpenDepts] = useState(() => new Set(Object.keys(departments)));
@@ -473,6 +860,7 @@ const SettingsPage = ({
         {[
           { id: 'lifecycle', icon: <Workflow size={15} />, label: lang === 'th' ? 'วงจรปีงบ + งบประมาณ' : 'Fiscal & Budget' },
           { id: 'other', icon: <Settings size={15} />, label: lang === 'th' ? 'แผนก · ผู้ใช้ · ทั่วไป' : 'Depts · Users · General' },
+          { id: 'audit', icon: <ClipboardCheck size={15} />, label: lang === 'th' ? 'ตรวจสอบข้อมูล' : 'Data Check' },
         ].map(tab => (
           <button key={tab.id} onClick={() => setSettingsTab(tab.id)}
             className={`px-4 py-3 rounded-[14px] font-bold text-[12px] transition-all flex items-center gap-2
@@ -494,6 +882,12 @@ const SettingsPage = ({
             deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} onUpdateQuota={onUpdateQuota} requests={requests}
             procurementSettings={procurementSettings} onSaveProcurementSettings={onSaveProcurementSettings} onCloseYear={onCloseYear} />
         </div>
+      )}
+
+      {/* ===== TAB 3: ตรวจสอบความถูกต้องของข้อมูล ===== */}
+      {settingsTab === 'audit' && (
+        <DataAuditTab lang={lang} products={products} requests={requests}
+          sales={sales} budgetHistory={budgetHistory} archivedProducts={archivedProducts} />
       )}
 
       {/* ===== TAB 2: แผนก · ผู้ใช้ · ทั่วไป ===== */}
