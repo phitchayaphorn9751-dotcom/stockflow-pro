@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Save, Lock, Unlock, Calendar, ChevronDown } from 'lucide-react';
+import { DEFAULT_FISCAL_START_MONTH, isInFiscalYear, SPENT_STATUSES } from './utils';
 
 const MONTHS_TH_ALL = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 // fiscal index 0 = เดือนเริ่มต้น (fiscalStartMonth)
@@ -23,8 +24,10 @@ const ProcurementPlanPage = ({
   const [planDLInput,   setPlanDLInput]   = useState('');
   const [selectedYear,  setSelectedYear]  = useState(String(currentYear));
 
-  // fsm จาก settings ที่โหลดมา (default 5 = มิ.ย.) — ต้องอยู่หลัง useState(settings)
-  const fsm          = settings?.fiscalStartMonth ?? 5;
+  // fsm จาก settings ที่โหลดมา — ถ้ายังไม่ตั้ง ใช้ค่ากลางของระบบ (เดิมฮาร์ดโค้ด 5 ไม่ตรงกับที่อื่น)
+  const fsm          = (settings?.fiscalStartMonth === undefined || settings?.fiscalStartMonth === null)
+    ? DEFAULT_FISCAL_START_MONTH
+    : Number(settings.fiscalStartMonth);
   const MONTHS_TH    = getFiscalMonths(fsm);
   const fiscalYear   = new Date().getMonth() >= fsm ? currentYear : currentYear - 1;
   const currentMonth = calToFiscalMonth(new Date().getMonth(), fsm); // fiscal index
@@ -94,17 +97,12 @@ const ProcurementPlanPage = ({
     });
     requests.forEach(r => {
       if (r.dept !== deptId) return;
-      if (r.status !== 'APPROVED' && r.status !== 'DISPATCHED') return;
+      // "เบิกจริง" = จ่ายของแล้ว ให้ตรงกับนิยามงบที่ใช้ไปของทั้งระบบ
+      if (!SPENT_STATUSES.includes(r.status)) return;
       if (!r.timestamp?.seconds) return;
-      const d = new Date(r.timestamp.seconds * 1000);
-      if (String(d.getFullYear()+543) !== selectedYear && !(d.getMonth() < 4 && String(d.getFullYear()+543) === String(parseInt(selectedYear)+1))) return;
-      const calM = d.getMonth();
-      const midx = calToFiscalMonth(calM, fsm);
-      // ม.ค.-เม.ย. ต้องเป็นปีถัดไปของ selectedYear
-      const isNextYearMonths = calM < 4;
-      const docYear = d.getFullYear()+543;
-      if (isNextYearMonths && docYear !== parseInt(selectedYear)+1) return;
-      if (!isNextYearMonths && docYear !== parseInt(selectedYear)) return;
+      // เดิมฮาร์ดโค้ดขอบเขตปีงบไว้ที่เดือน เม.ย. ทั้งที่ fsm ปรับได้ → ใช้ค่ากลางแทน
+      if (!isInFiscalYear(r.timestamp, selectedYear, fsm)) return;
+      const midx = calToFiscalMonth(new Date(r.timestamp.seconds * 1000).getMonth(), fsm);
       (r.items || []).forEach(item => {
         if (result[item.productId] !== undefined) {
           result[item.productId][midx] = (result[item.productId][midx] || 0) + item.quantity;
@@ -112,12 +110,13 @@ const ProcurementPlanPage = ({
       });
     });
     return result;
-  }, [requests, products, deptId, selectedYear]);
+  }, [requests, products, deptId, selectedYear, fsm]);
 
   const plannedSpend = useMemo(() => {
     let total = 0;
     products.forEach(p => {
-      MONTHS_TH.forEach((_, i) => { total += (planData[p.id]?.[i] || 0) * (p.price || 0); });
+      const unit = Number(p?.priceRequisition ?? p?.price ?? 0); // แผนเบิก → ใช้ราคาเบิก
+      MONTHS_TH.forEach((_, i) => { total += (planData[p.id]?.[i] || 0) * unit; });
     });
     return total;
   }, [planData, products]);

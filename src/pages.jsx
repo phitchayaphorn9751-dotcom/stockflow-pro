@@ -6,12 +6,16 @@ import {
   User2, KeyRound, UserPlus, Settings, AlertCircle, Calendar, X, BookOpen, Search,
   ShoppingBag, ChevronRight, ChevronDown, Eye, EyeOff, Pencil
 } from 'lucide-react';
+import { getFiscalStartMonth, isInFiscalYear } from './utils';
+
+// ราคาเบิก — ของเก่ามี price เดียว จึง fallback
+const getReqPrice = (p) => Number(p?.priceRequisition ?? p?.price ?? 0);
 
 // ============================================
 // MiniDeptDashboard
 // ============================================
 const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQuotas, deptSpentThisMonth, products, lang, color, procurementSettings }) => {
-  const fsm = procurementSettings?.[String(filterYear)]?.fiscalStartMonth ?? 5;
+  const fsm = getFiscalStartMonth(procurementSettings, filterYear);
   const MONTHS_TH = Array.from({length:12}, (_,i) => {
     const calM = (fsm + i) % 12;
     return ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][calM];
@@ -38,15 +42,14 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 
   const monthlyData = React.useMemo(() => MONTHS_TH.map((label, fi) => {
     const calM = fiscalToCalMonth(fi);
-    // fiscal month 0-7 = พ.ค.-ธ.ค. ของ filterYear, fiscal month 8-11 = ม.ค.-เม.ย. ของ filterYear+1
-    const yr = fi < 8 ? parseInt(filterYear) : parseInt(filterYear) + 1;
+    // เดิมฮาร์ดโค้ด fi < 8 (ใช้ได้เฉพาะตอนปีงบเริ่ม พ.ค.) → เปลี่ยนมาใช้ค่ากลาง isInFiscalYear
     const actual = deptReqs.filter(r => {
       if (!r.timestamp?.seconds) return false;
       const d = new Date(r.timestamp.seconds*1000);
-      return (d.getFullYear()+543)===yr && d.getMonth()===calM && (r.status==='DISPATCHED');
+      return isInFiscalYear(r.timestamp, filterYear, fsm) && d.getMonth()===calM && (r.status==='DISPATCHED');
     }).reduce((s,r)=>s+(r.totalPrice||0),0);
     return { label, actual };
-  }), [deptReqs, filterYear]);
+  }), [deptReqs, filterYear, fsm]);
   const maxBar = Math.max(...monthlyData.map(d=>d.actual),1);
 
   const topItems = React.useMemo(() => {
@@ -192,7 +195,7 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 // DeptUserDashboard — UserDashboard เต็มรูปแบบสำหรับแผนกที่ admin เลือก
 // ============================================
 const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQuotas, deptSpentThisMonth, products, lang, t, currentYearKey, procurementPlan, procurementSettings }) => {
-  const fsm = procurementSettings?.[filterYear]?.fiscalStartMonth ?? 5;
+  const fsm = getFiscalStartMonth(procurementSettings, filterYear);
   const MONTHS_TH = Array.from({length:12}, (_,i) => {
     const calM = (fsm + i) % 12;
     return ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][calM];
@@ -223,11 +226,10 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
   // กราฟจริง vs แผน
   const monthlyChartData = React.useMemo(() => MONTHS_TH.map((label, fi) => {
     const calM = fiscalToCalMonth(fi);
-    const yr = fi < 8 ? parseInt(filterYear) : parseInt(filterYear) + 1;
     const actual = deptReqs.filter(r => {
       if(!r.timestamp?.seconds) return false;
       const d = new Date(r.timestamp.seconds*1000);
-      return (d.getFullYear()+543)===yr && d.getMonth()===calM && (r.status==='DISPATCHED');
+      return isInFiscalYear(r.timestamp, filterYear, fsm) && d.getMonth()===calM && (r.status==='DISPATCHED');
     }).reduce((s,r)=>s+(r.totalPrice||0),0);
 
     // แผน — จาก procurementPlan ถ้าส่งมา
@@ -235,13 +237,13 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
     if (procurementPlan?.months && products) {
       Object.keys(procurementPlan.months).forEach(pid => {
         const monthData = procurementPlan.months[pid];
-        const qty = monthData?.[midx] ?? monthData?.[String(midx)] ?? 0;
+        const qty = monthData?.[fi] ?? monthData?.[String(fi)] ?? 0; // เดิมอ้าง midx ที่ไม่มีในสโคป → หน้าพัง
         const p = products.find(pr => pr.id === pid);
-        planned += qty * (p?.price || 0);
+        planned += qty * getReqPrice(p);
       });
     }
     return { label, actual, planned };
-  }), [deptReqs, filterYear, procurementPlan, products]);
+  }), [deptReqs, filterYear, fsm, procurementPlan, products]);
   const maxBar = Math.max(...monthlyChartData.map(d=>Math.max(d.actual,d.planned)),1);
 
   // รายการเบิกเดือนที่เลือก — รวมแผนด้วย
@@ -289,10 +291,10 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
     const actualByName = {}; // {productName: {month: qty}}
     deptReqs.filter(r=>{
       if(!r.timestamp?.seconds) return false;
-      const d=new Date(r.timestamp.seconds*1000);
-      return (d.getFullYear()+543)===filterYear && (r.status==='DISPATCHED');
+      return isInFiscalYear(r.timestamp, filterYear, fsm) && (r.status==='DISPATCHED');
     }).forEach(r=>{
-      const midx=new Date(r.timestamp.seconds*1000).getMonth();
+      // แผน (procurementPlan.months) เก็บเป็น index ตามปีงบ → ยอดจริงต้องแปลงให้ตรงคอลัมน์กัน
+      const midx=calToFiscalMonth(new Date(r.timestamp.seconds*1000).getMonth());
       (r.items||[]).forEach(i=>{
         if(!actualByName[i.productName])actualByName[i.productName]={};
         actualByName[i.productName][midx]=(actualByName[i.productName][midx]||0)+i.quantity;
@@ -312,7 +314,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
       if(planTotal===0&&actualTotal===0) return null;
       return {name:p.name,unit:p.unit,planMonths,actualMonths,planTotal,actualTotal};
     }).filter(Boolean);
-  },[procurementPlan,products,deptReqs,filterYear]);
+  },[procurementPlan,products,deptReqs,filterYear,fsm]);
 
   // ประวัติล่าสุด
   const recentReqs = [...deptReqs].sort((a,b)=>(b.timestamp?.seconds||0)-(a.timestamp?.seconds||0)).slice(0,5);
@@ -1002,7 +1004,7 @@ export const UserDashboard = ({
   const currentYear  = new Date().getFullYear()+543;
   const deptId = userData?.dept;
   const filterYear = currentYearKey;
-  const fsm = procurementSettings?.[filterYear]?.fiscalStartMonth ?? 5;
+  const fsm = getFiscalStartMonth(procurementSettings, filterYear);
   const MONTHS_TH = Array.from({length:12}, (_,i) => {
     const calM = (fsm + i) % 12;
     return ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][calM];
@@ -1106,12 +1108,15 @@ export const UserDashboard = ({
     return rows.sort((a, b) => b.ts - a.ts).slice(0, 12);
   }, [isPR, requests, sales, departments, lang]);
 
+  // midx = index ตามปีงบ (0 = เดือนเริ่มปีงบ) ต้องแปลงเป็นเดือนปฏิทินก่อนเทียบเสมอ
+  // เดิมเทียบ d.getMonth()===midx ตรงๆ → แท่งกราฟเลื่อนไปตามจำนวนเดือนที่ปีงบเริ่มช้ากว่า ม.ค.
   const monthlyChartData = React.useMemo(() => MONTHS_TH.map((label,midx) => {
+    const calM = fiscalToCalMonth(midx);
     const actual = requests.filter(r => {
       const check = isMyBudget ? r.dept===deptId : r.requesterId===user?.uid;
       if(!check||!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
-      return (d.getFullYear()+543)===currentYear && d.getMonth()===midx && (r.status==='DISPATCHED');
+      return isInFiscalYear(r.timestamp, filterYear, fsm) && d.getMonth()===calM && (r.status==='DISPATCHED');
     }).reduce((s,r)=>s+(r.totalPrice||0),0);
 
     let planned=0;
@@ -1120,23 +1125,24 @@ export const UserDashboard = ({
         const monthData = procurementPlan.months[pid];
         const qty = monthData?.[midx] ?? monthData?.[String(midx)] ?? 0;
         const p=products.find(pr=>pr.id===pid);
-        planned+=qty*(p?.price||0);
+        planned+=qty*getReqPrice(p);
       });
     }
     return {label,actual,planned};
-  }), [requests,procurementPlan,products,deptId,user,isMyBudget,currentYear]);
+  }), [requests,procurementPlan,products,deptId,user,isMyBudget,filterYear,fsm]);
 
   const maxBar = Math.max(...monthlyChartData.map(d=>Math.max(d.actual,d.planned)),1);
 
   const monthItems = React.useMemo(()=>{
     const midx=parseInt(selMonth);
+    const calM=fiscalToCalMonth(midx); // fiscal index → calendar month
     // จริง — รวมจากใบเบิก
     const actualMap={};
     requests.filter(r=>{
       const check=isMyBudget?r.dept===deptId:r.requesterId===user?.uid;
       if(!check||!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
-      return (d.getFullYear()+543)===currentYear && d.getMonth()===midx
+      return isInFiscalYear(r.timestamp, filterYear, fsm) && d.getMonth()===calM
         && (r.status==='DISPATCHED');
     }).forEach(r=>{(r.items||[]).forEach(item=>{
       if(!actualMap[item.productName])actualMap[item.productName]={actual:0,planned:0};
@@ -1159,7 +1165,7 @@ export const UserDashboard = ({
     return Object.entries(actualMap)
       .sort((a,b)=>(b[1].actual+b[1].planned)-(a[1].actual+a[1].planned))
       .map(([name,{actual,planned}])=>({name,actual,planned}));
-  },[requests,selMonth,deptId,user,isMyBudget,currentYear,procurementPlan,products]);
+  },[requests,selMonth,deptId,user,isMyBudget,filterYear,fsm,procurementPlan,products]);
 
   const monthItemTotal  = monthItems.reduce((s,i)=>s+i.actual,0);
   const monthPlannedTotal = monthItems.reduce((s,i)=>s+i.planned,0);
