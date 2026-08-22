@@ -693,11 +693,15 @@ const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHi
           });
         }
 
-        if (r.status === 'DISPATCHED') {
+        // ใบที่จ่ายของไปแล้วค่อยถูกยกเลิกทีหลัง ของไม่ได้กลับเข้าคลัง (ดู doRejectOrCancel)
+        // เดิมนับรวมเป็น "คืนของ" ทำให้ยอดรับเข้าขาดหายไปเท่าจำนวนนั้น
+        const wasDispatched = r.status === 'DISPATCHED' || !!r.dispatchedAt;
+
+        if (wasDispatched) {
           e.dispatched += q;
           if (r.approvedAt) e.moves.push({ type: 'APPROVE', ts: r.approvedAt, detail: `อนุมัติโดย ${r.approvedBy || '-'}` });
           e.moves.push({ type: 'OUT', ts: r.dispatchedAt || r.timestamp, qty: q, approxDate: !r.dispatchedAt,
-            detail: `จ่ายของให้ ${who} — ของออกจากคลังจริง` });
+            detail: `จ่ายของให้ ${who} — ของออกจากคลังจริง${r.status !== 'DISPATCHED' ? ` (ใบถูก${r.status === 'rejected' ? 'ปฏิเสธ' : 'ยกเลิก'}ภายหลัง แต่ของไม่ได้คืนคลัง)` : ''}` });
         } else if (r.status === 'APPROVED') {
           e.open += q;
           e.moves.push({ type: 'APPROVE', ts: r.approvedAt || r.timestamp, approxDate: !r.approvedAt,
@@ -759,7 +763,11 @@ const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHi
 
       return {
         ...e,
-        opening: e.stock + e.reserved + e.dispatched + e.sold,
+        // รับเข้าทั้งหมด = ของที่เหลือ + ของที่ออกจากคลังไปแล้ว
+        // ใช้ e.open (นับสดจากใบเบิกที่ยังค้าง) ไม่ใช่ e.reserved ที่อ่านจากฟิลด์ stockReserved
+        // เพราะ stockReserved คือค่าที่ตารางนี้กำลังตรวจว่าเพี้ยนอยู่ — เอามาคิดยอดรับเข้าจะเพี้ยนตาม
+        // สูตรเดียวกับ getStockLedger() ที่หน้าจัดการคลังใช้ ตัวเลข 2 หน้าจึงตรงกันเสมอ
+        opening: e.stock + e.open + e.dispatched + e.sold,
         ok: e.reserved === e.open,
         replay,
         replayEnd: run,        // ค่าที่ควรได้ถ้าทุกการเคลื่อนไหวถูกบันทึกครบ
@@ -897,7 +905,7 @@ const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHi
         </h3>
         <p className="text-[11px] font-bold text-slate-400 mt-1">
           {lang === 'th'
-            ? 'ของตั้งต้นเท่าไหร่ · เบิก/ขายไปเท่าไหร่ · เหลือเท่าไหร่ · คลิกที่แถวเพื่อดูว่าตัดของตอนไหน'
+            ? 'รับเข้าทั้งหมดเท่าไหร่ · เบิก/ขายไปเท่าไหร่ · เหลือเท่าไหร่ · คลิกที่แถวเพื่อดูว่าตัดของตอนไหน'
             : 'Opening balance, movements out, remaining. Click a row for the timeline.'}
         </p>
       </div>
@@ -907,7 +915,7 @@ const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHi
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-slate-400">
               <th className="text-left  px-3 py-2.5 font-black uppercase text-[10px]">สินค้า</th>
-              <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">ตั้งต้น*</th>
+              <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">รับเข้าทั้งหมด*</th>
               <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">เบิกออก</th>
               <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">ขายออก</th>
               <th className="text-center px-3 py-2.5 font-black uppercase text-[10px]">คืนกลับ</th>
@@ -972,8 +980,9 @@ const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHi
       <div className="bg-amber-50 border border-amber-200 rounded-[16px] p-4 space-y-1.5">
         <p className="text-[12px] font-black text-amber-800">ข้อจำกัดของตัวเลขในตารางนี้</p>
         <p className="text-[11px] text-amber-700 leading-relaxed">
-          <strong>*ตั้งต้น</strong> เป็นค่าคำนวณย้อนกลับ (คงเหลือ + กันไว้ + เบิกออก + ขายออก)
+          <strong>*รับเข้าทั้งหมด</strong> เป็นค่าคำนวณย้อนกลับ (คงเหลือ + ค้างจอง + เบิกออก + ขายออก)
           ไม่ใช่จำนวนตอนสร้างสินค้าครั้งแรก — ถ้าเคยเติมสต๊อกหรือแก้ตัวเลขด้วยมือ ของพวกนั้นจะรวมอยู่ในนี้ด้วย
+          ตัวเลขนี้ใช้สูตรเดียวกับที่แสดงในหน้าจัดการคลัง จึงต้องตรงกันเสมอ
         </p>
         <p className="text-[11px] text-amber-700 leading-relaxed">
           ระบบเพิ่งเริ่มบันทึก <strong>วันที่คืนของ · การเติมสต๊อก · การแก้สต๊อกด้วยมือ</strong>

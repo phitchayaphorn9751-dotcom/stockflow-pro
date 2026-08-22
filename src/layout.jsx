@@ -1,4 +1,5 @@
 import React from 'react';
+import { productImage } from './utils';
 import {
   LayoutDashboard, Package, ClipboardList, Wallet, History, ShoppingBag,
   Settings, ShoppingCart, LogOut, Globe, BookOpen, X, Minus, Plus, CheckCircle2,
@@ -214,7 +215,7 @@ export const CartSidebar = ({
           <X size={11} />
         </button>
         <div className="w-11 h-11 rounded-[10px] bg-white overflow-hidden flex items-center justify-center shrink-0 border border-slate-100">
-          {p.imageUrl ? <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover" /> : <Package size={15} className="text-slate-300" />}
+          {productImage(p) ? <img src={productImage(p)} alt={p.name} className="w-full h-full object-cover" /> : <Package size={15} className="text-slate-300" />}
         </div>
         <div className="flex-1 flex flex-col justify-between min-w-0">
           <p className="font-semibold text-[12px] text-slate-800 mb-1 pr-3 line-clamp-1">{p.name}</p>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, AlertCircle, X, Trash2 } from 'lucide-react';
+import { CheckCircle2, AlertCircle, X, Trash2, Package } from 'lucide-react';
 
 // ============================================
 // Toast Notification
@@ -19,6 +19,85 @@ export const Toast = ({ toasts, removeToast }) => (
     ))}
   </div>
 );
+
+// ============================================
+// ImageGallery — แกลเลอรีรูปสินค้าหลายรูป
+// --------------------------------------------
+// รูปเดียว = แสดงเฉย ๆ · หลายรูป = เลื่อนอัตโนมัติ + ลูกศรซ้ายขวา + จุดบอกตำแหน่ง + แถบรูปย่อ
+// autoPlayMs = 0 เพื่อปิดการเลื่อนอัตโนมัติ
+// ============================================
+export const ImageGallery = ({ images = [], alt = '', heightClass = 'h-44', rounded = 'rounded-[18px]', autoPlayMs = 3500, showThumbs = true, fit = 'cover' }) => {
+  const list = (images || []).filter(Boolean);
+  const [idx, setIdx] = React.useState(0);
+  const [paused, setPaused] = React.useState(false);
+  const [manual, setManual] = React.useState(false); // ผู้ใช้เลื่อนเองแล้ว → หยุดเลื่อนอัตโนมัติถาวร
+  const touch = React.useRef(null);
+
+  React.useEffect(() => { setIdx(0); setManual(false); }, [list.length, list[0]]);
+  React.useEffect(() => {
+    if (list.length <= 1 || !autoPlayMs || paused || manual) return;
+    const t = setInterval(() => setIdx(i => (i + 1) % list.length), autoPlayMs);
+    return () => clearInterval(t);
+  }, [list.length, autoPlayMs, paused, manual]);
+
+  if (list.length === 0) {
+    return (
+      <div className={`w-full ${heightClass} ${rounded} overflow-hidden bg-orange-50 border border-orange-100 flex items-center justify-center`}>
+        <Package size={40} className="text-[#f56522] opacity-40" />
+      </div>
+    );
+  }
+
+  const jump = (i) => { setManual(true); setIdx((i + list.length) % list.length); };
+  const go = (d, e) => { e?.stopPropagation(); jump(idx + d); };
+
+  // ปัดนิ้วซ้าย/ขวาเพื่อเลื่อนรูป (มือถือ)
+  const onTouchStart = (e) => { touch.current = e.touches[0].clientX; };
+  const onTouchEnd = (e) => {
+    if (touch.current == null) return;
+    const dx = e.changedTouches[0].clientX - touch.current;
+    if (Math.abs(dx) > 40) jump(idx + (dx < 0 ? 1 : -1));
+    touch.current = null;
+  };
+
+  return (
+    <div>
+      <div className={`relative w-full ${heightClass} ${rounded} overflow-hidden border border-slate-100 group select-none ${fit === 'contain' ? 'bg-slate-100' : 'bg-slate-50'}`}
+        onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
+        onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        {/* contain = เห็นรูปเต็มใบไม่ถูกตัดขอบ · cover = เต็มกรอบแต่ครอป */}
+        <img src={list[idx]} alt={alt} draggable={false}
+          className={`w-full h-full ${fit === 'contain' ? 'object-contain' : 'object-cover'}`}/>
+        {list.length > 1 && (
+          <>
+            <button type="button" onClick={e => go(-1, e)} aria-label="รูปก่อนหน้า"
+              className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white flex items-center justify-center transition opacity-70 sm:opacity-0 sm:group-hover:opacity-100">‹</button>
+            <button type="button" onClick={e => go(1, e)} aria-label="รูปถัดไป"
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white flex items-center justify-center transition opacity-70 sm:opacity-0 sm:group-hover:opacity-100">›</button>
+            <span className="absolute top-2 right-2 bg-black/50 text-white text-[10px] font-black px-2 py-0.5 rounded-full">{idx + 1}/{list.length}</span>
+            <div className="absolute bottom-2 inset-x-0 flex justify-center gap-1.5">
+              {list.map((_, i) => (
+                <button key={i} type="button" onClick={e => { e.stopPropagation(); jump(i); }} aria-label={`ไปรูปที่ ${i + 1}`}
+                  className={`h-1.5 rounded-full transition-all ${i === idx ? 'w-5 bg-white shadow' : 'w-1.5 bg-white/70 hover:bg-white'}`}/>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      {showThumbs && list.length > 1 && (
+        <div className="flex gap-2 mt-2 overflow-x-auto pb-1">
+          {list.map((img, i) => (
+            <button key={i} type="button" onClick={() => jump(i)}
+              className={`w-14 h-14 rounded-[10px] overflow-hidden shrink-0 border-2 transition bg-slate-50 ${i === idx ? 'border-[#f56522]' : 'border-slate-100 hover:border-slate-300'}`}>
+              <img src={img} alt="" className="w-full h-full object-cover"/>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
 
 // ============================================
 // Confirm Modal

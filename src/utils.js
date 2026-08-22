@@ -256,6 +256,124 @@ export const sumRequests = (requests, { dept, yearKey, fsm, statuses = SPENT_STA
   }, 0);
 
 // ============================================
+// บีบอัดรูปสินค้าก่อนเก็บลง Firestore
+// --------------------------------------------
+// รูปถูกเก็บเป็น base64 อยู่ในเอกสารสินค้า และ Firestore จำกัดเอกสารละ 1MB
+// จึงต้องบีบให้เล็กจริง ไม่ใช่แค่ย่อขนาดครั้งเดียวแล้วหวังว่าจะพอ:
+//   1. ย่อด้านยาวสุดเหลือ maxPx
+//   2. เข้ารหัสเป็น WebP (เล็กกว่า JPEG ~25-35% ที่คุณภาพตาเปล่าเท่ากัน)
+//      เบราว์เซอร์ไหนไม่รองรับ toDataURL('image/webp') จะคืน PNG มา → ตกไปใช้ JPEG แทน
+//   3. ถ้ายังเกินเป้า ไล่ลดคุณภาพลงทีละขั้น แล้วค่อยย่อขนาดซ้ำเป็นทางเลือกสุดท้าย
+// คืน { dataUrl, kb, w, h } เพื่อให้ผู้เรียกเช็คงบขนาดรวมได้
+// ============================================
+export const dataUrlKB = (dataUrl) => Math.round((dataUrl?.length || 0) * 0.75 / 1024);
+
+// รูปหน้าปกของสินค้า — images[] คือที่เก็บจริง ส่วน imageUrl เป็นของเก่าที่เคยสำเนาซ้ำไว้
+export const productImage = (product) => product?.images?.[0] || product?.imageUrl || '';
+
+// รูปของรายการในใบเบิก/ใบขาย — ดึงจากสินค้าจริงด้วย productId
+// ใบเก่าที่เคยฝัง base64 ไว้ในรายการยังใช้ค่านั้นได้ต่อ (ไม่ต้องแก้ข้อมูลเดิม)
+export const itemImage = (item, products) =>
+  productImage((products || []).find(p => p.id === item?.productId)) || item?.imageUrl || '';
+
+// Firestore เก็บได้เอกสารละ 1MB — เกินแล้วเขียนไม่ผ่านทั้งเอกสาร
+export const FIRESTORE_DOC_LIMIT_KB = 1024;
+// เพดานรูปต่อสินค้า 1 ตัว — กันไว้ต่ำกว่าลิมิตจริง เผื่อฟิลด์อื่นและ metadata
+export const PRODUCT_IMAGE_BUDGET_KB = 750;
+
+// ประเมินขนาดเอกสารก่อนส่งขึ้น Firestore — ใช้เป็นด่านสุดท้ายก่อนเขียน
+// นับ UTF-8 จริง เพราะข้อความไทย 1 ตัวกิน 3 ไบต์ ไม่ใช่ 1
+export const estimateDocKB = (obj) => {
+  let bytes = 0;
+  const walk = (v) => {
+    if (v === null || v === undefined) return;
+    if (typeof v === 'string') { bytes += new Blob([v]).size; return; }
+    if (typeof v === 'number') { bytes += 8; return; }
+    if (typeof v === 'boolean') { bytes += 1; return; }
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (typeof v === 'object') {
+      for (const [k, val] of Object.entries(v)) { bytes += new Blob([k]).size + 1; walk(val); }
+    }
+  };
+  walk(obj);
+  return Math.round(bytes / 1024);
+};
+
+export const compressImageFile = (file, { maxPx = 720, targetKB = 110, minQuality = 0.4 } = {}) =>
+  new Promise((resolve, reject) => {
+    if (!file?.type?.startsWith('image/')) return reject(new Error('กรุณาเลือกไฟล์รูปภาพเท่านั้น'));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('อ่านไฟล์ไม่สำเร็จ'));
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('ไฟล์รูปเสียหรือเปิดไม่ได้'));
+      img.onload = () => {
+        // เข้ารหัสที่ขนาด/คุณภาพหนึ่ง ๆ — เช็คว่าเบราว์เซอร์ให้ WebP จริงไหม
+        const encode = (px, q) => {
+          let w = img.width, h = img.height;
+          if (w > px || h > px) {
+            if (w >= h) { h = Math.max(1, Math.round(h * px / w)); w = px; }
+            else { w = Math.max(1, Math.round(w * px / h)); h = px; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#fff';           // กันพื้นโปร่งใสกลายเป็นดำตอนแปลงเป็น JPEG
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          let out = canvas.toDataURL('image/webp', q);
+          if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', q);
+          return { dataUrl: out, kb: dataUrlKB(out), w, h };
+        };
+
+        let best = null;
+        for (const px of [maxPx, Math.round(maxPx * 0.75), Math.round(maxPx * 0.55)]) {
+          for (let q = 0.82; q >= minQuality - 0.001; q -= 0.12) {
+            const r = encode(px, q);
+            if (!best || r.kb < best.kb) best = r;
+            if (r.kb <= targetKB) return resolve(r);
+          }
+        }
+        resolve(best); // บีบสุดแล้วยังเกินเป้า — คืนอันที่เล็กที่สุด ให้ผู้เรียกตัดสินใจต่อ
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+// ============================================
+// บัญชีเดินสินค้ารายตัว — คำนวณย้อนจากใบเบิก/การขายจริง
+// --------------------------------------------
+// ฟิลด์ totalReceived ที่เก็บใน products เชื่อไม่ได้กับของเก่า เพราะระบบเดิมไม่เคยบันทึกยอดรับเข้า
+// จึงคำนวณสดจากการเคลื่อนไหวจริงแทน:
+//
+//   รับเข้าทั้งหมด = ของที่เหลือในคลัง + ของที่ออกจากคลังไปแล้ว
+//
+// "ออกจากคลังแล้ว" นับจาก:
+//   - ใบเบิกสถานะ pending / APPROVED / DISPATCHED  (สต๊อกถูกตัดตั้งแต่ตอนส่งใบ ไม่ใช่ตอนอนุมัติ)
+//   - ใบที่จ่ายของไปแล้ว (มี dispatchedAt) แม้ภายหลังจะถูกยกเลิก — ของไม่ได้กลับเข้าคลัง
+//   - รายการขายทุกใบ (ตัดสต๊อกทันทีที่บันทึก)
+// ใบที่ rejected/canceled ก่อนจ่ายของไม่นับ เพราะระบบคืนของเข้าคลังให้แล้ว
+// ============================================
+export const getStockLedger = (product, requests = [], sales = []) => {
+  const stock = product?.stock || 0;
+  const pid = product?.id;
+  if (!pid) return { stock, issued: 0, received: stock };
+
+  const qtyOf = (items) =>
+    (items || []).reduce((s, i) => (i.productId === pid ? s + (i.quantity || 0) : s), 0);
+
+  const fromRequests = (requests || []).reduce((sum, r) => {
+    const leftWarehouse = COMMITTED_STATUSES.includes(r.status) || !!r.dispatchedAt;
+    return leftWarehouse ? sum + qtyOf(r.items) : sum;
+  }, 0);
+  const fromSales = (sales || []).reduce((sum, s) => sum + qtyOf(s.items), 0);
+
+  const issued = fromRequests + fromSales;
+  return { stock, issued, received: stock + issued, issuedFromRequests: fromRequests, issuedFromSales: fromSales };
+};
+
+// ============================================
 // Admin Batch Helpers (งบ admin จากสินค้าเซ็ตเก่า)
 // --------------------------------------------
 // หลักการ: งบ admin ของแต่ละเซ็ต = มูลค่าสินค้าคงเหลือในเซ็ตนั้น

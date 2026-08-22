@@ -4,6 +4,7 @@ import {
   Download, Layers, Save, User2, UserPlus, ShoppingCart, Upload,
   Pencil, Minus, Plus, Truck, Search, ChevronDown, RefreshCw, PlusCircle
 } from 'lucide-react';
+import { compressImageFile, dataUrlKB, itemImage, productImage } from './utils';
 
 const CATEGORIES = [
   { id: 'training', th: 'อบรม',     en: 'Training' },
@@ -253,7 +254,7 @@ export const OrderDetailModal = ({
                     <div key={idx} className={`flex items-center gap-3 p-3 rounded-[14px] border
                       ${editMode ? 'bg-orange-50/30 border-orange-100' : 'bg-slate-50 border-slate-100'}`}>
                       <div className="w-10 h-10 rounded-[10px] bg-white overflow-hidden flex items-center justify-center shrink-0 border border-slate-100">
-                        {item.imageUrl ? <img src={item.imageUrl} className="w-full h-full object-cover" /> : <Package size={15} className="text-slate-300" />}
+                        {itemImage(item, products) ? <img src={itemImage(item, products)} className="w-full h-full object-cover" /> : <Package size={15} className="text-slate-300" />}
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className={`text-[14px] font-bold leading-snug line-clamp-1 ${isDone && !isRejected ? 'text-slate-400' : 'text-slate-800'}`}>{item.productName}</p>
@@ -303,7 +304,7 @@ export const OrderDetailModal = ({
                       {searchResults.map(p => (
                         <button key={p.id} onClick={() => addProductToDispatch(p)} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-orange-50 transition-all text-left border-b border-slate-50 last:border-0">
                           <div className="w-8 h-8 rounded-lg bg-slate-100 overflow-hidden flex items-center justify-center shrink-0">
-                            {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <Package size={12} className="text-slate-400" />}
+                            {productImage(p) ? <img src={productImage(p)} className="w-full h-full object-cover" /> : <Package size={12} className="text-slate-400" />}
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-[13px] font-semibold text-slate-800 truncate">{p.name}</p>
@@ -336,7 +337,7 @@ export const OrderDetailModal = ({
                       {userSearchResults.map(p => (
                         <button key={p.id} onClick={() => addProductToUserEdit(p)} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-rose-50 transition-all text-left border-b border-slate-50 last:border-0">
                           <div className="w-8 h-8 rounded-lg bg-slate-100 overflow-hidden flex items-center justify-center shrink-0">
-                            {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <Package size={12} className="text-slate-400" />}
+                            {productImage(p) ? <img src={productImage(p)} className="w-full h-full object-cover" /> : <Package size={12} className="text-slate-400" />}
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-[13px] font-semibold text-slate-800 truncate">{p.name}</p>
@@ -637,7 +638,7 @@ export const CartSummaryModal = ({
               return (
                 <div key={id} className="flex items-center gap-3 p-3.5 bg-slate-50 rounded-[14px]">
                   <div className="w-10 h-10 rounded-[10px] bg-white overflow-hidden flex items-center justify-center border border-slate-200 shrink-0">
-                    {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <Package size={14} className="text-slate-300" />}
+                    {productImage(p) ? <img src={productImage(p)} className="w-full h-full object-cover" /> : <Package size={14} className="text-slate-300" />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-[13px] font-bold text-slate-800 truncate">{p.name}</p>
@@ -872,77 +873,72 @@ export const PosItemModal = ({ posItemModal, onClose, onUpdateQty, onSetQty, onC
 // ============================================
 // Add Product Modal
 // ============================================
-export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct, processing }) => {
-  const MAX_IMGS = 3;
+export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct, ledger, processing }) => {
+  const MAX_IMGS = 6;
+  // Firestore เก็บได้เอกสารละ 1MB และรูปทั้งหมดอยู่ในเอกสารสินค้าใบเดียวกัน
+  // กันไว้ที่ 750KB เผื่อฟิลด์อื่น ๆ (ชื่อ ราคา รายละเอียด ประวัติ)
+  const TOTAL_BUDGET_KB = 750;
   const thisBE = new Date().getFullYear() + 543;
   const yearOptions = [thisBE, thisBE - 1]; // ปีปัจจุบัน + ปีเก่า 1 ปี (setup ครั้งแรก)
   const isEdit = !!editProduct;
-  const [images, setImages] = React.useState([]); // [{b64, preview}]
+  const [images, setImages] = React.useState([]); // [{b64, preview, kb}]
   const [imgError, setImgError] = React.useState('');
+  const [imgBusy, setImgBusy] = React.useState(false);
   const fileRef = React.useRef();
 
   // prefill รูปเดิมเมื่อแก้ไข
   React.useEffect(() => {
     if (editProduct) {
       const imgs = editProduct.images?.length ? editProduct.images : (editProduct.imageUrl ? [editProduct.imageUrl] : []);
-      setImages(imgs.map(b64 => ({ b64, preview: b64 })));
+      setImages(imgs.map(b64 => ({ b64, preview: b64, kb: dataUrlKB(b64) })));
     } else {
       setImages([]);
     }
+    setImgError('');
   }, [editProduct]);
 
-  const compressFile = (file) => new Promise((res, rej) => {
-    if (!file.type.startsWith('image/')) { rej('กรุณาเลือกไฟล์รูปภาพเท่านั้น'); return; }
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        const MAX = 600;
-        let w = img.width, h = img.height;
-        if (w > MAX || h > MAX) {
-          if (w > h) { h = Math.round(h * MAX / w); w = MAX; }
-          else { w = Math.round(w * MAX / h); h = MAX; }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = w; canvas.height = h;
-        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-        const b64 = canvas.toDataURL('image/jpeg', 0.75);
-        const kb = Math.round(b64.length * 0.75 / 1024);
-        if (kb > 500) { rej(`รูปใหญ่เกินไป (${kb}KB)`); return; }
-        res(b64);
-      };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
+  const usedKB = images.reduce((s, i) => s + (i.kb || dataUrlKB(i.b64)), 0);
 
   const handleFiles = async (e) => {
     const files = Array.from(e.target.files);
     if (!files.length) return;
     setImgError('');
+    setImgBusy(true);
     const results = [];
+    let budget = TOTAL_BUDGET_KB - usedKB;
+    const skipped = [];
     for (const file of files) {
-      if (images.length + results.length >= MAX_IMGS) break;
+      if (images.length + results.length >= MAX_IMGS) { skipped.push(`${file.name} (ครบ ${MAX_IMGS} รูปแล้ว)`); continue; }
       try {
-        const b64 = await compressFile(file);
-        results.push({ b64, preview: b64 });
-      } catch (err) { setImgError(String(err)); }
+        const { dataUrl, kb } = await compressImageFile(file);
+        if (kb > budget) { skipped.push(`${file.name} (${kb}KB — พื้นที่เหลือ ${Math.max(0, budget)}KB)`); continue; }
+        budget -= kb;
+        results.push({ b64: dataUrl, preview: dataUrl, kb });
+      } catch (err) { skipped.push(`${file.name} (${err.message || err})`); }
     }
-    if (results.length > 0) {
-      setImages(prev => {
-        const updated = [...prev, ...results].slice(0, MAX_IMGS);
-        return updated;
-      });
-    }
+    if (results.length > 0) setImages(prev => [...prev, ...results].slice(0, MAX_IMGS));
+    if (skipped.length) setImgError(`ข้ามบางรูป: ${skipped.join(' · ')}`);
+    setImgBusy(false);
     if (fileRef.current) fileRef.current.value = '';
   };
 
-  const removeImg = (idx) => setImages(prev => prev.filter((_,i) => i !== idx));
+  const removeImg = (idx) => { setImages(prev => prev.filter((_,i) => i !== idx)); setImgError(''); };
+  const moveImg = (idx, dir) => setImages(prev => {
+    const next = [...prev], t = idx + dir;
+    if (t < 0 || t >= next.length) return prev;
+    [next[idx], next[t]] = [next[t], next[idx]];
+    return next;
+  });
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const b64List = images.map(i => i.b64);
-    onSave(e, b64List);
+    // ด่านที่ 2 — กันกรณีที่รูปหลุดด่านตอนอัปโหลดมาได้ (เช่น สินค้าเก่าที่มีรูปชุดใหญ่ติดมาแต่เดิม)
+    if (usedKB > TOTAL_BUDGET_KB) {
+      const over = usedKB - TOTAL_BUDGET_KB;
+      setImgError(`รูปรวม ${usedKB}KB เกินโควตา ${TOTAL_BUDGET_KB}KB — ต้องลบรูปออกอีกอย่างน้อย ${over}KB ก่อนบันทึก`);
+      return;
+    }
+    onSave(e, images.map(i => i.b64));
   };
 
   const handleClose = () => { setImages([]); setImgError(''); onClose(); };
@@ -984,9 +980,11 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct, p
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="block text-[12px] font-semibold text-slate-500">
-                {lang === 'th' ? 'รูปภาพสินค้า (สูงสุด 3 รูป)' : 'Product images (max 3)'}
+                {lang === 'th' ? `รูปภาพสินค้า (สูงสุด ${MAX_IMGS} รูป)` : `Product images (max ${MAX_IMGS})`}
               </label>
-              <span className="text-[11px] text-slate-400">{images.length}/{MAX_IMGS}</span>
+              <span className={`text-[11px] font-mono ${usedKB > TOTAL_BUDGET_KB * 0.85 ? 'text-amber-500 font-bold' : 'text-slate-400'}`}>
+                {images.length}/{MAX_IMGS} · {usedKB}/{TOTAL_BUDGET_KB}KB
+              </span>
             </div>
 
             {/* grid รูปที่เพิ่มแล้ว + slot เพิ่ม */}
@@ -995,6 +993,12 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct, p
                 <div key={idx} className="relative aspect-square rounded-[12px] overflow-hidden border border-slate-200 group">
                   <img src={img.preview} className="w-full h-full object-cover"/>
                   {idx === 0 && <span className="absolute bottom-1 left-1 bg-[#f56522] text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">หลัก</span>}
+                  <span className="absolute bottom-1 right-1 bg-black/50 text-white text-[8px] font-mono font-bold px-1 py-0.5 rounded">{img.kb ?? dataUrlKB(img.b64)}KB</span>
+                  {/* เลื่อนลำดับ — รูปแรกคือรูปที่ใช้แสดงในการ์ด */}
+                  {idx > 0 && (
+                    <button type="button" onClick={() => moveImg(idx, -1)} title="เลื่อนไปหน้า"
+                      className="absolute top-1 left-1 w-5 h-5 bg-black/60 hover:bg-[#f56522] rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all text-white text-[11px] leading-none">‹</button>
+                  )}
                   <button type="button" onClick={() => removeImg(idx)}
                     className="absolute top-1 right-1 w-5 h-5 bg-black/60 hover:bg-red-500 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all">
                     <X size={10} className="text-white"/>
@@ -1002,17 +1006,18 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct, p
                 </div>
               ))}
               {images.length < MAX_IMGS && (
-                <div onClick={() => fileRef.current?.click()}
-                  className="aspect-square rounded-[12px] border-2 border-dashed border-slate-200 hover:border-[#f56522] flex flex-col items-center justify-center cursor-pointer transition-all bg-slate-50 hover:bg-orange-50">
-                  <Upload size={18} className="text-slate-300 mb-1"/>
-                  <span className="text-[10px] text-slate-400">{lang === 'th' ? 'เพิ่มรูป' : 'Add'}</span>
+                <div onClick={() => !imgBusy && fileRef.current?.click()}
+                  className={`aspect-square rounded-[12px] border-2 border-dashed flex flex-col items-center justify-center transition-all ${imgBusy ? 'border-slate-200 bg-slate-50 cursor-wait' : 'border-slate-200 hover:border-[#f56522] cursor-pointer bg-slate-50 hover:bg-orange-50'}`}>
+                  {imgBusy
+                    ? <><Loader2 size={18} className="text-[#f56522] mb-1 animate-spin"/><span className="text-[10px] text-slate-400">กำลังบีบอัด…</span></>
+                    : <><Upload size={18} className="text-slate-300 mb-1"/><span className="text-[10px] text-slate-400">{lang === 'th' ? 'เพิ่มรูป' : 'Add'}</span></>}
                 </div>
               )}
             </div>
 
             <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={handleFiles}/>
-            {imgError && <p className="text-[11px] text-rose-500">{imgError}</p>}
-            {images.length > 0 && <p className="text-[11px] text-slate-400">รูปแรก = รูปหลักที่แสดงในการ์ดสินค้า · กด × เพื่อลบ</p>}
+            {imgError && <p className="text-[11px] text-rose-500 leading-relaxed">{imgError}</p>}
+            {images.length > 0 && <p className="text-[11px] text-slate-400">รูปแรก = รูปหลักที่แสดงในการ์ดสินค้า · กด ‹ เลื่อนลำดับ · กด × เพื่อลบ · ระบบย่อและบีบเป็น WebP ให้อัตโนมัติ</p>}
           </div>
 
           <div className="space-y-2">
@@ -1027,10 +1032,29 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct, p
               <input name="unit" required defaultValue={editProduct?.unit || ''} placeholder={lang === 'th' ? 'เช่น ชิ้น' : 'e.g. piece'} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] outline-none focus:border-[#f56522] transition-all text-slate-800" />
             </div>
             <div className="space-y-2">
-              <label className="block text-[12px] font-semibold text-slate-500">{isEdit ? (lang === 'th' ? 'จำนวนคงเหลือ' : 'Stock') : (lang === 'th' ? 'จำนวนผลิต' : 'Qty produced')} {!isEdit && <span className="text-rose-400">*</span>}</label>
-              <input name="stock" type="number" min={isEdit ? '0' : '1'} defaultValue={isEdit ? (editProduct?.stock ?? 0) : '1'} required={!isEdit} className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
+              <label className="block text-[12px] font-semibold text-slate-500">
+                {isEdit ? (lang === 'th' ? 'จำนวนคงเหลือ' : 'Stock') : (lang === 'th' ? 'จำนวนตั้งต้น (ล็อตแรก)' : 'Initial qty')} {!isEdit && <span className="text-rose-400">*</span>}
+              </label>
+              {isEdit ? (
+                // แก้ไขสินค้า — ห้ามแก้จำนวน ต้องผ่านปุ่ม "เพิ่มจำนวน" เท่านั้น ยอดรับเข้าสะสมจะได้ตรงกับของจริง
+                <div className="w-full bg-slate-100 border border-slate-200 rounded-[14px] px-4 py-3.5 flex items-center justify-between">
+                  <span className="text-[14px] font-mono font-black text-slate-500">{editProduct?.stock ?? 0} {editProduct?.unit || ''}</span>
+                  <span className="text-[10px] font-black text-slate-400 bg-white border border-slate-200 px-2 py-1 rounded-lg">{lang === 'th' ? 'ห้ามแก้' : 'locked'}</span>
+                </div>
+              ) : (
+                <input name="stock" type="number" min="1" defaultValue="1" required className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
+              )}
             </div>
           </div>
+          <p className="text-[11px] text-slate-400 -mt-1 leading-relaxed">
+            {isEdit
+              ? (lang === 'th'
+                  ? `* เพิ่มจำนวนต้องกดปุ่ม "เพิ่มจำนวน" ที่การ์ดสินค้า เพื่อให้ยอดรับเข้าสะสมตรงกับของจริงที่สั่งมาลง (รับเข้าแล้ว ${(ledger?.received ?? editProduct?.stock ?? 0).toLocaleString()} ${editProduct?.unit || ''} · จ่ายออก ${(ledger?.issued ?? 0).toLocaleString()})`
+                  : '* Use the "Add stock" button on the product card so the received total stays accurate.')
+              : (lang === 'th'
+                  ? '* จำนวนนี้จะถูกจำไว้เป็นล็อตแรก · ถ้าสั่งมาลงเพิ่มภายหลังให้กดปุ่ม "เพิ่มจำนวน" ที่การ์ดสินค้า'
+                  : '* Recorded as the first batch. Use "Add stock" later for new batches.')}
+          </p>
 
           {/* ราคา 2 แบบ — เบิก / ขาย */}
           <div className="grid grid-cols-2 gap-4">
@@ -1047,19 +1071,6 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct, p
             {lang === 'th' ? '* ราคาเบิก = หักงบฝ่ายผู้เบิก · ราคาขาย = หักงบ PR ตอนขาย · ปี 68 กรอกราคาเดียวพอ (เว้นราคาขายว่างได้)' : '* Requisition price deducts dept budget; sale price deducts PR budget. Legacy may leave sale blank.'}
           </p>
 
-          {/* ต้นทุนผลิตรวม VAT — หักงบรวม ไม่โชว์ผู้เบิก */}
-          <div className="space-y-2 bg-slate-50 border border-slate-200 rounded-[14px] p-3.5">
-            <label className="block text-[12px] font-bold text-slate-600 flex items-center gap-1.5">
-              <Layers size={13} className="text-[#f56522]"/> {lang === 'th' ? 'ต้นทุนผลิตรวม VAT' : 'Production cost incl. VAT'}
-            </label>
-            <input name="productionCost" type="number" step="0.01" min="0" defaultValue={isEdit ? (editProduct?.productionCostTotal ?? '') : ''} placeholder={lang === 'th' ? 'เช่น 32000 (ยอดที่จ่ายจริง)' : 'e.g. 32000 (total paid)'}
-              className="w-full bg-white border border-slate-200 rounded-[12px] px-4 py-3 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800" />
-            <p className="text-[10px] text-slate-400 leading-relaxed">
-              {isEdit
-                ? (lang === 'th' ? '* แก้แล้วทับค่าเดิม · หักจากงบรวมทุกแผนกของปีนี้ · ไม่แสดงให้ผู้เบิกเห็น' : '* Overwrites previous value. Internal only.')
-                : (lang === 'th' ? '* ยอดนี้หักจากงบรวมทุกแผนกของปีนี้ · เป็นข้อมูลภายใน ไม่แสดงให้ผู้เบิกเห็น' : '* Deducted from the combined annual budget. Internal only.')}
-            </p>
-          </div>
           <button type="submit" disabled={processing} className="w-full bg-slate-900 hover:bg-[#f56522] disabled:opacity-50 disabled:hover:bg-slate-900 py-4 rounded-[16px] font-bold text-white text-[14px] transition-all mt-4 shadow-lg active:scale-95 flex items-center justify-center gap-2">
             {processing ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />} {isEdit ? (lang === 'th' ? 'บันทึกการแก้ไข' : 'Save changes') : t.saveBtn}
           </button>
@@ -1072,50 +1083,56 @@ export const AddProductModal = ({ show, onClose, onSave, t, lang, editProduct, p
 // ============================================
 // Add Stock Modal — เพิ่มสต็อก (ผลิตซ้ำ) + toggle เพิ่มงบ
 // ============================================
-export const AddStockModal = ({ show, product, onClose, onSave, lang }) => {
+export const AddStockModal = ({ show, product, ledger, onClose, onSave, lang }) => {
   const [qty, setQty] = React.useState('');
   const [addBudget, setAddBudget] = React.useState(false);
-  const [prodCost, setProdCost] = React.useState('');
 
-  React.useEffect(() => { setQty(''); setAddBudget(false); setProdCost(''); }, [product]);
+  React.useEffect(() => { setQty(''); setAddBudget(false); }, [product]);
 
   if (!show || !product) return null;
   const thisBE = new Date().getFullYear() + 543;
   const isLegacy = String(product.productYear || thisBE) !== String(thisBE);
   const addedValue = (Number(qty) || 0) * (product.priceRequisition ?? product.price ?? 0);
+  // คำนวณสดจากใบเบิก/การขายจริง (ส่งมาจาก App) — ฟิลด์ในเอกสารสินค้าเก่าไม่ตรงความจริง
+  const received = ledger?.received ?? product.stock ?? 0;
+  const issued   = ledger?.issued ?? 0;
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[110] p-0 sm:p-6 animate-in fade-in">
       <div className="bg-white w-full sm:rounded-[28px] p-6 sm:p-8 sm:max-w-md shadow-2xl text-slate-800">
         <div className="flex justify-between items-center mb-5">
-          <h3 className="text-[17px] font-bold flex items-center gap-2"><PlusCircle className="text-[#f56522]" size={20}/> {lang === 'th' ? 'เพิ่มสต็อก (ผลิตซ้ำ)' : 'Add Stock'}</h3>
+          <h3 className="text-[17px] font-bold flex items-center gap-2"><PlusCircle className="text-[#f56522]" size={20}/> {lang === 'th' ? 'เพิ่มจำนวนสินค้า' : 'Add Stock'}</h3>
           <button onClick={onClose} className="p-2 hover:bg-slate-50 rounded-xl text-slate-400"><X size={20}/></button>
         </div>
 
-        <div className="bg-slate-50 rounded-[14px] p-3.5 mb-4 flex items-center gap-3">
+        <div className="bg-slate-50 rounded-[14px] p-3.5 mb-3 flex items-center gap-3">
           <div className="w-11 h-11 rounded-[10px] bg-white border border-slate-100 overflow-hidden flex items-center justify-center shrink-0">
-            {(product.images?.[0] || product.imageUrl) ? <img src={product.images?.[0] || product.imageUrl} className="w-full h-full object-cover"/> : <Package size={18} className="text-slate-300"/>}
+            {productImage(product) ? <img src={productImage(product)} className="w-full h-full object-cover"/> : <Package size={18} className="text-slate-300"/>}
           </div>
           <div className="min-w-0">
             <p className="text-[14px] font-bold text-slate-800 truncate">{product.name}</p>
-            <p className="text-[11px] text-slate-400">{lang === 'th' ? 'คงเหลือ' : 'Stock'}: {product.stock || 0} {product.unit} · ฿{(product.priceRequisition ?? product.price ?? 0).toLocaleString()}/{product.unit}</p>
+            <p className="text-[11px] text-slate-400">฿{(product.priceRequisition ?? product.price ?? 0).toLocaleString()}/{product.unit}</p>
           </div>
         </div>
 
-        <div className="space-y-2 mb-4">
-          <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'จำนวนที่ผลิตเพิ่ม' : 'Qty to add'} <span className="text-rose-400">*</span></label>
-          <input type="number" min="1" value={qty} onChange={e => setQty(e.target.value)} autoFocus placeholder="0"
-            className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800"/>
+        {/* กระทบยอดของจริงกับในระบบ */}
+        <div className="grid grid-cols-3 gap-2 mb-4">
+          {[
+            { label: lang === 'th' ? 'รับเข้าแล้ว' : 'Received', value: received, cls: 'text-slate-700' },
+            { label: lang === 'th' ? 'จ่ายออก' : 'Issued',      value: issued,   cls: 'text-slate-400' },
+            { label: lang === 'th' ? 'คงเหลือ' : 'In stock',    value: product.stock || 0, cls: 'text-[#f56522]' },
+          ].map(s => (
+            <div key={s.label} className="bg-white border border-slate-200 rounded-[12px] px-2 py-2.5 text-center">
+              <p className="text-[9px] font-black uppercase tracking-wide text-slate-400 leading-none">{s.label}</p>
+              <p className={`text-[19px] font-mono font-black leading-none mt-1.5 ${s.cls}`}>{s.value.toLocaleString()}</p>
+            </div>
+          ))}
         </div>
 
-        {/* ต้นทุนผลิตรวม VAT ล็อตนี้ — หักงบรวม */}
-        <div className="space-y-2 mb-4 bg-slate-50 border border-slate-200 rounded-[14px] p-3.5">
-          <label className="block text-[12px] font-bold text-slate-600 flex items-center gap-1.5">
-            <Layers size={13} className="text-[#f56522]"/> {lang === 'th' ? 'ต้นทุนผลิตรวม VAT (ล็อตนี้)' : 'Production cost incl. VAT'}
-          </label>
-          <input type="number" min="0" step="0.01" value={prodCost} onChange={e => setProdCost(e.target.value)} placeholder={lang === 'th' ? 'ยอดจ่ายจริงล็อตนี้ (เว้นว่าง=ไม่หักงบรวม)' : 'total paid'}
-            className="w-full bg-white border border-slate-200 rounded-[12px] px-4 py-3 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800"/>
-          <p className="text-[10px] text-slate-400">{lang === 'th' ? '* หักจากงบรวมทุกแผนกของปีนี้' : '* Deducted from combined annual budget'}</p>
+        <div className="space-y-2 mb-4">
+          <label className="block text-[12px] font-semibold text-slate-500">{lang === 'th' ? 'จำนวนที่สั่งมาลงเพิ่ม' : 'Qty to add'} <span className="text-rose-400">*</span></label>
+          <input type="number" min="1" value={qty} onChange={e => setQty(e.target.value)} autoFocus placeholder="0"
+            className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-mono outline-none focus:border-[#f56522] transition-all text-slate-800"/>
         </div>
 
         {/* toggle เพิ่มงบ */}
@@ -1139,9 +1156,9 @@ export const AddStockModal = ({ show, product, onClose, onSave, lang }) => {
           <button onClick={onClose} className="flex-1 py-3 rounded-[14px] font-black text-slate-500 bg-slate-100 hover:bg-slate-200 text-[12px]">
             {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
           </button>
-          <button onClick={() => onSave({ product, addQty: qty, addBudget, prodCost })} disabled={!(Number(qty) > 0)}
+          <button onClick={() => onSave({ product, addQty: qty, addBudget })} disabled={!(Number(qty) > 0)}
             className="flex-[2] py-3 rounded-[14px] font-black text-white bg-[#f56522] hover:bg-orange-600 disabled:opacity-40 text-[12px] flex items-center justify-center gap-2">
-            <Save size={14}/> {lang === 'th' ? `เพิ่มสต็อก +${Number(qty)||0}` : `Add +${Number(qty)||0}`}
+            <Save size={14}/> {lang === 'th' ? `เพิ่มจำนวน +${Number(qty)||0}` : `Add +${Number(qty)||0}`}
           </button>
         </div>
       </div>

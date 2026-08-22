@@ -1,4 +1,5 @@
 import React from 'react';
+import { productImage } from './utils';
 import { ShoppingBag, TrendingUp, Package, BarChart2, User2, Search, Save } from 'lucide-react';
 
 export const SalesPage = ({ products, sales, departments, lang, onSaveSale }) => {
@@ -69,8 +70,8 @@ export const SalesPage = ({ products, sales, departments, lang, onSaveSale }) =>
           <div className="absolute top-0 right-0 bg-[#f56522] text-white text-[11px] font-bold px-2.5 py-1 rounded-bl-[12px] z-10">×{qty}</div>
         )}
         <div className="w-full mb-3 rounded-[12px] overflow-hidden bg-slate-50 flex items-center justify-center border border-slate-100 shrink-0" style={{ aspectRatio: '1/1' }}>
-          {p.imageUrl
-            ? <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+          {productImage(p)
+            ? <img src={productImage(p)} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
             : <div className={`w-11 h-11 rounded-[12px] flex items-center justify-center ${isOut ? 'bg-slate-100 text-slate-300' : qty > 0 ? 'bg-[#f56522] text-white' : 'bg-orange-50 text-[#f56522]'}`}>
                 <Package size={22} />
               </div>}

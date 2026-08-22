@@ -6,7 +6,8 @@ import {
   User2, KeyRound, UserPlus, Settings, AlertCircle, Calendar, X, BookOpen, Search,
   ShoppingBag, ChevronRight, ChevronDown, Eye, EyeOff, Pencil
 } from 'lucide-react';
-import { getFiscalStartMonth, isInFiscalYear } from './utils';
+import { getFiscalStartMonth, isInFiscalYear, getStockLedger, productImage, itemImage } from './utils';
+import { ImageGallery } from './components.jsx';
 
 // ราคาเบิก — ของเก่ามี price เดียว จึง fallback
 const getReqPrice = (p) => Number(p?.priceRequisition ?? p?.price ?? 0);
@@ -658,23 +659,9 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   const totalSpent  = deptBudgets.reduce((s,d)=>s+d.spent, 0);
   const selDeptColor = COLORS[Object.keys(departments).indexOf(filterDept) % COLORS.length];
 
-  // ── งบผลิตรวม: งบรวมทุกแผนกปีนี้ − ต้นทุนผลิตสะสม (จากตัวสินค้า) ──
-  const productionUsed = React.useMemo(() => {
-    return (products || [])
-      .filter(p => String(p.productYear || (new Date().getFullYear() + 543)) === String(currentYearKey))
-      .reduce((s, p) => s + (p.productionCostTotal || 0), 0);
-  }, [products, currentYearKey]);
-  const productionRemaining = totalBudget - productionUsed;
-  const productionPct = totalBudget > 0 ? Math.min(100, (productionUsed / totalBudget) * 100) : 0;
-
-  // รายการสินค้าที่ผลิต (มีต้นทุน) ปีนี้ — โชว์ว่าผลิตอะไรไปบ้าง
-  const producedItems = React.useMemo(() => {
-    const thisBE = new Date().getFullYear() + 543;
-    return (products || [])
-      .filter(p => (p.productionCostTotal || 0) > 0 && String(p.productYear || thisBE) === String(currentYearKey))
-      .map(p => ({ id: p.id, name: p.name, cost: p.productionCostTotal || 0, stock: p.stock || 0, unit: p.unit }))
-      .sort((a, b) => b.cost - a.cost);
-  }, [products, currentYearKey]);
+  // ── งบคงเหลือรวมทุกแผนก ──
+  const budgetRemaining = totalBudget - totalSpent;
+  const spentPct = totalBudget > 0 ? Math.min(100, (totalSpent / totalBudget) * 100) : 0;
 
   // early return หลัง hooks ทั้งหมด
   if (!data) return null;
@@ -827,15 +814,72 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </div>
       </div>
 
-      {/* Row 1: Pie + Pending */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <div className="lg:col-span-3 bg-white border border-slate-100 rounded-[22px] p-4 sm:p-5 shadow-sm overflow-hidden">
-          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">📊 ภาพรวมงบประมาณทุกแผนก</p>
-          {totalBudget===0
-            ? <p className="text-[12px] text-slate-300 text-center py-8">ยังไม่มีการตั้งงบประมาณ</p>
-            : <PieSolid/>}
+      {/* Row 1 — ซ้าย: กราฟงบ + สินค้าคงคลัง · ขวา: ตัวเลขงบ + ใบรออนุมัติ */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
+
+        {/* ── คอลัมน์ซ้าย ── */}
+        <div className="lg:col-span-3 flex flex-col gap-4">
+          <div className="bg-white border border-slate-100 rounded-[22px] p-4 sm:p-5 shadow-sm overflow-hidden">
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">📊 ภาพรวมงบประมาณทุกแผนก</p>
+            {totalBudget===0
+              ? <p className="text-[12px] text-slate-300 text-center py-8">ยังไม่มีการตั้งงบประมาณ</p>
+              : <PieSolid/>}
+          </div>
+
+          {/* สินค้าคงคลัง — รายชื่อ + จำนวน */}
+          <div className="bg-white border border-slate-100 rounded-[22px] p-5 shadow-sm">
+            <div className="flex justify-between items-center mb-3">
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">📦 สินค้าคงคลัง</p>
+              <button onClick={()=>goTo('inventory')} className="text-[10px] font-bold text-[#f56522] hover:underline">ดูทั้งหมด →</button>
+            </div>
+            {/* เรียงของเหลือเยอะสุดขึ้นบน · แสดงครบทุกรายการ ไม่ต้องเลื่อนในกล่อง */}
+            <div className="divide-y divide-slate-50">
+              {products.length===0
+                ? <p className="text-[11px] text-slate-300 text-center py-4">ไม่มีสินค้า</p>
+                : [...products].sort((a,b)=>(b.stock||0)-(a.stock||0)).map(p=>{
+                  const hidden=p.active===false;
+                  const empty=p.stock===0; const low=!empty&&p.stock<10;
+                  const col=hidden?'#94a3b8':empty?'#ef4444':low?'#f59e0b':'#10b981';
+                  const img=productImage(p);
+                  return (
+                    <div key={p.id} className="flex items-center gap-2.5 py-2">
+                      <div className={`w-8 h-8 rounded-[8px] overflow-hidden shrink-0 bg-slate-50 border border-slate-100 flex items-center justify-center ${hidden||empty?'opacity-50':''}`}>
+                        {img ? <img src={img} alt={p.name} className="w-full h-full object-cover"/> : <Package size={13} className="text-slate-300"/>}
+                      </div>
+                      <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{background:col}}/>
+                      <p className={`flex-1 min-w-0 truncate text-[12px] font-semibold ${hidden?'text-slate-400':empty?'text-slate-400 line-through':'text-slate-700'}`}>{p.name}</p>
+                      {hidden && <span className="text-[8px] font-black text-white bg-slate-400 px-1.5 py-0.5 rounded-full shrink-0">ปิดเบิก</span>}
+                      <p className="text-[13px] font-black font-mono shrink-0 text-right min-w-[70px]" style={{color:col}}>
+                        {empty?'หมด':`${(p.stock||0).toLocaleString()} ${p.unit}`}
+                      </p>
+                    </div>
+                  );
+              })}
+            </div>
+          </div>
         </div>
+
+        {/* ── คอลัมน์ขวา ── */}
         <div className="lg:col-span-2 flex flex-col gap-3">
+
+          {/* ตัวเลขงบ 2 ใบ */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-white border border-slate-100 rounded-[20px] p-4 shadow-sm">
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">งบคงเหลือ</p>
+              <p className={`text-[24px] font-black font-mono leading-none ${budgetRemaining < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>฿{budgetRemaining.toLocaleString()}</p>
+              <p className="text-[10px] font-bold text-slate-400 mt-2">จากทั้งหมด ฿{totalBudget.toLocaleString()}</p>
+              <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mt-2">
+                <div className={`h-full transition-all ${spentPct >= 90 ? 'bg-rose-500' : 'bg-[#f56522]'}`} style={{ width: `${spentPct}%` }}/>
+              </div>
+            </div>
+            <div className="bg-white border border-slate-100 rounded-[20px] p-4 shadow-sm">
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">งบสินค้าในสต็อก</p>
+              <p className="text-[24px] font-black font-mono leading-none text-slate-800">฿{(data.totalInvValue||0).toLocaleString()}</p>
+              <p className="text-[10px] font-bold text-slate-400 mt-2">ราคาเบิก × จำนวนคงเหลือ</p>
+            </div>
+          </div>
+
+          {/* ใบรออนุมัติ */}
           <div onClick={goToPending} className="bg-gradient-to-br from-[#f56522] to-orange-600 rounded-[20px] p-5 cursor-pointer transition-all flex justify-between items-center shadow-lg shadow-orange-200 hover:shadow-xl hover:scale-[1.01]">
             <div>
               <p className="text-[10px] font-bold text-white/70 uppercase tracking-widest mb-1">ใบเบิกรออนุมัติ</p>
@@ -846,6 +890,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
               <ClipboardList size={26} className="text-white"/>
             </div>
           </div>
+
           <div className="bg-white border border-slate-100 rounded-[20px] p-4 flex-1 overflow-hidden">
             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">รายการล่าสุด</p>
             <div className="space-y-2 overflow-y-auto custom-scrollbar max-h-40">
@@ -863,82 +908,6 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
               ))}
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* งบผลิตรวม (ทุกแผนก) — ผลิตของไปเท่าไหร่ของงบ */}
-      {totalBudget > 0 && (
-        <div className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
-          <div className="flex items-center gap-2 mb-3">
-            <Layers size={16} className="text-[#f56522]" />
-            <h3 className="text-[13px] font-black text-slate-800 uppercase tracking-widest">
-              {lang === 'th' ? `งบผลิตรวมทุกแผนก · ปี ${currentYearKey}` : `Production Budget ${currentYearKey}`}
-            </h3>
-          </div>
-          <div className="grid grid-cols-3 gap-3 mb-3">
-            <div className="bg-slate-50 rounded-[12px] p-3 text-center">
-              <p className="text-[10px] font-bold text-slate-400 mb-1">{lang === 'th' ? 'งบรวมทุกแผนก' : 'Total budget'}</p>
-              <p className="text-[16px] font-black text-slate-800 font-mono">฿{totalBudget.toLocaleString()}</p>
-            </div>
-            <div className="bg-orange-50 rounded-[12px] p-3 text-center">
-              <p className="text-[10px] font-bold text-orange-400 mb-1">{lang === 'th' ? 'ผลิตไปแล้ว (รวม VAT)' : 'Produced'}</p>
-              <p className="text-[16px] font-black text-[#f56522] font-mono">฿{productionUsed.toLocaleString()}</p>
-            </div>
-            <div className={`rounded-[12px] p-3 text-center ${productionRemaining < 0 ? 'bg-rose-50' : 'bg-emerald-50'}`}>
-              <p className={`text-[10px] font-bold mb-1 ${productionRemaining < 0 ? 'text-rose-400' : 'text-emerald-500'}`}>{lang === 'th' ? 'คงเหลือผลิต' : 'Remaining'}</p>
-              <p className={`text-[16px] font-black font-mono ${productionRemaining < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>฿{productionRemaining.toLocaleString()}</p>
-            </div>
-          </div>
-          <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
-            <div className={`h-full transition-all ${productionPct >= 90 ? 'bg-rose-500' : 'bg-[#f56522]'}`} style={{ width: `${productionPct}%` }} />
-          </div>
-          <p className="text-[10px] font-bold text-slate-400 text-center mt-1.5">{lang === 'th' ? `ใช้งบผลิตไป ${Math.round(productionPct)}%` : `${Math.round(productionPct)}% used`}</p>
-
-          {/* ผลิตอะไรไปบ้าง */}
-          {producedItems.length > 0 && (
-            <div className="mt-4 pt-4 border-t border-slate-100">
-              <p className="text-[11px] font-black text-slate-500 mb-2">{lang === 'th' ? 'ผลิตอะไรไปบ้าง' : 'Produced items'}</p>
-              <div className="space-y-1.5 max-h-52 overflow-y-auto">
-                {producedItems.map(it => (
-                  <div key={it.id} className="flex items-center justify-between bg-slate-50 rounded-[10px] px-3 py-2">
-                    <div className="min-w-0">
-                      <p className="text-[12px] font-bold text-slate-700 truncate">{it.name}</p>
-                      <p className="text-[10px] text-slate-400">{lang === 'th' ? 'คงเหลือ' : 'Stock'}: {it.stock} {it.unit}</p>
-                    </div>
-                    <span className="text-[12px] font-black text-[#f56522] font-mono shrink-0 ml-3">฿{it.cost.toLocaleString()}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Row 2: สินค้าคงคลัง */}
-      <div className="bg-white border border-slate-100 rounded-[22px] p-5 shadow-sm">
-        <div className="flex justify-between items-center mb-4">
-          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">📦 สินค้าคงคลัง</p>
-          <button onClick={()=>goTo('inventory')} className="text-[10px] font-bold text-[#f56522] hover:underline">ดูทั้งหมด →</button>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2" style={{gridTemplateColumns:'repeat(auto-fill,minmax(100px,1fr))'}}>
-          {products.length===0
-            ? <p className="text-[11px] text-slate-300 col-span-6 text-center py-4">ไม่มีสินค้า</p>
-            : [...products].sort((a,b)=>a.stock-b.stock).map(p=>{
-              const hidden=p.active===false;
-              const empty=p.stock===0; const low=!empty&&p.stock<10;
-              const col=hidden?'#94a3b8':empty?'#ef4444':low?'#f59e0b':'#10b981';
-              const bg=hidden?'#f1f5f9':empty?'#fef2f2':low?'#fffbeb':'#f0fdf4';
-              return (
-                <div key={p.id} className="rounded-[12px] p-3 flex flex-col gap-1.5 relative" style={{background:bg}}>
-                  <div className="flex items-center justify-between">
-                    <div className="w-2 h-2 rounded-full" style={{background:col}}/>
-                    {hidden && <span className="text-[8px] font-black text-white bg-slate-400 px-1.5 py-0.5 rounded-full">ปิดเบิก</span>}
-                  </div>
-                  <p className={`text-[11px] font-semibold leading-tight ${hidden?'text-slate-400':empty?'text-slate-400 line-through':'text-slate-700'}`}>{p.name}</p>
-                  <p className="text-[12px] font-black font-mono" style={{color:col}}>{empty?'หมด':`${p.stock} ${p.unit}`}</p>
-                </div>
-              );
-          })}
         </div>
       </div>
 
@@ -1518,8 +1487,8 @@ export const Catalog = ({ products, cart, posSearch, setPosSearch, remainingBudg
           ${isOut ? 'border-slate-100 opacity-50' : qtyInCart > 0 ? 'border-[#f56522] shadow-lg shadow-orange-100' : 'border-slate-100 hover:border-orange-300 hover:shadow-md'}`}>
         {qtyInCart > 0 && <div className="absolute top-0 right-0 bg-[#f56522] text-white text-[11px] font-bold px-2.5 py-1 rounded-bl-[12px] z-10">×{qtyInCart}</div>}
         <div className="w-full mb-3 rounded-[12px] overflow-hidden bg-slate-50 flex items-center justify-center border border-slate-100 shrink-0 relative" style={{ aspectRatio: '1/1' }}>
-          {(p.images?.length > 0 || p.imageUrl)
-            ? <img src={p.images?.[0] || p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+          {productImage(p)
+            ? <img src={productImage(p)} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
             : <div className={`w-11 h-11 rounded-[12px] flex items-center justify-center ${isOut ? 'bg-slate-100 text-slate-300' : qtyInCart > 0 ? 'bg-[#f56522] text-white' : 'bg-orange-50 text-[#f56522]'}`}><Package size={22} /></div>}
           {p.images?.length > 1 && <span className="absolute bottom-1 right-1 bg-black/50 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">{p.images.length} รูป</span>}
         </div>
@@ -1581,7 +1550,7 @@ export const Catalog = ({ products, cart, posSearch, setPosSearch, remainingBudg
 // ============================================
 // Requests
 // ============================================
-export const Requests = ({ requests, stats, isAdmin, user, departments, requestFilter, setRequestFilter, setViewOrderDetails, lang, t, sales, onEditSale }) => {
+export const Requests = ({ requests, stats, isAdmin, user, departments, requestFilter, setRequestFilter, setViewOrderDetails, lang, t, sales, products, onEditSale }) => {
   const [searchQuery, setSearchQuery] = React.useState('');
   const baseList = isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid);
   const getStatusMeta = (status) => {
@@ -1672,7 +1641,7 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
                   </div>
                   {s.soldBy && <p className="text-[11px] font-semibold mb-3 text-indigo-500">🛒 {lang === 'th' ? 'ขายโดย ' : 'by '}{s.soldBy}</p>}
                   <div className="border-t border-slate-100 mb-3"/>
-                  <div className="space-y-2 mb-3">{items.map((item, idx) => (<div key={idx} className="flex items-center gap-2.5"><div className="w-6 h-6 rounded-md overflow-hidden flex items-center justify-center shrink-0 border bg-slate-50 border-slate-100">{item.imageUrl ? <img src={item.imageUrl} className="w-full h-full object-cover"/> : <Package size={10} className="text-slate-300"/>}</div><span className="flex-1 text-[13px] font-semibold truncate text-slate-700">{item.productName}</span><span className="shrink-0 font-black text-[12px] font-mono min-w-[36px] text-right text-indigo-600">×{item.quantity}</span></div>))}</div>
+                  <div className="space-y-2 mb-3">{items.map((item, idx) => (<div key={idx} className="flex items-center gap-2.5"><div className="w-6 h-6 rounded-md overflow-hidden flex items-center justify-center shrink-0 border bg-slate-50 border-slate-100">{itemImage(item, products) ? <img src={itemImage(item, products)} className="w-full h-full object-cover"/> : <Package size={10} className="text-slate-300"/>}</div><span className="flex-1 text-[13px] font-semibold truncate text-slate-700">{item.productName}</span><span className="shrink-0 font-black text-[12px] font-mono min-w-[36px] text-right text-indigo-600">×{item.quantity}</span></div>))}</div>
                   <div className="flex justify-between items-center pt-2.5 border-t border-slate-100"><p className="text-[12px] font-semibold font-mono text-indigo-600">฿{(s.totalAmount || 0).toLocaleString()}</p><div className="flex items-baseline gap-1"><span className="text-[10px] font-black uppercase tracking-widest text-slate-400">{lang === 'th' ? 'รวม' : 'Total'}</span><span className="text-[28px] font-black font-mono leading-none text-indigo-600">{totalQty}</span><span className="text-[12px] font-bold text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span></div></div>
                 </div>
               </div>
@@ -1700,7 +1669,7 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
                 <div className="mb-1"><p className={`text-[11px] font-bold uppercase tracking-wide ${deptColor}`}>{departments[req.dept]?.name || req.dept}</p><p className="text-[15px] font-black text-slate-800 leading-snug">{req.requesterName}</p>{req.projectName && <p className="text-[11px] font-semibold text-slate-500 mt-0.5">📋 {req.projectName}</p>}{req.isOverBudget && <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-600 border border-rose-200">⚠ เกินงบ {req.overBudgetAmount>0?`฿${req.overBudgetAmount.toLocaleString()}`:''}</span>}</div>
                 {req.approvedBy ? (<p className={`text-[11px] font-semibold mb-3 ${approvedColor}`}>{isDispatched ? '📦 ' : '✓ '}{isDispatched ? (lang === 'th' ? 'จ่ายโดย ' : 'by ') : (lang === 'th' ? 'อนุมัติโดย ' : 'by ')}{req.approvedBy}</p>) : <div className="mb-3"/>}
                 <div className="border-t border-slate-100 mb-3"/>
-                <div className="space-y-2 mb-3">{items.map((item, idx) => (<div key={idx} className="flex items-center gap-2.5"><div className="w-6 h-6 rounded-md overflow-hidden flex items-center justify-center shrink-0 border bg-slate-50 border-slate-100">{item.imageUrl ? <img src={item.imageUrl} className="w-full h-full object-cover"/> : <Package size={10} className="text-slate-300"/>}</div><span className={`flex-1 text-[13px] font-semibold truncate ${isDone ? 'text-slate-400' : 'text-slate-700'}`}>{item.productName}</span><span className={`shrink-0 font-black text-[12px] font-mono min-w-[36px] text-right ${qtyColor}`}>×{item.quantity}</span></div>))}</div>
+                <div className="space-y-2 mb-3">{items.map((item, idx) => (<div key={idx} className="flex items-center gap-2.5"><div className="w-6 h-6 rounded-md overflow-hidden flex items-center justify-center shrink-0 border bg-slate-50 border-slate-100">{itemImage(item, products) ? <img src={itemImage(item, products)} className="w-full h-full object-cover"/> : <Package size={10} className="text-slate-300"/>}</div><span className={`flex-1 text-[13px] font-semibold truncate ${isDone ? 'text-slate-400' : 'text-slate-700'}`}>{item.productName}</span><span className={`shrink-0 font-black text-[12px] font-mono min-w-[36px] text-right ${qtyColor}`}>×{item.quantity}</span></div>))}</div>
                 <div className="flex justify-between items-center pt-2.5 border-t border-slate-100"><p className={`text-[12px] font-semibold font-mono ${isDone ? 'text-slate-300' : 'text-slate-400'}`}>฿{(req.totalPrice || 0).toLocaleString()}</p><div className={`flex items-baseline gap-1 ${isDone ? 'opacity-40' : ''}`}><span className="text-[10px] font-black uppercase tracking-widest text-slate-400">{lang === 'th' ? 'รวม' : 'Total'}</span><span className={`text-[28px] font-black font-mono leading-none ${totalColor}`}>{totalQty}</span><span className="text-[12px] font-bold text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span></div></div>
               </div>
             </div>
@@ -1716,8 +1685,9 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
 // ============================================
 // Inventory Page
 // ============================================
-export const Inventory = ({ products, archivedProducts, requests, t, lang, onAdd, onDelete, onEdit, onToggleActive, onAddStock }) => {
+export const Inventory = ({ products, archivedProducts, requests, sales, t, lang, onAdd, onDelete, onEdit, onToggleActive, onAddStock }) => {
   const [search, setSearch] = React.useState('');
+  const [viewer, setViewer] = React.useState(null); // สินค้าที่กำลังเปิดดูรูป
   const filtered = React.useMemo(() => { if (!search.trim()) return products; const q = search.toLowerCase(); return products.filter(p => p.name.toLowerCase().includes(q) || (p.productCode || '').toLowerCase().includes(q)); }, [products, search]);
 
   const thisBE = new Date().getFullYear() + 543;
@@ -1728,48 +1698,78 @@ export const Inventory = ({ products, archivedProducts, requests, t, lang, onAdd
       const y = String(p.productYear || thisBE);
       (groups[y] = groups[y] || []).push(p);
     });
+    // ในแต่ละปี เรียงของเหลือเยอะสุดขึ้นก่อน (เท่ากันเรียงตามชื่อ) — แบบเดียวกับบล็อกสินค้าคงคลังหน้าแรก
+    Object.values(groups).forEach(items =>
+      items.sort((a, b) => (b.stock || 0) - (a.stock || 0) || (a.name || '').localeCompare(b.name || '', 'th'))
+    );
     return Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0]));
   }, [filtered, thisBE]);
 
-  const ProductCard = ({ p }) => {
+  const ProductRow = ({ p }) => {
     const isActive = p.active !== false; // default เปิด
     const stockColor = p.stock === 0 ? 'text-rose-500' : p.stock < 10 ? 'text-amber-500' : 'text-emerald-600';
     const stockBg    = p.stock === 0 ? 'bg-rose-50 border-rose-100' : p.stock < 10 ? 'bg-amber-50 border-amber-100' : 'bg-emerald-50 border-emerald-100';
+    // คำนวณสดจากใบเบิก/การขายจริง — ฟิลด์ totalReceived ของสินค้าเก่าไม่ตรงความจริง
+    const { received: totalReceived, issued } = getStockLedger(p, requests, sales);
+    const gallery = p.images?.length ? p.images : (p.imageUrl ? [p.imageUrl] : []); // imageUrl = ของเก่าก่อนเลิกเก็บซ้ำ
     return (
-      <div className={`bg-white rounded-[20px] border shadow-sm p-4 flex flex-col gap-3 transition-all ${!isActive ? 'border-slate-200 opacity-50' : p.stock === 0 ? 'border-slate-100 opacity-60' : 'border-slate-100 hover:border-orange-200 hover:shadow-md'}`}>
-        <div className="w-full aspect-square rounded-[14px] overflow-hidden bg-slate-50 border border-slate-100 flex items-center justify-center relative">
-          {(p.images?.length > 0 || p.imageUrl)
+      <div className={`bg-white rounded-[20px] border shadow-sm p-4 sm:p-5 flex gap-4 sm:gap-5 transition-all ${!isActive ? 'border-slate-200 opacity-60' : p.stock === 0 ? 'border-slate-100 opacity-70' : 'border-slate-100 hover:border-orange-200 hover:shadow-md'}`}>
+        {/* รูปสินค้า — กดเพื่อดูรูปทั้งหมด */}
+        <button type="button" onClick={() => gallery.length > 0 && setViewer(p)} disabled={gallery.length === 0}
+          className={`w-24 h-24 sm:w-36 sm:h-36 shrink-0 rounded-[14px] overflow-hidden bg-slate-50 border border-slate-100 flex items-center justify-center relative ${gallery.length > 0 ? 'cursor-zoom-in hover:border-orange-200' : 'cursor-default'} transition-colors`}>
+          {gallery.length > 0
             ? <>
-                <img src={p.images?.[0] || p.imageUrl} alt={p.name} className="w-full h-full object-cover"/>
-                {p.images?.length > 1 && <span className="absolute bottom-1 right-1 bg-black/50 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">{p.images.length} รูป</span>}
+                <img src={gallery[0]} alt={p.name} className="w-full h-full object-cover"/>
+                {gallery.length > 1 && <span className="absolute bottom-1 right-1 bg-black/50 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">{gallery.length} รูป</span>}
               </>
             : <Package size={28} className="text-slate-200"/>}
           {!isActive && <span className="absolute top-1.5 left-1.5 bg-slate-700 text-white text-[9px] font-black px-2 py-0.5 rounded-full">{lang === 'th' ? 'ปิดเบิก' : 'Hidden'}</span>}
-        </div>
-        <div><p className="font-bold text-[14px] text-slate-800 line-clamp-2 leading-snug">{p.name}</p>{p.productCode && <p className="text-[10px] font-mono text-slate-400 mt-0.5">{p.productCode}</p>}</div>
-        <div className="flex flex-col gap-0.5">
-          <p className="text-[13px] font-bold font-mono text-[#f56522]">{lang === 'th' ? 'เบิก' : 'Req'} ฿{(p.priceRequisition ?? p.price ?? 0).toLocaleString()}<span className="text-slate-400 font-semibold text-[11px] ml-1">/ {p.unit}</span></p>
-          <p className="text-[11px] font-bold font-mono text-emerald-600">{lang === 'th' ? 'ขาย' : 'Sale'} ฿{(p.priceSale ?? p.price ?? 0).toLocaleString()}</p>
-        </div>
-        <span className={`text-[11px] font-black px-3 py-1.5 rounded-lg border self-start ${stockBg} ${stockColor}`}>{p.stock === 0 ? (lang === 'th' ? 'หมดแล้ว' : 'Out of stock') : `${p.stock} ${p.unit} ${lang === 'th' ? 'คงเหลือ' : 'left'}`}</span>
+        </button>
 
-        {/* ปุ่มจัดการ */}
-        <div className="flex items-center gap-1.5 mt-auto pt-3 border-t border-slate-100">
-          {/* toggle เปิด/ปิดเบิก */}
+        {/* เนื้อหา */}
+        <div className="flex-1 min-w-0 flex flex-col">
+          <p className="font-bold text-[15px] text-slate-800 leading-snug line-clamp-2">{p.name}</p>
+          {p.productCode && <p className="text-[10px] font-mono text-slate-400 mt-0.5">{p.productCode}</p>}
+
+          {/* ราคาเบิก / ราคาขาย — สีเดียวกัน */}
+          <div className="flex flex-col gap-0.5 mt-2">
+            <p className="text-[13px] font-bold font-mono text-slate-700">{lang === 'th' ? 'ราคาเบิก' : 'Req'} ฿{(p.priceRequisition ?? p.price ?? 0).toLocaleString()}<span className="text-slate-400 font-semibold text-[11px] ml-1">/ {p.unit}</span></p>
+            <p className="text-[13px] font-bold font-mono text-slate-700">{lang === 'th' ? 'ราคาขาย' : 'Sale'} ฿{(p.priceSale ?? p.price ?? 0).toLocaleString()}</p>
+          </div>
+
+          {/* ปุ่มจัดการ */}
+          <div className="flex flex-wrap items-center gap-1.5 mt-auto pt-3">
+            {/* เพิ่มจำนวนสินค้า (รับของเข้าคลัง) */}
+            <button onClick={() => onAddStock(p)} title={lang==='th'?'เพิ่มจำนวนสินค้า':'Add stock'}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-black text-slate-500 hover:text-[#f56522] hover:border-orange-100 transition-all"><PlusCircle size={14}/> {lang==='th'?'เพิ่มจำนวน':'Add stock'}</button>
+            {/* แก้ไข */}
+            <button onClick={() => onEdit(p)} title={lang==='th'?'แก้ไข':'Edit'}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-black text-slate-500 hover:text-blue-500 hover:border-blue-100 transition-all"><Pencil size={14}/> {lang==='th'?'แก้ไข':'Edit'}</button>
+            {/* ลบ */}
+            <button onClick={() => onDelete(p)} title={lang==='th'?'ลบ':'Delete'}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-black text-slate-400 hover:text-rose-500 hover:border-rose-100 transition-all"><Trash2 size={14}/> {lang==='th'?'ลบ':'Delete'}</button>
+          </div>
+        </div>
+
+        {/* คอลัมน์ขวา — toggle เปิด/ปิด + จำนวนคงเหลือตัวเลขใหญ่ */}
+        <div className="shrink-0 flex flex-col items-end justify-between text-right">
           <button onClick={() => onToggleActive(p)} title={isActive ? (lang==='th'?'ปิดเบิก':'Hide') : (lang==='th'?'เปิดเบิก':'Show')}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-black border transition-all ${isActive ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-slate-100 border-slate-200 text-slate-400'}`}>
+            className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-black border transition-all ${isActive ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-slate-100 border-slate-200 text-slate-400'}`}>
             {isActive ? <Eye size={13}/> : <EyeOff size={13}/>}
             {isActive ? (lang==='th'?'เปิด':'On') : (lang==='th'?'ปิด':'Off')}
           </button>
-          {/* เพิ่มสต็อก */}
-          <button onClick={() => onAddStock(p)} title={lang==='th'?'เพิ่มสต็อก':'Add stock'}
-            className="p-1.5 bg-white border border-slate-200 rounded-lg text-slate-400 hover:text-[#f56522] hover:border-orange-100 transition-all"><PlusCircle size={14}/></button>
-          {/* แก้ไข */}
-          <button onClick={() => onEdit(p)} title={lang==='th'?'แก้ไข':'Edit'}
-            className="p-1.5 bg-white border border-slate-200 rounded-lg text-slate-400 hover:text-blue-500 hover:border-blue-100 transition-all"><Pencil size={14}/></button>
-          {/* ลบ */}
-          <button onClick={() => onDelete(p)} title={lang==='th'?'ลบ':'Delete'}
-            className="p-1.5 bg-white border border-slate-200 rounded-lg text-slate-300 hover:text-rose-500 hover:border-rose-100 transition-all ml-auto"><Trash2 size={14}/></button>
+
+          <div className={`mt-3 px-4 py-2 rounded-[14px] border ${stockBg}`}>
+            <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 leading-none">{lang === 'th' ? 'คงเหลือ' : 'In stock'}</p>
+            <p className={`font-mono font-black leading-none mt-1.5 ${stockColor}`}>
+              <span className="text-[34px]">{(p.stock || 0).toLocaleString()}</span>
+              <span className="text-[13px] ml-1">{p.unit}</span>
+            </p>
+          </div>
+          {/* ยอดรับเข้าสะสม — เทียบของจริงที่สั่งมาลงกับที่เหลือในระบบ */}
+          <p className="text-[10px] font-semibold text-slate-400 mt-2 whitespace-nowrap">
+            {lang === 'th' ? 'รับเข้าทั้งหมด' : 'Total received'} <span className="font-mono font-black text-slate-500">{totalReceived.toLocaleString()}</span> · {lang === 'th' ? 'จ่ายออก' : 'out'} <span className="font-mono font-black text-slate-500">{issued.toLocaleString()}</span>
+          </p>
         </div>
       </div>
     );
@@ -1793,8 +1793,8 @@ export const Inventory = ({ products, archivedProducts, requests, t, lang, onAdd
             <span className="text-[10px] font-bold text-slate-300">{items.length} {lang === 'th' ? 'รายการ' : 'items'}</span>
             <div className="flex-1 border-t border-slate-100"/>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-            {items.map(p => <ProductCard key={p.id} p={p}/>)}
+          <div className="flex flex-col gap-3">
+            {items.map(p => <ProductRow key={p.id} p={p}/>)}
           </div>
         </div>
       ))}
@@ -1809,6 +1809,23 @@ export const Inventory = ({ products, archivedProducts, requests, t, lang, onAdd
               <thead className="bg-slate-50 text-[10px] font-semibold text-slate-400 uppercase tracking-wide"><tr><th className="px-5 py-3">{lang === 'th' ? 'ชื่อสินค้า' : 'Name'}</th><th className="px-5 py-3 text-center">{lang === 'th' ? 'เบิกทั้งหมด' : 'Used'}</th><th className="px-5 py-3">{lang === 'th' ? 'Archive โดย' : 'By'}</th><th className="px-5 py-3">{lang === 'th' ? 'วันที่' : 'Date'}</th></tr></thead>
               <tbody className="divide-y divide-slate-50">{archivedProducts.map(p => { const totalQty = requests.reduce((sum, r) => { if (r.status !== 'APPROVED' && r.status !== 'DISPATCHED') return sum; return sum + (r.items || []).filter(i => i.productId === p.id).reduce((s, i) => s + i.quantity, 0); }, 0); return (<tr key={p.id} className="hover:bg-slate-50/50"><td className="px-5 py-3 font-semibold text-slate-600">{p.name}</td><td className="px-5 py-3 text-center text-slate-500">{totalQty} {p.unit}</td><td className="px-5 py-3 text-slate-400 text-[11px]">{p.archivedBy || '-'}</td><td className="px-5 py-3 text-slate-400 text-[11px] font-mono">{p.archivedAt?.seconds ? new Date(p.archivedAt.seconds * 1000).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US') : '-'}</td></tr>); })}</tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* ดูรูปสินค้าทั้งหมด */}
+      {viewer && (
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center z-[150] p-6 animate-in fade-in" onClick={() => setViewer(null)}>
+          <div className="bg-white rounded-[24px] p-5 w-full max-w-lg shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-start gap-3 mb-3">
+              <div className="min-w-0">
+                <p className="text-[15px] font-black text-slate-800 truncate">{viewer.name}</p>
+                {viewer.productCode && <p className="text-[10px] font-mono text-slate-400">{viewer.productCode}</p>}
+              </div>
+              <button onClick={() => setViewer(null)} className="p-2 hover:bg-slate-50 rounded-xl text-slate-400 shrink-0"><X size={20}/></button>
+            </div>
+            <ImageGallery images={viewer.images?.length ? viewer.images : (viewer.imageUrl ? [viewer.imageUrl] : [])} alt={viewer.name} heightClass="h-72" autoPlayMs={0} fit="contain"/>
+            {viewer.description && <p className="text-[12px] text-slate-600 leading-relaxed whitespace-pre-wrap mt-3 bg-slate-50 rounded-[12px] p-3">{viewer.description}</p>}
           </div>
         </div>
       )}

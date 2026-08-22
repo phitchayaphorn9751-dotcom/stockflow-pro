@@ -1,5 +1,7 @@
 import React from 'react';
 import { Package, User2, ChevronDown, X, CheckCircle2, Search, Loader2, Plus, Minus, ShoppingCart } from 'lucide-react';
+import { ImageGallery } from './components.jsx';
+import { productImage } from './utils';
 
 export const RequestPage = ({
   products, cart, setCart,
@@ -31,8 +33,10 @@ export const RequestPage = ({
   }, [mode, proxyUser, cartItemCount, deptSelect]);
 
   const filtered = products.filter(p => p.active !== false && (!search || p.name.toLowerCase().includes(search.toLowerCase())));
-  const inStock  = filtered.filter(p => p.stock > 0);
-  const outStock = filtered.filter(p => p.stock === 0);
+  // เรียงของเหลือเยอะสุดขึ้นก่อน (เท่ากันเรียงตามชื่อ) — กติกาเดียวกับหน้าจัดการคลังและหน้าแรก
+  const byStock = (a, b) => (b.stock || 0) - (a.stock || 0) || (a.name || '').localeCompare(b.name || '', 'th');
+  const inStock  = filtered.filter(p => p.stock > 0).sort(byStock);
+  const outStock = filtered.filter(p => p.stock === 0).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'th'));
 
   const usersInDept = React.useMemo(() => {
     if (!deptSelect || !allUsers) return [];
@@ -102,9 +106,14 @@ export const RequestPage = ({
         className={`bg-white border-2 rounded-[18px] p-4 transition-all group flex flex-col relative overflow-hidden
           ${isOut ? 'border-slate-100 opacity-50' : qty > 0 ? 'border-[#f56522] shadow-lg shadow-orange-100' : 'border-slate-100 hover:border-orange-300 hover:shadow-md'}`}>
         {qty > 0 && <div className="absolute top-0 right-0 bg-[#f56522] text-white text-[11px] font-bold px-2.5 py-1 rounded-bl-[12px] z-10">×{qty}</div>}
-        <div className="w-full mb-3 rounded-[12px] overflow-hidden bg-slate-50 flex items-center justify-center border border-slate-100 shrink-0" style={{ aspectRatio: '1/1' }}>
-          {p.imageUrl
-            ? <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+        <div className="w-full mb-3 rounded-[12px] overflow-hidden bg-slate-50 flex items-center justify-center border border-slate-100 shrink-0 relative" style={{ aspectRatio: '1/1' }}>
+          {productImage(p)
+            ? <>
+                <img src={productImage(p)} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                {p.images?.length > 1 && (
+                  <span className="absolute bottom-1.5 right-1.5 bg-black/55 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">{p.images.length} รูป</span>
+                )}
+              </>
             : <div className={`w-11 h-11 rounded-[12px] flex items-center justify-center ${isOut ? 'bg-slate-100 text-slate-300' : qty > 0 ? 'bg-[#f56522] text-white' : 'bg-orange-50 text-[#f56522]'}`}><Package size={22} /></div>}
         </div>
         <div className="flex-1 flex flex-col">
@@ -153,26 +162,22 @@ export const RequestPage = ({
             <button onClick={() => setPosModal({ open: false, product: null, qty: 1 })}
               className="absolute top-4 right-4 p-2 hover:bg-slate-50 rounded-xl text-slate-400 z-10"><X size={20} /></button>
 
-            {/* รูปหลัก */}
-            <div className="w-full h-44 rounded-[18px] overflow-hidden bg-orange-50 flex items-center justify-center mb-3 border border-orange-100">
-              {gallery[0] ? <img src={gallery[0]} className="w-full h-full object-cover" /> : <Package size={40} className="text-[#f56522]" />}
+            {/* รูปสินค้า — แสดงเต็มใบไม่ครอป · หลายรูปปัดนิ้ว/กดลูกศรเลื่อนได้ */}
+            <div className="mb-4">
+              <ImageGallery images={gallery} alt={pm.name} heightClass="h-56" fit="contain" />
             </div>
-            {/* รูปเพิ่มเติม (ถ้ามีหลายรูป) */}
-            {gallery.length > 1 && (
-              <div className="flex gap-2 mb-3 overflow-x-auto pb-1">
-                {gallery.slice(0, 5).map((img, i) => (
-                  <div key={i} className="w-14 h-14 rounded-[10px] overflow-hidden bg-slate-50 border border-slate-100 shrink-0">
-                    <img src={img} className="w-full h-full object-cover" />
-                  </div>
-                ))}
-              </div>
-            )}
 
-            <h3 className="text-[17px] font-black mb-1">{pm.name}</h3>
-            <p className="text-[14px] font-bold text-[#f56522] mb-2">
-              {isSaleMode ? (lang === 'th' ? 'ราคาขายตั้งต้น ' : 'List ') : (lang === 'th' ? 'ราคา ' : '')}฿{unitPrice.toLocaleString()} / {pm.unit}
-              <span className="text-slate-400 ml-2 font-semibold text-[12px]">· {lang === 'th' ? 'เหลือ' : 'Left'} {pm.stock} {pm.unit}</span>
-            </p>
+            <h3 className="text-[18px] font-black text-center mb-2">{pm.name}</h3>
+            <div className="flex justify-center mb-3">
+              <div className="bg-orange-50 border border-orange-100 rounded-[12px] px-4 py-2 text-center">
+                <p className="text-[15px] font-black text-[#f56522] font-mono leading-none">
+                  ฿{unitPrice.toLocaleString()}<span className="text-[11px] font-bold text-slate-400 ml-1">/ {pm.unit}</span>
+                </p>
+                <p className="text-[10px] font-semibold text-slate-400 mt-1">
+                  {isSaleMode ? (lang === 'th' ? 'ราคาขายตั้งต้น' : 'List price') : (lang === 'th' ? 'ราคาเบิก' : 'Price')} · {lang === 'th' ? 'เหลือ' : 'Left'} {pm.stock} {pm.unit}
+                </p>
+              </div>
+            </div>
 
             {/* รายละเอียดสินค้า */}
             {pm.description && (
