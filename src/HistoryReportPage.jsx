@@ -1,6 +1,203 @@
 import React from 'react';
 import { ClipboardList, CheckCircle2, Search, X, ShoppingBag, User2, FileText } from 'lucide-react';
 
+// ============================================
+// สรุปการเบิกรายแผนก — แผนกไหนเบิกอะไรไปกี่ชิ้น
+// --------------------------------------------
+// นับ "ชิ้น" จาก items[].quantity ของใบเบิก ไม่ใช่จำนวนใบ
+// สถานะที่นับปรับได้: จ่ายของแล้วจริง (DISPATCHED) หรือรวมใบที่ยังค้างในระบบด้วย
+// ============================================
+const DeptUsageSummary = ({ records, departments, lang }) => {
+  const [countPending, setCountPending] = React.useState(false);
+  const [openDept, setOpenDept] = React.useState(null);
+  const [view, setView] = React.useState('dept'); // dept | product
+
+  const counted = React.useMemo(() => {
+    const ok = countPending ? ['pending', 'APPROVED', 'DISPATCHED'] : ['DISPATCHED'];
+    return records.filter(r => ok.includes(r.status));
+  }, [records, countPending]);
+
+  const { byDept, byProduct, totalQty, totalValue } = React.useMemo(() => {
+    const d = {}, p = {};
+    let tq = 0, tv = 0;
+    counted.forEach(r => {
+      const dept = r.dept || '-';
+      (r.items || []).forEach(it => {
+        const qty = it.quantity || 0;
+        const val = (it.price || 0) * qty;
+        if (qty <= 0) return;
+        tq += qty; tv += val;
+        const de = (d[dept] = d[dept] || { dept, qty: 0, value: 0, items: {} });
+        de.qty += qty; de.value += val;
+        const key = it.productName || it.productId || '-';
+        const di = (de.items[key] = de.items[key] || { name: key, qty: 0, value: 0 });
+        di.qty += qty; di.value += val;
+        const pe = (p[key] = p[key] || { name: key, qty: 0, value: 0, depts: {} });
+        pe.qty += qty; pe.value += val;
+        pe.depts[dept] = (pe.depts[dept] || 0) + qty;
+      });
+    });
+    const byDept = Object.values(d)
+      .map(x => ({ ...x, items: Object.values(x.items).sort((a, b) => b.qty - a.qty) }))
+      .sort((a, b) => b.qty - a.qty);
+    const byProduct = Object.values(p).sort((a, b) => b.qty - a.qty);
+    return { byDept, byProduct, totalQty: tq, totalValue: tv };
+  }, [counted]);
+
+  const deptName = (id) => departments[id]?.name || id;
+  const maxDeptQty = byDept[0]?.qty || 1;
+  const maxProdQty = byProduct[0]?.qty || 1;
+
+  const exportCsv = () => {
+    const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [['แผนก', 'สินค้า', 'จำนวน (ชิ้น)', 'มูลค่า (บาท)'].map(esc).join(',')];
+    byDept.forEach(d => d.items.forEach(it =>
+      lines.push([deptName(d.dept), it.name, it.qty, Math.round(it.value)].map(esc).join(','))));
+    lines.push(['รวมทั้งหมด', '', totalQty, Math.round(totalValue)].map(esc).join(','));
+    const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `สรุปการเบิกรายแผนก.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  if (totalQty === 0) {
+    return (
+      <div className="bg-white border border-slate-100 rounded-[20px] py-16 text-center text-slate-300">
+        <ShoppingBag size={32} className="mx-auto mb-3 opacity-40" />
+        <p className="text-[13px] font-semibold">{lang === 'th' ? 'ไม่มีข้อมูลการเบิกในช่วงที่เลือก' : 'No data for the selected filters'}</p>
+        {!countPending && (
+          <button onClick={() => setCountPending(true)} className="mt-2 text-[12px] font-bold text-[#f56522] hover:underline">
+            {lang === 'th' ? 'ลองนับใบที่ยังไม่จ่ายของด้วย' : 'Include pending'}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* สรุปยอดรวม */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-white border border-slate-100 rounded-[16px] p-4">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'เบิกรวม' : 'Total'}</p>
+          <p className="text-[24px] font-black font-mono text-[#f56522] leading-none">{totalQty.toLocaleString()}</p>
+          <p className="text-[10px] font-bold text-slate-400 mt-1">{lang === 'th' ? 'ชิ้น' : 'pcs'}</p>
+        </div>
+        <div className="bg-white border border-slate-100 rounded-[16px] p-4">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'มูลค่ารวม' : 'Value'}</p>
+          <p className="text-[24px] font-black font-mono text-slate-800 leading-none">฿{Math.round(totalValue).toLocaleString()}</p>
+        </div>
+        <div className="bg-white border border-slate-100 rounded-[16px] p-4">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'แผนกที่เบิก' : 'Depts'}</p>
+          <p className="text-[24px] font-black font-mono text-slate-800 leading-none">{byDept.length}</p>
+        </div>
+        <div className="bg-white border border-slate-100 rounded-[16px] p-4 min-w-0">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{lang === 'th' ? 'เบิกมากสุด' : 'Top item'}</p>
+          <p className="text-[13px] font-black text-slate-800 truncate leading-tight">{byProduct[0]?.name}</p>
+          <p className="text-[11px] font-bold font-mono text-[#f56522] mt-0.5">{byProduct[0]?.qty.toLocaleString()} {lang === 'th' ? 'ชิ้น' : 'pcs'}</p>
+        </div>
+      </div>
+
+      {/* ตัวควบคุม */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex bg-slate-100 p-1 rounded-[12px] gap-1 border border-slate-200">
+          {[['dept', lang === 'th' ? 'ตามแผนก' : 'By dept'], ['product', lang === 'th' ? 'ตามสินค้า' : 'By item']].map(([id, label]) => (
+            <button key={id} onClick={() => setView(id)}
+              className={`px-3.5 py-1.5 rounded-[9px] text-[12px] font-black transition-all ${view === id ? 'bg-white text-slate-800 shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-700'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <button onClick={() => setCountPending(v => !v)}
+          className={`px-3.5 py-2 rounded-full text-[12px] font-semibold border transition-all ${countPending ? 'bg-amber-50 text-amber-600 border-amber-200' : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'}`}>
+          {countPending
+            ? (lang === 'th' ? 'นับใบที่ยังไม่จ่ายด้วย ✓' : 'Incl. pending ✓')
+            : (lang === 'th' ? 'นับเฉพาะที่จ่ายของแล้ว' : 'Dispatched only')}
+        </button>
+        <button onClick={exportCsv} className="ml-auto px-3.5 py-2 rounded-full text-[12px] font-bold bg-slate-900 text-white hover:bg-[#f56522] transition-all">
+          {lang === 'th' ? 'ดาวน์โหลด CSV' : 'Export CSV'}
+        </button>
+      </div>
+
+      {/* ตามแผนก — กดเพื่อกางรายการสินค้า */}
+      {view === 'dept' && (
+        <div className="bg-white border border-slate-100 rounded-[20px] overflow-hidden divide-y divide-slate-50">
+          {byDept.map(d => {
+            const open = openDept === d.dept;
+            return (
+              <div key={d.dept}>
+                <button onClick={() => setOpenDept(open ? null : d.dept)} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-slate-50 transition-colors text-left">
+                  <span className={`text-[11px] text-slate-300 transition-transform ${open ? 'rotate-90' : ''}`}>▶</span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] font-black text-slate-800 truncate">{deptName(d.dept)}</p>
+                    <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5 max-w-xs">
+                      <div className="h-full bg-gradient-to-r from-orange-400 to-[#f56522] rounded-full" style={{ width: `${(d.qty / maxDeptQty) * 100}%` }} />
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-1">{d.items.length} {lang === 'th' ? 'ชนิด' : 'kinds'}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-[18px] font-black font-mono text-[#f56522] leading-none">{d.qty.toLocaleString()}</p>
+                    <p className="text-[10px] font-bold text-slate-400 mt-1">{lang === 'th' ? 'ชิ้น' : 'pcs'} · ฿{Math.round(d.value).toLocaleString()}</p>
+                  </div>
+                </button>
+                {open && (
+                  <div className="bg-slate-50/60 px-4 py-2 divide-y divide-slate-100">
+                    {d.items.map(it => (
+                      <div key={it.name} className="flex items-center gap-3 py-2">
+                        <span className="flex-1 min-w-0 truncate text-[12px] font-semibold text-slate-600">{it.name}</span>
+                        <span className="text-[11px] font-mono text-slate-400 shrink-0">฿{Math.round(it.value).toLocaleString()}</span>
+                        <span className="text-[13px] font-black font-mono text-slate-700 shrink-0 min-w-[60px] text-right">{it.qty.toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ตามสินค้า — แต่ละชิ้นแผนกไหนเบิกไปเท่าไหร่ */}
+      {view === 'product' && (
+        <div className="bg-white border border-slate-100 rounded-[20px] overflow-hidden divide-y divide-slate-50">
+          {byProduct.map(p => (
+            <div key={p.name} className="px-4 py-3">
+              <div className="flex items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="text-[13px] font-black text-slate-800 truncate">{p.name}</p>
+                  <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5 max-w-xs">
+                    <div className="h-full bg-gradient-to-r from-orange-400 to-[#f56522] rounded-full" style={{ width: `${(p.qty / maxProdQty) * 100}%` }} />
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-[18px] font-black font-mono text-[#f56522] leading-none">{p.qty.toLocaleString()}</p>
+                  <p className="text-[10px] font-bold text-slate-400 mt-1">฿{Math.round(p.value).toLocaleString()}</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {Object.entries(p.depts).sort((a, b) => b[1] - a[1]).map(([id, q]) => (
+                  <span key={id} className="text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
+                    {deptName(id)} <span className="font-mono text-[#f56522]">{q.toLocaleString()}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <p className="text-[11px] text-slate-400 leading-relaxed">
+        {countPending
+          ? (lang === 'th' ? '* กำลังนับใบเบิกสถานะ รออนุมัติ + อนุมัติแล้ว + จ่ายของแล้ว — ของบางส่วนอาจยังไม่ออกจากคลังจริง' : '* Counting pending + approved + dispatched.')
+          : (lang === 'th' ? '* นับเฉพาะใบที่จ่ายของออกไปแล้วจริง (DISPATCHED) — ใบที่ยังรออนุมัติไม่ถูกนับ' : '* Dispatched requisitions only.')}
+        {lang === 'th' ? ' · นับเป็นจำนวนชิ้น ไม่ใช่จำนวนใบเบิก · ตัวกรองปี/เดือน/แผนกด้านบนมีผลกับตารางนี้ด้วย' : ''}
+      </p>
+    </div>
+  );
+};
+
 const HistoryReportPage = ({
   t, lang,
   requests, sales, departments, yearlyQuotas, budgetHistory,
@@ -13,7 +210,7 @@ const HistoryReportPage = ({
   onPrint,
 }) => {
   const [searchQuery, setSearchQuery] = React.useState('');
-  const [mainTab, setMainTab] = React.useState('req');     // req | sale
+  const [mainTab, setMainTab] = React.useState('req');     // req | sale | dept
   const [subFilter, setSubFilter] = React.useState('all'); // all | normal | proxy
 
   const allYears = [...new Set([
@@ -41,6 +238,7 @@ const HistoryReportPage = ({
 
   const baseList = React.useMemo(() => {
     if (mainTab === 'sale') return saleRecords;
+    if (mainTab === 'dept') return reqRecords;   // สรุปรายแผนกดูจากใบเบิกทั้งหมด
     if (subFilter === 'normal') return reqRecords.filter(r => r._type === 'normal');
     if (subFilter === 'proxy')  return reqRecords.filter(r => r._type === 'proxy');
     return reqRecords;
@@ -141,6 +339,15 @@ const HistoryReportPage = ({
             {saleRecords.length}
           </span>
         </button>
+        <button
+          onClick={() => { setMainTab('dept'); setSubFilter('all'); }}
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-[11px] text-[13px] font-black transition-all
+            ${mainTab === 'dept'
+              ? 'bg-white text-slate-800 shadow-sm border border-slate-200'
+              : 'text-slate-500 hover:text-slate-700'}`}>
+          <User2 size={14} />
+          {lang === 'th' ? 'สรุปตามแผนก' : 'By dept'}
+        </button>
       </div>
 
       {/* ── Sub-filter pills (ใบเบิกเท่านั้น) ── */}
@@ -201,6 +408,12 @@ const HistoryReportPage = ({
         )}
       </div>
 
+      {/* ── สรุปตามแผนก — ใช้ตัวกรอง ปี/เดือน/แผนก ชุดเดียวกับแท็บอื่น ── */}
+      {mainTab === 'dept' && (
+        <DeptUsageSummary records={filtered} departments={departments} lang={lang} />
+      )}
+
+      {mainTab !== 'dept' && (<>
       {/* ── Result count + Print ── */}
       <div className="flex gap-3 items-center justify-between">
         <span className="text-[12px] text-slate-500">
@@ -345,6 +558,7 @@ const HistoryReportPage = ({
           </table>
         </div>
       </div>
+      </>)}
 
     </div>
   );
