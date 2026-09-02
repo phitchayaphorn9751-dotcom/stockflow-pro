@@ -14,25 +14,17 @@ export const LoadingScreen = () => (
 // Onboarding Screen — ดึงแผนก+คนจาก Firestore
 // ============================================
 export const OnboardingScreen = ({ toasts, removeToast, t, processing, onSubmit, Toast, departments, allUsers, googleUser }) => {
-  const [selDept, setSelDept] = React.useState('');
-  const [selUser, setSelUser] = React.useState('');
-  const [step, setStep] = React.useState(1); // 1=เลือกแผนก, 2=เลือกชื่อ
-
-  // users ในแผนกที่เลือก (ที่มี isPreset = true หรือทุกคน)
-  const usersInDept = React.useMemo(() => {
-    if (!selDept || !allUsers) return [];
-    return allUsers.filter(u => u.dept === selDept);
-  }, [selDept, allUsers]);
+ 
+    // หา preset ที่ตรงกับ email ของผู้ login โดยอัตโนมัติ — ไม่ให้ผู้ใช้เลือกเอง
+  const matchedUser = React.useMemo(() => {
+    if (!allUsers || !googleUser?.email) return null;
+    return allUsers.find(u => u.email === googleUser.email);
+  }, [allUsers, googleUser]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!selDept) return;
-    // ถ้าเลือกชื่อคนที่มีอยู่แล้ว ใช้ข้อมูลนั้น
-    const existingUser = usersInDept.find(u => u.uid === selUser);
-    onSubmit({ dept: selDept, existingUser });
+    onSubmit({ existingUser: matchedUser });
   };
-
-  const deptList = Object.entries(departments || {});
 
   return (
     <div className="h-screen w-full bg-[#fdfdfd] flex items-center justify-center p-4 antialiased leading-none font-sans overflow-hidden">
@@ -51,50 +43,29 @@ export const OnboardingScreen = ({ toasts, removeToast, t, processing, onSubmit,
 
         <form onSubmit={handleSubmit} className="space-y-4">
 
-          {/* เลือกแผนก */}
-          <div>
-            <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
-              {t.selectDept || 'เลือกแผนก'}
-            </label>
-            <div className="relative">
-              <select value={selDept} onChange={e => { setSelDept(e.target.value); setSelUser(''); }} required
-                className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-bold text-slate-900 outline-none focus:ring-2 focus:ring-[#f56522]/30 focus:border-[#f56522] appearance-none cursor-pointer">
-                <option value="" disabled>{t.selectDept || '-- เลือกแผนกของคุณ --'}</option>
-                {deptList.map(([id, d]) => (
-                  <option key={id} value={id}>
-                    {d.name || id}{id === 'pr' ? ' (Admin)' : ''}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
-            </div>
-          </div>
 
-          {/* เลือกชื่อตัวเอง (ถ้ามีคนในแผนกนั้น) */}
-          {selDept && usersInDept.length > 0 && (
-            <div>
-              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-1">
-                <User2 size={11} /> {' เลือกชื่อของคุณ (ถ้ามี)'}
-              </label>
-              <div className="relative">
-                <select value={selUser} onChange={e => setSelUser(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-bold text-slate-900 outline-none focus:ring-2 focus:ring-[#f56522]/30 focus:border-[#f56522] appearance-none cursor-pointer">
-                  <option value="">-- ไม่มีชื่อในระบบ / กรอกใหม่ --</option>
-                  {usersInDept.map(u => (
-                    <option key={u.uid} value={u.uid}>{u.name || u.email}</option>
-                  ))}
-                </select>
-                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
-              </div>
-              {selUser && (
-                <p className="text-[11px] text-emerald-600 font-semibold mt-1.5 flex items-center gap-1">
-                  <CheckCircle2 size={11} /> ระบบจะเชื่อมบัญชีกับชื่อนี้
+          {/* สถานะการจับคู่บัญชีอัตโนมัติจาก email */}
+          {matchedUser ? (
+            <div className="bg-emerald-50 border border-emerald-100 rounded-[14px] p-4 flex items-center gap-2">
+              <User2 size={16} className="text-emerald-500 shrink-0" />
+              <div>
+                <p className="text-[13px] font-bold text-emerald-700">
+                  {matchedUser.name || matchedUser.email}
                 </p>
-              )}
+                <p className="text-[11px] text-emerald-600 flex items-center gap-1 mt-0.5">
+                  <CheckCircle2 size={11} /> ระบบจะเชื่อมบัญชีนี้กับข้อมูลของคุณ
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-rose-50 border border-rose-100 rounded-[14px] p-4 text-center">
+              <p className="text-[12px] text-rose-500 font-semibold">
+                ไม่พบข้อมูลของคุณในระบบ กรุณาติดต่อผู้ดูแลระบบเพื่อลงทะเบียน
+              </p>
             </div>
           )}
 
-          <button type="submit" disabled={processing || !selDept}
+          <button type="submit" disabled={processing || !matchedUser}
             className="w-full bg-[#f56522] disabled:opacity-40 py-4 rounded-[16px] font-black text-white text-[13px] uppercase tracking-[0.15em] hover:bg-orange-600 active:scale-95 transition-all shadow-md flex justify-center items-center gap-2 mt-2">
             {processing ? <Loader2 className="animate-spin w-4 h-4" /> : t.saveAndLogin}
           </button>

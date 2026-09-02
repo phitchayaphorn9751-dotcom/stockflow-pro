@@ -480,7 +480,7 @@ export const CartSummaryModal = ({
   onClose, onSubmit, t, lang,
   isProxy, proxyUser, proxyNote,
   isSale, isAdmin, customSalePrices,
-  projectSuggestions,
+  projectSuggestions, allUsers,
 }) => {
   const [category, setCategory] = React.useState('');
   const [projectName, setProjectName] = React.useState('');
@@ -488,6 +488,33 @@ export const CartSummaryModal = ({
   const [note, setNote] = React.useState('');
   const [errors, setErrors] = React.useState({});
 
+  // วันที่เบิก — default วันนี้ แก้ได้ · ชื่อคนเบิก+แผนก — พิมพ์ได้อิสระ มีไกด์ไลน์จากรายชื่อในระบบ
+  const todayStr = () => {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+  const [requestDate, setRequestDate] = React.useState(todayStr());
+  const [requesterName, setRequesterName] = React.useState('');
+  const [requesterDept, setRequesterDept] = React.useState('');
+    // auto-fill ชื่อ+แผนกเริ่มต้นตอนเปิด modal ใหม่แต่ละครั้ง (ตาม self/proxy)
+  React.useEffect(() => {
+    if (!show) return;
+    setRequestDate(todayStr());
+    if (isProxy) {
+      setRequesterName(proxyUser?.name || '');
+      setRequesterDept(proxyUser?.dept || '');
+    } else {
+      setRequesterName(userData?.name || '');
+      setRequesterDept(userData?.dept || '');
+    }
+  }, [show, isProxy, proxyUser, userData]);
+
+  // รายชื่อไกด์ไลน์จากระบบ — ใช้ตอนพิมพ์ชื่อคนเบิก (พิมพ์อิสระได้ ไม่บังคับเลือก)
+  const nameSuggestions = React.useMemo(() =>
+    [...new Set((allUsers || []).map(u => u.name).filter(Boolean))].sort(),
+    [allUsers]
+  );
   const filteredSuggestions = React.useMemo(() => [...new Set(projectSuggestions || [])].sort(), [projectSuggestions]);
 
   // reset เฉพาะตอน submit สำเร็จ ไม่ reset ตอนปิด modal
@@ -519,11 +546,20 @@ export const CartSummaryModal = ({
       if (!category) newErrors.category = lang === 'th' ? 'กรุณาเลือกประเภท' : 'Select category';
       if (!projectName.trim()) newErrors.projectName = lang === 'th' ? 'กรุณาระบุชื่อโครงการ' : 'Enter project name';
     }
+    if (!isSale) {
+      if (!requestDate) newErrors.requestDate = lang === 'th' ? 'กรุณาเลือกวันที่เบิก' : 'Select requisition date';
+      if (!requesterName.trim()) newErrors.requesterName = lang === 'th' ? 'กรุณาระบุชื่อผู้เบิก' : 'Enter requester name';
+      if (!requesterDept) newErrors.requesterDept = lang === 'th' ? 'กรุณาเลือกแผนก' : 'Select department';
+    }
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
     setErrors({});
-    onSubmit({ projectName: projectName.trim() || note.trim(), category, buyerName: buyerName.trim(), note: note.trim() });
+    onSubmit({
+      projectName: projectName.trim() || note.trim(), category, buyerName: buyerName.trim(), note: note.trim(),
+      requestDate, requesterName: requesterName.trim(), requesterDept,
+    });
     // reset หลัง submit
     setCategory(''); setProjectName(''); setBuyerName(''); setNote(''); setErrors({});
+    setRequestDate(todayStr()); setRequesterName(''); setRequesterDept('');
   };
 
   return (
@@ -542,13 +578,60 @@ export const CartSummaryModal = ({
 
         <div className="overflow-y-auto custom-scrollbar flex-1 px-7 space-y-4">
 
-          {/* PROXY */}
-          {isProxy && (
+          {/* วันที่เบิก + แผนก + ชื่อผู้เบิก — บังคับทุกโหมดยกเว้นขาย */}
+          {!isSale && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">
+                  {lang === 'th' ? 'วันที่เบิก' : 'Requisition Date'} <span className="text-rose-500">*</span>
+                </label>
+                <input type="date" value={requestDate} onChange={e => { setRequestDate(e.target.value); setErrors(p => ({ ...p, requestDate: '' })); }}
+                  className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-semibold outline-none transition-all
+                    ${errors.requestDate ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`} />
+                {errors.requestDate && <p className="text-[11px] text-rose-500 mt-1">{errors.requestDate}</p>}
+              </div>
+              <div>
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">
+                  {lang === 'th' ? 'แผนก' : 'Department'} <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <select value={requesterDept} onChange={e => { setRequesterDept(e.target.value); setErrors(p => ({ ...p, requesterDept: '' })); }}
+                    className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-bold outline-none appearance-none cursor-pointer transition-all
+                      ${errors.requesterDept ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`}>
+                    <option value="">{lang === 'th' ? '— เลือกแผนก —' : '— Select —'}</option>
+                    {Object.entries(departments || {}).map(([id, d]) => (
+                      <option key={id} value={id}>{d.name || id}</option>
+                    ))}
+                  </select>
+                  <ChevronDown size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                </div>
+                {errors.requesterDept && <p className="text-[11px] text-rose-500 mt-1">{errors.requesterDept}</p>}
+              </div>
+              <div>
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">
+                  {lang === 'th' ? 'ชื่อผู้เบิก' : 'Requester Name'} <span className="text-rose-500">*</span>
+                </label>
+                <input list="requester-name-list" type="text" value={requesterName}
+                  onChange={e => { setRequesterName(e.target.value); setErrors(p => ({ ...p, requesterName: '' })); }}
+                  placeholder={lang === 'th' ? 'พิมพ์ชื่อ...' : 'Type name...'}
+                  className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-semibold outline-none transition-all
+                    ${errors.requesterName ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`} />
+                <datalist id="requester-name-list">
+                  {(allUsers || []).map(u => u.name).filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).sort().map(n => (
+                    <option key={n} value={n} />
+                  ))}
+                </datalist>
+                {errors.requesterName && <p className="text-[11px] text-rose-500 mt-1">{errors.requesterName}</p>}
+              </div>
+            </div>
+          )}
+
+          {/* เบิกในชื่อ — สรุปยืนยันจากค่าที่กรอกด้านบน (proxy เท่านั้น) */}
+          {isProxy && !isSale && (
             <div className="bg-slate-50 rounded-[14px] px-4 py-3 border border-slate-200 space-y-1">
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{lang === 'th' ? 'เบิกในชื่อ' : 'Requisition for'}</p>
-              <p className="text-[15px] font-black text-slate-800">{proxyUser?.name}</p>
-              <p className="text-[12px] text-slate-500">{departments[proxyUser?.dept]?.name || proxyUser?.dept}</p>
-              {proxyNote && <p className="text-[11px] text-slate-500 mt-1">หมายเหตุ: {proxyNote}</p>}
+              <p className="text-[15px] font-black text-slate-800">{requesterName || '—'}</p>
+              <p className="text-[12px] text-slate-500">{departments[requesterDept]?.name || requesterDept || '—'}</p>
             </div>
           )}
 

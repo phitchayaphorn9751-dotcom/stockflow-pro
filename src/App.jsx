@@ -107,9 +107,9 @@ const App = () => {
   // Firebase
   const { firebaseReady, db, auth, fbFunctions } = useFirebase();
   const { firestoreDoc, setDoc, getDoc, updateDoc, deleteDoc, addDoc, collection,
-          serverTimestamp, onAuthStateChanged, createUserWithEmailAndPassword,
-          signInWithEmailAndPassword, signOut, sendPasswordResetEmail,
-          GoogleAuthProvider, signInWithPopup } = fbFunctions;
+        serverTimestamp, Timestamp, onAuthStateChanged, createUserWithEmailAndPassword,
+        signInWithEmailAndPassword, signOut, sendPasswordResetEmail,
+        GoogleAuthProvider, signInWithPopup } = fbFunctions;
 
   // Auth state
   const [user, setUser] = useState(null);
@@ -264,7 +264,14 @@ const App = () => {
               }
               setUserData(mergedProfile); setActiveTab('dashboard'); setOnboardingUser(null);
             } else {
-              setOnboardingUser(currUser); setUserData(null);
+              await signOut(auth);
+              setUser(null); setUserData(null); setOnboardingUser(null);
+              showToast(
+                lang === 'th'
+                  ? 'บัญชีนี้ยังไม่ได้ลงทะเบียนในระบบ กรุณาติดต่อผู้ดูแลระบบ'
+                  : 'This account is not registered. Please contact your administrator.',
+                'error'
+              );
             }
           }
         } catch (err) { console.error("Auth Load Error:", err); }
@@ -428,8 +435,7 @@ const App = () => {
     finally { setProcessing(false); }
   };
 
-  const handleCompleteOnboarding = async ({ dept, existingUser }) => {
-    setProcessing(true);
+  const handleCompleteOnboarding = async ({ existingUser }) => {    setProcessing(true);
     try {
       if (existingUser) {
         // existingUser คือ preset_xxx ที่ Admin เพิ่มไว้
@@ -452,19 +458,7 @@ const App = () => {
           try { await deleteDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', onboardingUser.uid)); } catch (_) {}
         }
         setUserData(profile);
-      } else {
-        // ไม่มี preset — สร้างใหม่ด้วย preset_ id (ไม่ใช้ uid)
-        const presetId = 'preset_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-        const profile = {
-          uid: onboardingUser.uid,
-          name: onboardingUser.displayName || onboardingUser.email.split('@')[0],
-          email: onboardingUser.email,
-          dept,
-          createdAt: serverTimestamp()
-        };
-        await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', presetId), profile);
-        setUserData(profile);
-      }
+      } 
       setOnboardingUser(null);
       setActiveTab('dashboard');
     } catch (err) { showToast(err.message, 'error'); }
@@ -1265,7 +1259,7 @@ const App = () => {
   const removeCartItem = (productId) => setCart(prev => { const n = { ...prev }; delete n[productId]; return n; });
 
   // ── Submit ใบเบิก (self / proxy) ──
-  const submitCartToAdmin = async (projectName = '', category = '', buyerName = '') => {
+  const submitCartToAdmin = async (projectName = '', category = '', buyerName = '', requestDate = '', requesterName = '', requesterDept = '', note = '') => {
     if (Object.keys(cart).length === 0) return;
 
     // hard block: พ้นช่วงเบิก (phase active ปิด) → เบิกไม่ได้
@@ -1328,12 +1322,19 @@ const App = () => {
           );
         }
       }
-      const requester = proxyUser || {
+      // ชื่อ/แผนกยึดตามที่กรอกในฟอร์มตรวจสอบเสมอ — ผู้เบิกแก้ไขได้ก่อนส่งจริง
+      const baseRequester = proxyUser || {
         dept: userData.dept,
         name: userData.name || user.email.split('@')[0],
         email: user.email,
         uid: user.uid,
       };
+      const requester = {
+        ...baseRequester,
+        name: requesterName || baseRequester.name,
+        dept: requesterDept || baseRequester.dept,
+      };
+
       // ── เช็คงบเกินก่อน addDoc ──
       // นับใบที่ผูกพันงบแล้ว (รอ+อนุมัติ+จ่าย) เฉพาะปีงบปัจจุบัน
       // เดิมไม่กรองปี → พอขึ้นปีใหม่ยอดปีเก่าถูกรวมมาด้วย ใบใหม่เลยติดธง "เกินงบ" แทบทุกใบ
@@ -1345,6 +1346,11 @@ const App = () => {
       const overAmt = deptQ > 0 ? Math.max(0, (deptSpentSoFar + cartTotalAmount) - deptQ) : 0;
       const isOverBudget = overAmt > 0;
 
+      // วันที่เบิกใช้ตามที่ user เลือกในฟอร์มเสมอ (ไม่ auto ตามเวลาส่งจริงอีกต่อไป)
+      const requestTimestamp = requestDate
+        ? Timestamp.fromDate(new Date(requestDate + 'T00:00:00'))
+        : serverTimestamp(); // fallback กันพลาด เผื่อฟอร์มไม่ส่งวันที่มา
+
       await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'requests'), {
         items: orderItems, totalItems: cartItemCount, totalPrice: cartTotalAmount,
         dept: requester.dept,
@@ -1354,10 +1360,12 @@ const App = () => {
         orderedByAdmin: proxyUser ? (userData.name || user.email) : null,
         projectName: projectName || '',
         category: category || '',
+        note: note || '',
         status: 'pending',
         isOverBudget,
         overBudgetAmount: isOverBudget ? overAmt : 0,
-        timestamp: serverTimestamp(),
+        timestamp: requestTimestamp,
+        submittedAt: serverTimestamp(), // เก็บเวลาส่งจริงแยกไว้เผื่อ audit ย้อนหลัง
       });
       const sharedAdminEmail = appSettings?.sharedAdminEmail;
 
@@ -1393,8 +1401,8 @@ const App = () => {
     finally { setProcessing(false); }
   };
 
-  // ── handler กลางสำหรับ CartSummaryModal onSubmit ──
-  const handleSummarySubmit = async ({ projectName, category, buyerName }) => {
+   // ── handler กลางสำหรับ CartSummaryModal onSubmit ──
+  const handleSummarySubmit = async ({ projectName, category, buyerName, requestDate, requesterName, requesterDept, note }) => {
     if (requestMode === 'sale') {
       // sale — ตัด stock + บันทึก sale collection
       setProcessing(true);
@@ -1409,13 +1417,13 @@ const App = () => {
         });
         const saleTotal = items.reduce((s, i) => s + i.totalPrice, 0);
         const catLabel = CATEGORIES_MAP[category] || '';
-        const note = [catLabel, projectName].filter(Boolean).join(' — ');
+        const saleNote = [catLabel, projectName].filter(Boolean).join(' — ');
         await handleSaveSale({
           buyerName,
           items,
           totalAmount: saleTotal,
           totalQty: cartItemCount,
-          note,
+          note: saleNote,
           category,
           soldBy: userData?.name || user?.email || 'Admin',
         });
@@ -1423,8 +1431,8 @@ const App = () => {
       } catch (e) { showToast(e.message, 'error'); }
       finally { setProcessing(false); }
     } else {
-      // self / proxy — submit ใบเบิก
-      await submitCartToAdmin(projectName, category, buyerName);
+      // self / proxy — submit ใบเบิก พร้อมวันที่/ชื่อ/แผนกที่กรอกในฟอร์มตรวจสอบ
+      await submitCartToAdmin(projectName, category, buyerName, requestDate, requesterName, requesterDept, note);
     }
   };
 
@@ -1518,7 +1526,7 @@ const App = () => {
   // Loading / Auth screens
   // ============================================
   if (loading) return <LoadingScreen />;
-  if (onboardingUser) return <OnboardingScreen toasts={toasts} removeToast={removeToast} t={t} processing={processing} onSubmit={handleCompleteOnboarding} Toast={Toast} departments={departments} allUsers={presetUsers} googleUser={onboardingUser} />;
+  if (onboardingUser) return <OnboardingScreen toasts={toasts} removeToast={removeToast} t={t} processing={processing} onSubmit={handleCompleteOnboarding} Toast={Toast}  allUsers={presetUsers} googleUser={onboardingUser} />;
   if (!user) return <AuthScreen toasts={toasts} removeToast={removeToast} t={t} processing={processing} onGoogleLogin={handleGoogleLogin} Toast={Toast} />;
   if (!userData) return <LoadingScreen />;
 
@@ -1621,6 +1629,7 @@ const App = () => {
         isAdmin={isAdmin}
         customSalePrices={customSalePrices}
         onSubmit={handleSummarySubmit}
+        allUsers={allUsers}
         projectSuggestions={[
           ...requests.map(r => r.projectName).filter(Boolean),
           ...(sales || []).map(s => s.note?.includes(' — ') ? s.note.split(' — ')[1] : s.note).filter(Boolean),

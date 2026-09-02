@@ -23,14 +23,13 @@ export const RequestPage = ({
   // เดิมเก็บ state ซ้ำในนี้ → สลับแท็บแล้วคอมโพเนนต์ unmount ค่ารีเซ็ตเป็น 'self'
   // แต่ App ยังจำ 'sale' อยู่ → กดส่งแล้วถูกบันทึกเป็นการขายแทนใบเบิก
   const [search, setSearch] = React.useState('');
-  const [deptSelect, setDeptSelect] = React.useState('');
   const [note, setNote] = React.useState('');
   const [errors, setErrors] = React.useState({});
   const [posModal, setPosModal] = React.useState({ open: false, product: null, qty: 1 });
 
   React.useEffect(() => {
     if (registerReview) registerReview(() => handleReview);
-  }, [mode, proxyUser, cartItemCount, deptSelect]);
+  }, [mode, proxyUser, cartItemCount]);
 
   const filtered = products.filter(p => p.active !== false && (!search || p.name.toLowerCase().includes(search.toLowerCase())));
   // เรียงของเหลือเยอะสุดขึ้นก่อน (เท่ากันเรียงตามชื่อ) — กติกาเดียวกับหน้าจัดการคลังและหน้าแรก
@@ -38,16 +37,12 @@ export const RequestPage = ({
   const inStock  = filtered.filter(p => p.stock > 0).sort(byStock);
   const outStock = filtered.filter(p => p.stock === 0).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'th'));
 
-  const usersInDept = React.useMemo(() => {
-    if (!deptSelect || !allUsers) return [];
-    return allUsers.filter(u => u.dept === deptSelect && u.uid !== user?.uid);
-  }, [deptSelect, allUsers, user]);
 
   const handleModeChange = (m) => {
     if (onModeChange) onModeChange(m);
-    setProxyUser(null); setDeptSelect('');
+    setProxyUser(null);
     setNote(''); setErrors({}); setCart({}); setIsCartOpen(false);
-    if (setCustomSalePrices) setCustomSalePrices({}); // ราคาขายที่แก้ไว้ ไม่ควรข้ามโหมด
+    if (setCustomSalePrices) setCustomSalePrices({});
   };
 
   const handleCard = (p) => {
@@ -73,7 +68,7 @@ export const RequestPage = ({
     setPosModal({ open: false, product: null, qty: 1 });
   };
 
-  const handleReview = () => {
+   const handleReview = () => {
     const newErrors = {};
     // โหมดเบิก (self/proxy): ถ้าปิดรับใบเบิก → หยุด
     if (mode !== 'sale' && reqClosed) {
@@ -81,9 +76,7 @@ export const RequestPage = ({
       setErrors(newErrors);
       return;
     }
-    if (mode === 'proxy') {
-      if (!deptSelect) newErrors.dept = lang === 'th' ? 'กรุณาเลือกแผนก' : 'Select department';
-    }
+    // ไม่ validate แผนก/ชื่อที่นี่แล้ว — ย้ายไปกรอก+ยืนยันที่ popup ตรวจสอบใบเบิกแทน
     if (cartItemCount === 0) newErrors.cart = lang === 'th' ? 'กรุณาเลือกสินค้าอย่างน้อย 1 รายการ' : 'Select at least 1 item';
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
     setErrors({});
@@ -246,50 +239,12 @@ export const RequestPage = ({
             </div>
           </div>
 
-          {/* proxy */}
+          {/* proxy — กรอกชื่อ/แผนกที่หน้าตรวจสอบใบเบิก (popup) แทน ไม่ต้องเลือกที่นี่ */}
           {mode === 'proxy' && (
-            <div className="space-y-3 pt-3 border-t border-slate-100">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'แผนก' : 'Dept'} <span className="text-rose-500">*</span></label>
-                  <div className="relative">
-                    <select value={deptSelect} onChange={e => { setDeptSelect(e.target.value); setProxyUser(null); setErrors(p => ({ ...p, dept: '' })); }}
-                      className={`w-full bg-slate-50 border rounded-[12px] px-4 py-3 text-[13px] font-bold outline-none appearance-none cursor-pointer transition-all
-                        ${errors.dept ? 'border-rose-400 bg-rose-50' : 'border-slate-200 focus:border-[#f56522]'}`}>
-                      <option value="">{lang === 'th' ? '— เลือกแผนก —' : '— Select dept —'}</option>
-                      {Object.entries(departments || {}).filter(([id]) => id !== 'pr').map(([id, d]) => (
-                        <option key={id} value={id}>{d.name || id}</option>
-                      ))}
-                    </select>
-                    <ChevronDown size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                  </div>
-                  {errors.dept && <p className="text-[11px] text-rose-500 mt-1">{errors.dept}</p>}
-                </div>
-                <div>
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ชื่อคน (พิมพ์ได้)' : 'Person'}</label>
-                  <div className="relative">
-                    <input list="proxy-name-list" type="text" value={proxyUser?.name || ''}
-                      onChange={e => {
-                        const name = e.target.value;
-                        if (!name.trim()) { setProxyUser(null); return; }
-                        // ถ้าตรงกับคนที่มี account → เก็บ uid/email ด้วย, ไม่งั้นเก็บแค่ชื่อ
-                        const match = usersInDept.find(u => (u.name || u.email) === name);
-                        setProxyUser(match
-                          ? { dept: match.dept, name: match.name, email: match.email || '', uid: match.uid }
-                          : { dept: deptSelect, name: name.trim(), email: '', uid: '' });
-                        setErrors(p => ({ ...p, proxy: '' }));
-                      }}
-                      disabled={!deptSelect}
-                      placeholder={!deptSelect ? (lang === 'th' ? 'เลือกแผนกก่อน' : 'Select dept first') : (lang === 'th' ? 'พิมพ์ชื่อ หรือเลือกจากรายการ' : 'Type or pick a name')}
-                      className="w-full bg-slate-50 border border-slate-200 focus:border-[#f56522] rounded-[12px] px-4 py-3 text-[13px] font-bold outline-none transition-all disabled:opacity-50" />
-                    <datalist id="proxy-name-list">
-                      {usersInDept.map(u => <option key={u.uid} value={u.name || u.email} />)}
-                    </datalist>
-                  </div>
-                  {proxyUser?.name && <p className="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center gap-1"><CheckCircle2 size={11} /> {lang === 'th' ? 'เบิกในชื่อ' : 'As'}: {proxyUser.name}</p>}
-                  <p className="text-[10px] text-slate-400 mt-1">{lang === 'th' ? '* ไม่บังคับ · เว้นว่างได้ (ตัดงบแผนกที่เลือก)' : '* Optional'}</p>
-                </div>
-              </div>
+            <div className="pt-3 border-t border-slate-100">
+              <p className="text-[11px] text-slate-400 font-semibold">
+                {lang === 'th' ? '* เลือกสินค้าที่ต้องการเบิกแทน แล้วกรอกชื่อและแผนกในขั้นตอนตรวจสอบใบเบิก' : '* Add items to cart, then enter name & dept at checkout.'}
+              </p>
             </div>
           )}
 

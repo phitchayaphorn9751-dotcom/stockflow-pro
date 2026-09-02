@@ -52,19 +52,20 @@ export const useFirebase = () => {
         const fbFirestore = await import('firebase/firestore');
         const fbAuth = await import('firebase/auth');
 
-        const fns = {
-          initializeApp: fbApp.initializeApp, getApps: fbApp.getApps,
-          getFirestore: fbFirestore.getFirestore, collection: fbFirestore.collection,
-          firestoreDoc: fbFirestore.doc, setDoc: fbFirestore.setDoc,
-          getDoc: fbFirestore.getDoc, onSnapshot: fbFirestore.onSnapshot,
-          updateDoc: fbFirestore.updateDoc, deleteDoc: fbFirestore.deleteDoc,
-          addDoc: fbFirestore.addDoc, serverTimestamp: fbFirestore.serverTimestamp,
-          getAuth: fbAuth.getAuth, onAuthStateChanged: fbAuth.onAuthStateChanged,
-          createUserWithEmailAndPassword: fbAuth.createUserWithEmailAndPassword,
-          signInWithEmailAndPassword: fbAuth.signInWithEmailAndPassword,
-          signOut: fbAuth.signOut, sendPasswordResetEmail: fbAuth.sendPasswordResetEmail,
-          GoogleAuthProvider: fbAuth.GoogleAuthProvider, signInWithPopup: fbAuth.signInWithPopup,
-        };
+    const fns = {
+      initializeApp: fbApp.initializeApp, getApps: fbApp.getApps,
+      getFirestore: fbFirestore.getFirestore, collection: fbFirestore.collection,
+      firestoreDoc: fbFirestore.doc, setDoc: fbFirestore.setDoc,
+      getDoc: fbFirestore.getDoc, onSnapshot: fbFirestore.onSnapshot,
+      updateDoc: fbFirestore.updateDoc, deleteDoc: fbFirestore.deleteDoc,
+      addDoc: fbFirestore.addDoc, serverTimestamp: fbFirestore.serverTimestamp,
+      Timestamp: fbFirestore.Timestamp, // ← เพิ่ม: ใช้แปลงวันที่ที่ user เลือกเป็น Firestore Timestamp
+      getAuth: fbAuth.getAuth, onAuthStateChanged: fbAuth.onAuthStateChanged,
+      createUserWithEmailAndPassword: fbAuth.createUserWithEmailAndPassword,
+      signInWithEmailAndPassword: fbAuth.signInWithEmailAndPassword,
+      signOut: fbAuth.signOut, sendPasswordResetEmail: fbAuth.sendPasswordResetEmail,
+      GoogleAuthProvider: fbAuth.GoogleAuthProvider, signInWithPopup: fbAuth.signInWithPopup,
+    };
 
         const initializedApp = fns.getApps().length === 0
           ? fns.initializeApp(firebaseConfig)
