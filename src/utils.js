@@ -216,10 +216,12 @@ export const calToFiscalMonth = (calMonth, fsm) => (calMonth - fsm + 12) % 12;
 export const fiscalToCalMonth = (fiscalIndex, fsm) => (fsm + fiscalIndex) % 12;
 
 // คำนวณปีงบประมาณ (พ.ศ.) จากวันที่ใดๆ + เดือนเริ่มปีงบ
-// ถ้าเดือนปัจจุบัน < เดือนเริ่มปีงบ → ยังเป็นปีงบก่อนหน้า
+// ยึด "ปีที่ปีงบจบ" เป็นชื่อปีงบ (แบบราชการไทย) เช่น fsm=ต.ค. → ปีงบ 2569 = ต.ค.2568–ก.ย.2569
+// ข้อยกเว้น: ถ้า fsm=ม.ค. (index 0) ปีงบ = ปีปฏิทินเป๊ะ ไม่ข้ามปี จึงไม่ต้อง +1
 export const getFiscalYear = (date, fsm) => {
   const be = toBE(date.getFullYear());
-  return date.getMonth() >= fsm ? be : be - 1;
+  if (fsm === 0) return be;
+  return date.getMonth() >= fsm ? be + 1 : be;
 };
 
 // เช็คว่า timestamp (firestore {seconds}) อยู่ในปีงบ yearKey หรือไม่

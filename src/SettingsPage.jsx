@@ -93,6 +93,11 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
             const MONTHS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
             const fsm = getFiscalStartMonth(procurementSettings, selYear);
             const endMonth = (fsm - 1 + 12) % 12;
+            // ปีงบยึด "ปีที่จบ" เป็นชื่อ (แบบราชการไทย) — ตรงกับ getFiscalYear ใน utils.js
+            // fsm=ม.ค. (0): เริ่ม-จบปีเดียวกัน (ไม่ข้ามปี)
+            // fsm อื่นๆ: เริ่มปีก่อนหน้า (selYear-1) จบปีนี้ (selYear)
+            const startYear = fsm === 0 ? Number(selYear) : Number(selYear) - 1;
+            const endYear = Number(selYear);
             return (
               <div className="flex items-center gap-2 mt-2 mb-2 flex-wrap">
                 <span className="text-[11px] font-bold text-slate-500">📅 เดือนเริ่มต้นปีงบประมาณ {selYear}:</span>
@@ -104,7 +109,7 @@ const QuotaTab = ({ lang, departments, yearlyQuotas, deptSpentThisMonth, current
                   ))}
                 </select>
                 <span className="text-[10px] text-slate-400">
-                  → {MONTHS[fsm]} {selYear} ถึง {MONTHS[endMonth]} {Number(selYear)+1}
+                  → {MONTHS[fsm]} {startYear} ถึง {MONTHS[endMonth]} {endYear}
                 </span>
               </div>
             );
