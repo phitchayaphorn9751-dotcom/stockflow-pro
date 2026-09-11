@@ -195,8 +195,7 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 // ============================================
 // DeptUserDashboard — UserDashboard เต็มรูปแบบสำหรับแผนกที่ admin เลือก
 // ============================================
-const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQuotas, deptSpentThisMonth, products, lang, t, currentYearKey, procurementPlan, procurementSettings }) => {
-  const fsm = getFiscalStartMonth(procurementSettings, filterYear);
+const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQuotas, deptSpentThisMonth, products, lang, t, currentYearKey, procurementPlan, procurementSettings, setViewOrderDetails }) => {  const fsm = getFiscalStartMonth(procurementSettings, filterYear);
   const MONTHS_TH = Array.from({length:12}, (_,i) => {
     const calM = (fsm + i) % 12;
     return ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][calM];
@@ -540,7 +539,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
 
         {/* ประวัติล่าสุด */}
-        <div className="bg-white border border-slate-100 rounded-[22px] p-6 shadow-sm">
+         <div className="bg-white border border-slate-100 rounded-[22px] p-6 shadow-sm">
           <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 mb-4">
             <History size={14} className="text-[#f56522]"/> ประวัติล่าสุด
           </h4>
@@ -553,8 +552,10 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
                 const meta=statusMeta(req.status);
                 const isDone=req.status==='canceled'||req.status==='rejected';
                 return (
-                  <div key={req.id} className={`flex items-center gap-3 p-3 rounded-[14px] border
-                    ${isDone?'border-slate-100 bg-slate-50/50 opacity-60':'border-slate-100 bg-slate-50/30'}`}>
+                  <div key={req.id} onClick={() => setViewOrderDetails && setViewOrderDetails(req)}
+                    className={`group flex items-center gap-3 p-3 rounded-[14px] border transition-all
+                      ${isDone?'border-slate-100 bg-slate-50/50 opacity-60':'border-slate-100 bg-slate-50/30'}
+                      ${setViewOrderDetails ? 'cursor-pointer hover:border-orange-200 hover:shadow-sm' : ''}`}>
                     <div className={`w-2 h-2 rounded-full shrink-0 ${meta.dot}`}/>
                     <div className="flex-1 min-w-0">
                       <p className="text-[12px] font-bold text-slate-800 truncate">
@@ -566,6 +567,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
                       </p>
                     </div>
                     <span className={`text-[9px] font-black px-2 py-0.5 rounded-full shrink-0 ${meta.cls}`}>{meta.label}</span>
+                    {setViewOrderDetails && <ChevronRight size={12} className="text-slate-300 group-hover:text-slate-500 shrink-0"/>}
                   </div>
                 );
               })}
@@ -954,6 +956,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           currentYearKey={filterYear}
           procurementPlan={deptProcurementPlan}
           procurementSettings={procurementSettings}
+          setViewOrderDetails={setViewOrderDetails}
         />
       </div>
     </div>
