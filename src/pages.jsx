@@ -632,6 +632,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
 
   // ── state — ต้องอยู่ก่อน early return ──
   const [selectedDept, setSelectedDept] = React.useState(null);
+  const [openDept,     setOpenDept]     = React.useState(null);
   const [filterYear,   setFilterYear]   = React.useState(currentYearKey);
   const [filterDept,   setFilterDept]   = React.useState(Object.keys(departments)[0] || '');
   const [deptProcurementPlan, setDeptProcurementPlan] = React.useState(null);
@@ -647,15 +648,56 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
     return () => unsub();
   }, [db, onSnapshot, filterDept, filterYear, firestoreDoc, APP_ID]);
 
-  // ── Pie data ──
+  // ── คำนวณสรุปการเบิกจ่ายจริงรายแผนก (DISPATCHED) สำหรับปีงบปัจจุบัน ──
+  const fsm = getFiscalStartMonth(procurementSettings, currentYearKey);
+  const deptUsageBreakdown = React.useMemo(() => {
+    const map = {};
+    (requests || []).forEach(r => {
+      if (r.status !== 'DISPATCHED') return;
+      if (!isInFiscalYear(r.timestamp, currentYearKey, fsm)) return;
+      const deptId = r.dept;
+      if (!deptId) return;
+      if (!map[deptId]) {
+        map[deptId] = { itemsMap: {}, totalPieces: 0 };
+      }
+      (r.items || []).forEach(it => {
+        const pName = it.productName || it.name || 'สินค้า';
+        const qty = Number(it.quantity || it.qty || 0);
+        const price = Number(it.price ?? it.unitPrice ?? 0);
+        const val = Number(it.totalPrice != null ? it.totalPrice : (price * qty));
+        if (!map[deptId].itemsMap[pName]) {
+          map[deptId].itemsMap[pName] = { name: pName, qty: 0, val: 0 };
+        }
+        map[deptId].itemsMap[pName].qty += qty;
+        map[deptId].itemsMap[pName].val += val;
+        map[deptId].totalPieces += qty;
+      });
+    });
+    return map;
+  }, [requests, currentYearKey, fsm]);
+
+  // ── Pie data & ข้อมูลใช้งบแต่ละแผนก ──
   const COLORS = ['#f56522','#2563eb','#0d9488','#7c3aed','#d97706','#e11d48'];
   const deptBudgets = React.useMemo(() =>
     Object.entries(departments).map(([id,d],i) => {
       const quota = yearlyQuotas[`${id}_${currentYearKey}`]?.quota || 0;
       const spent = deptSpentThisMonth[id] || 0;
-      return { id, name: d.name||id, quota, spent, color: COLORS[i%COLORS.length] };
-    }).filter(d => d.quota > 0),
-  [departments, yearlyQuotas, deptSpentThisMonth, currentYearKey]);
+      const usage = deptUsageBreakdown[id];
+      const itemsList = usage ? Object.values(usage.itemsMap).sort((a,b) => b.qty - a.qty) : [];
+      const totalPieces = usage ? usage.totalPieces : 0;
+      return { 
+        id, 
+        name: d.name||id, 
+        quota, 
+        spent, 
+        color: COLORS[i%COLORS.length],
+        itemsList,
+        kindsCount: itemsList.length,
+        totalPieces
+      };
+    }).filter(d => d.quota > 0 || d.spent > 0)
+      .sort((a, b) => b.spent - a.spent),
+  [departments, yearlyQuotas, deptSpentThisMonth, currentYearKey, deptUsageBreakdown]);
 
   const totalBudget = deptBudgets.reduce((s,d)=>s+d.quota, 0);
   const totalSpent  = deptBudgets.reduce((s,d)=>s+d.spent, 0);
@@ -737,7 +779,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
 
         <div className="w-full min-w-0 self-center">
           {sel ? (
-            <div className="rounded-[16px] p-3 border-2" style={{background:`${sel.rb.solid}10`,borderColor:`${sel.rb.solid}40`}}>
+            <div className="rounded-[16px] p-3 border-2 animate-in fade-in duration-200" style={{background:`${sel.rb.solid}10`,borderColor:`${sel.rb.solid}40`}}>
               <div className="flex items-start justify-between mb-2 gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="w-3 h-3 rounded-full shadow-sm shrink-0" style={{background:`linear-gradient(135deg,${sel.rb.light},${sel.rb.dark})`}}/>
@@ -778,24 +820,14 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
             <div className="w-full">
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">งบรวมทั้งหมด</p>
               <p className="font-black font-mono text-slate-800 mb-1" style={{fontSize: totalBudget >= 1000000 ? '16px' : totalBudget >= 100000 ? '18px' : '22px'}}>฿{totalBudget.toLocaleString()}</p>
-              <p className="text-[10px] text-slate-400 mb-3">ใช้รวม {totalSpent>=1000000?`฿${(totalSpent/1000000).toFixed(1)}M`:totalSpent>=1000?`฿${(totalSpent/1000).toFixed(1)}K`:`฿${totalSpent.toLocaleString()}`} ({totalBudget>0?Math.round(totalSpent/totalBudget*100):0}%)</p>
-              <div className="space-y-1.5">
-                {spentSlices.map(d=>{
-                  const spentPct = totalBudget>0 ? Math.round(d.spent/totalBudget*100) : 0;
-                  return (
-                    <div key={d.id} className="flex items-center gap-2 cursor-pointer py-1 px-2 rounded-[10px] hover:bg-slate-50 transition-all"
-                      onClick={()=>setSelectedDept(d.id)}>
-                      <span className="w-3 h-3 rounded-full shrink-0 shadow-sm"
-                        style={{background:`linear-gradient(135deg,${d.rb.light},${d.rb.dark})`}}/>
-                      <span className="text-[11px] font-semibold text-slate-700 flex-1 truncate">{d.name}</span>
-                      <span className="text-[12px] font-black font-mono shrink-0" style={{color:d.rb.solid}}>
-                        {spentPct}%
-                      </span>
-                    </div>
-                  );
-                })}
+              <p className="text-[11px] text-slate-400 mb-3">ใช้รวม {totalSpent>=1000000?`฿${(totalSpent/1000000).toFixed(1)}M`:totalSpent>=1000?`฿${(totalSpent/1000).toFixed(1)}K`:`฿${totalSpent.toLocaleString()}`} ({totalBudget>0?Math.round(totalSpent/totalBudget*100):0}%)</p>
+              <div className="p-3 bg-slate-50 rounded-[14px] border border-slate-100/80">
+                <p className="text-[11px] font-bold text-slate-600 flex items-center gap-1.5">
+                  <span className="inline-block w-2 h-2 rounded-full bg-[#f56522] animate-pulse"/>
+                  กดที่สีในกราฟเพื่อดูรายละเอียด
+                </p>
+                <p className="text-[10px] text-slate-400 mt-1">คลิกส่วนสีใน Pie Chart เพื่อดูงบประมาณและการใช้งานของแผนกนั้นๆ</p>
               </div>
-              <p className="text-[9px] text-slate-400 mt-2">* กดสีเพื่อดูรายละเอียด</p>
             </div>
           )}
         </div>
@@ -816,16 +848,144 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </div>
       </div>
 
-      {/* Row 1 — ซ้าย: กราฟงบ + สินค้าคงคลัง · ขวา: ตัวเลขงบ + ใบรออนุมัติ */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
+      {/* Row 1 — ซ้าย: กราฟงบ + งบคงเหลือ + งบสินค้า + ใบรออนุมัติ · ขวา: การใช้งบประมาณรายแผนก + สินค้าคงคลัง */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
-        {/* ── คอลัมน์ซ้าย ── */}
-        <div className="lg:col-span-3 flex flex-col gap-4">
+        {/* ── คอลัมน์ซ้าย (Chart + ข้อมูลงบคงเหลือ / งบสินค้า / ใบรออนุมัติ ด้านล่าง Pie Chart) ── */}
+        <div className="lg:col-span-6 flex flex-col gap-4">
           <div className="bg-white border border-slate-100 rounded-[22px] p-4 sm:p-5 shadow-sm overflow-hidden">
             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">📊 ภาพรวมงบประมาณทุกแผนก</p>
             {totalBudget===0
               ? <p className="text-[12px] text-slate-300 text-center py-8">ยังไม่มีการตั้งงบประมาณ</p>
               : <PieSolid/>}
+          </div>
+
+          {/* งบคงเหลือ & งบสินค้าในสต็อก (2 ใบ) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="bg-white border border-slate-100 rounded-[20px] p-4 shadow-sm">
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">งบคงเหลือ</p>
+              <p className={`text-[24px] font-black font-mono leading-none ${budgetRemaining < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>฿{budgetRemaining.toLocaleString()}</p>
+              <p className="text-[10px] font-bold text-slate-400 mt-2">จากทั้งหมด ฿{totalBudget.toLocaleString()}</p>
+              <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mt-2">
+                <div className={`h-full transition-all ${spentPct >= 90 ? 'bg-rose-500' : 'bg-[#f56522]'}`} style={{ width: `${spentPct}%` }}/>
+              </div>
+            </div>
+            <div className="bg-white border border-slate-100 rounded-[20px] p-4 shadow-sm">
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">งบสินค้าในสต็อก</p>
+              <p className="text-[24px] font-black font-mono leading-none text-slate-800">฿{(data.totalInvValue||0).toLocaleString()}</p>
+              <p className="text-[10px] font-bold text-slate-400 mt-2">ราคาเบิก × จำนวนคงเหลือ</p>
+            </div>
+          </div>
+
+          {/* ใบเบิกรออนุมัติ */}
+          <div onClick={goToPending} className="bg-gradient-to-br from-[#f56522] to-orange-600 rounded-[20px] p-5 cursor-pointer transition-all flex justify-between items-center shadow-lg shadow-orange-200 hover:shadow-xl hover:scale-[1.01]">
+            <div>
+              <p className="text-[10px] font-bold text-white/70 uppercase tracking-widest mb-1">ใบเบิกรออนุมัติ</p>
+              <p className="text-[52px] font-black font-mono text-white leading-none">{data.pendingCount}</p>
+              <p className="text-[11px] font-semibold text-white/60 mt-2">→ กดเพื่อดูรายการ</p>
+            </div>
+            <div className="w-14 h-14 rounded-full bg-white/15 flex items-center justify-center">
+              <ClipboardList size={26} className="text-white"/>
+            </div>
+          </div>
+
+          {/* รายการล่าสุด */}
+          <div className="bg-white border border-slate-100 rounded-[20px] p-4 shadow-sm overflow-hidden">
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">รายการล่าสุด</p>
+            <div className="space-y-2 overflow-y-auto custom-scrollbar max-h-48">
+              {data.pendingRequests.length===0
+                ? <p className="text-[11px] text-slate-300 text-center py-4">{t.noNoPending}</p>
+                : data.pendingRequests.slice(0,5).map(o=>(
+                <div key={o.id} onClick={e=>{e.stopPropagation();goToPending();if(setPendingOrderToOpen)setPendingOrderToOpen(o);}}
+                  className="flex items-center gap-2 px-3 py-2 rounded-[10px] bg-slate-50 hover:bg-orange-50 cursor-pointer transition-all border-l-2 border-[#f56522]">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[12px] font-bold text-slate-800 truncate">{o.requesterName}</p>
+                    <p className="text-[10px] text-slate-400 truncate">{departments[o.dept]?.name} · {(o.items||[]).slice(0,1).map(i=>`${i.productName} ×${i.quantity}`).join('')}</p>
+                  </div>
+                  <span className="text-[9px] font-black text-[#f56522] shrink-0">รออนุมัติ</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* ── คอลัมน์ขวา (กรอบด้านขวา Chart แสดงการใช้งบแต่ละแผนก + สินค้าคงคลัง) ── */}
+        <div className="lg:col-span-6 flex flex-col gap-4">
+
+          {/* กรอบด้านขวา Chart: การใช้งบประมาณรายแผนกตามในรูป */}
+          <div className="bg-white border border-slate-100 rounded-[22px] p-4 sm:p-5 shadow-sm">
+            <div className="flex justify-between items-center mb-4">
+              <div>
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">📊 การใช้งบประมาณรายแผนก</p>
+                <p className="text-[11px] font-bold text-slate-500 mt-0.5">ปีงบประมาณ {currentYearKey}</p>
+              </div>
+              <div className="text-right">
+                <span className="text-[12px] font-black font-mono text-[#f56522]">฿{totalSpent.toLocaleString()}</span>
+                <span className="text-[11px] font-bold text-slate-400 font-mono"> / ฿{totalBudget.toLocaleString()}</span>
+              </div>
+            </div>
+
+            <div className="divide-y divide-slate-100">
+              {deptBudgets.length === 0 ? (
+                <p className="text-[12px] text-slate-300 text-center py-6">ไม่มีข้อมูลแผนก</p>
+              ) : (
+                deptBudgets.map(d => {
+                  const isOpen = openDept === d.id;
+                  const pctOfQuota = d.quota > 0 ? Math.round((d.spent / d.quota) * 100) : 0;
+                  const barWidth = d.quota > 0 ? Math.min(100, Math.max(d.spent > 0 ? 3 : 0, pctOfQuota)) : 0;
+
+                  return (
+                    <div key={d.id} className="py-3">
+                      <div 
+                        onClick={() => setOpenDept(isOpen ? null : d.id)}
+                        className="flex items-center gap-3 cursor-pointer hover:bg-slate-50/80 px-2 py-1 rounded-[12px] transition-colors"
+                      >
+                        <span className={`text-[10px] text-slate-400 transition-transform shrink-0 ${isOpen ? 'rotate-90' : ''}`}>
+                          ▶
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[13px] font-bold text-slate-800 truncate">{d.name}</p>
+                          <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5 max-w-sm">
+                            <div 
+                              className="h-full bg-gradient-to-r from-orange-400 to-[#f56522] rounded-full transition-all duration-300"
+                              style={{ width: `${barWidth}%` }}
+                            />
+                          </div>
+                          <p className="text-[10px] text-slate-400 mt-1 font-medium">
+                            {d.kindsCount} ชนิด{d.totalPieces > 0 ? ` · ${d.totalPieces.toLocaleString()} ชิ้น` : ''} · ใช้ไป {pctOfQuota}%
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-[16px] sm:text-[18px] font-black font-mono text-[#f56522] leading-none">
+                            ฿{d.spent.toLocaleString()}
+                          </p>
+                          <p className="text-[11px] font-bold text-slate-400 mt-1 font-mono">
+                            / ฿{d.quota.toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* เมื่อกดเปิด แสดงรายการสินค้าที่เบิก */}
+                      {isOpen && (
+                        <div className="bg-slate-50/80 rounded-[12px] p-3 mt-2 border border-slate-100 divide-y divide-slate-100 ml-5 mr-1 animate-in fade-in duration-200">
+                          {d.itemsList.length === 0 ? (
+                            <p className="text-[11px] text-slate-400 py-2 text-center">ยังไม่มีรายการเบิกจ่ายในปีงบประมาณนี้</p>
+                          ) : (
+                            d.itemsList.map(it => (
+                              <div key={it.name} className="flex items-center justify-between gap-2 py-1.5 text-[11px]">
+                                <span className="font-semibold text-slate-600 truncate flex-1">{it.name}</span>
+                                <span className="font-mono text-slate-400 shrink-0">฿{Math.round(it.val).toLocaleString()}</span>
+                                <span className="font-black font-mono text-slate-700 shrink-0 min-w-[55px] text-right">{it.qty.toLocaleString()} ชิ้น</span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
 
           {/* สินค้าคงคลัง — รายชื่อ + จำนวน */}
@@ -834,7 +994,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">📦 สินค้าคงคลัง</p>
               <button onClick={()=>goTo('inventory')} className="text-[10px] font-bold text-[#f56522] hover:underline">ดูทั้งหมด →</button>
             </div>
-            {/* เรียงของเหลือเยอะสุดขึ้นบน · แสดงครบทุกรายการ ไม่ต้องเลื่อนในกล่อง */}
+            {/* เรียงของเหลือเยอะสุดขึ้นบน */}
             <div className="divide-y divide-slate-50">
               {products.length===0
                 ? <p className="text-[11px] text-slate-300 text-center py-4">ไม่มีสินค้า</p>
@@ -857,57 +1017,6 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
                     </div>
                   );
               })}
-            </div>
-          </div>
-        </div>
-
-        {/* ── คอลัมน์ขวา ── */}
-        <div className="lg:col-span-2 flex flex-col gap-3">
-
-          {/* ตัวเลขงบ 2 ใบ */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="bg-white border border-slate-100 rounded-[20px] p-4 shadow-sm">
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">งบคงเหลือ</p>
-              <p className={`text-[24px] font-black font-mono leading-none ${budgetRemaining < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>฿{budgetRemaining.toLocaleString()}</p>
-              <p className="text-[10px] font-bold text-slate-400 mt-2">จากทั้งหมด ฿{totalBudget.toLocaleString()}</p>
-              <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mt-2">
-                <div className={`h-full transition-all ${spentPct >= 90 ? 'bg-rose-500' : 'bg-[#f56522]'}`} style={{ width: `${spentPct}%` }}/>
-              </div>
-            </div>
-            <div className="bg-white border border-slate-100 rounded-[20px] p-4 shadow-sm">
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">งบสินค้าในสต็อก</p>
-              <p className="text-[24px] font-black font-mono leading-none text-slate-800">฿{(data.totalInvValue||0).toLocaleString()}</p>
-              <p className="text-[10px] font-bold text-slate-400 mt-2">ราคาเบิก × จำนวนคงเหลือ</p>
-            </div>
-          </div>
-
-          {/* ใบรออนุมัติ */}
-          <div onClick={goToPending} className="bg-gradient-to-br from-[#f56522] to-orange-600 rounded-[20px] p-5 cursor-pointer transition-all flex justify-between items-center shadow-lg shadow-orange-200 hover:shadow-xl hover:scale-[1.01]">
-            <div>
-              <p className="text-[10px] font-bold text-white/70 uppercase tracking-widest mb-1">ใบเบิกรออนุมัติ</p>
-              <p className="text-[52px] font-black font-mono text-white leading-none">{data.pendingCount}</p>
-              <p className="text-[11px] font-semibold text-white/60 mt-2">→ กดเพื่อดูรายการ</p>
-            </div>
-            <div className="w-14 h-14 rounded-full bg-white/15 flex items-center justify-center">
-              <ClipboardList size={26} className="text-white"/>
-            </div>
-          </div>
-
-          <div className="bg-white border border-slate-100 rounded-[20px] p-4 flex-1 overflow-hidden">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">รายการล่าสุด</p>
-            <div className="space-y-2 overflow-y-auto custom-scrollbar max-h-40">
-              {data.pendingRequests.length===0
-                ? <p className="text-[11px] text-slate-300 text-center py-4">{t.noNoPending}</p>
-                : data.pendingRequests.slice(0,5).map(o=>(
-                <div key={o.id} onClick={e=>{e.stopPropagation();goToPending();if(setPendingOrderToOpen)setPendingOrderToOpen(o);}}
-                  className="flex items-center gap-2 px-3 py-2 rounded-[10px] bg-slate-50 hover:bg-orange-50 cursor-pointer transition-all border-l-2 border-[#f56522]">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[12px] font-bold text-slate-800 truncate">{o.requesterName}</p>
-                    <p className="text-[10px] text-slate-400 truncate">{departments[o.dept]?.name} · {(o.items||[]).slice(0,1).map(i=>`${i.productName} ×${i.quantity}`).join('')}</p>
-                  </div>
-                  <span className="text-[9px] font-black text-[#f56522] shrink-0">รออนุมัติ</span>
-                </div>
-              ))}
             </div>
           </div>
         </div>
