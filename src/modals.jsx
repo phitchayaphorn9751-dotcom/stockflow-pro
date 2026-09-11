@@ -54,12 +54,36 @@ export const OrderDetailModal = ({
   onResubmit,   // (orderId, editedItems) → resubmit rejected order
   isAdmin, user, departments, products = [], lang
 }) => {
-  const [dispatchItems, setDispatchItems] = useState(null);
-  const [productSearch, setProductSearch] = useState('');
-  const [dispatchNote, setDispatchNote] = useState('');
-  const [isEditing, setIsEditing] = useState(false);
-  const [editItems, setEditItems] = useState(null);
-  const [userProductSearch, setUserProductSearch] = useState('');
+const [dispatchItems, setDispatchItems] = useState(null);
+const [productSearch, setProductSearch] = useState('');
+const [dispatchNote, setDispatchNote] = useState('');
+const [isEditing, setIsEditing] = useState(false);
+const [editItems, setEditItems] = useState(null);
+const [userProductSearch, setUserProductSearch] = useState('');
+
+// ➕ เพิ่มส่วนนี้
+const [isEditingInfo, setIsEditingInfo] = useState(false);
+const [headerForm, setHeaderForm] = useState({
+  dateStr: '',
+  requesterName: '',
+  projectName: '',
+});
+
+React.useEffect(() => {
+  if (order) {
+    let dStr = '';
+    if (order.timestamp?.seconds) {
+      const d = new Date(order.timestamp.seconds * 1000);
+      const pad = (n) => String(n).padStart(2, '0');
+      dStr = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    setHeaderForm({
+      dateStr: dStr,
+      requesterName: order.requesterName || '',
+      projectName: order.projectName || '',
+    });
+  }
+}, [order]);
 
   if (!order) return null;
 
@@ -116,10 +140,24 @@ export const OrderDetailModal = ({
     setProductSearch('');
   };
 
-  const confirmDispatch = () => {
-    const items = dispatchItems || baseItems;
-    onDispatch({ ...order, items, totalPrice: items.reduce((s, i) => s + (i.totalPrice || 0), 0), totalItems: items.reduce((s, i) => s + i.quantity, 0), dispatchNote });
-  };
+const confirmDispatch = () => {
+  const items = dispatchItems || baseItems;
+  // แปลงวันที่กลับเป็น Timestamp หรือ Date object
+  const newTimestamp = headerForm.dateStr 
+    ? { seconds: Math.floor(new Date(headerForm.dateStr).getTime() / 1000) } 
+    : order.timestamp;
+
+  onDispatch({ 
+    ...order, 
+    requesterName: headerForm.requesterName,
+    projectName: headerForm.projectName,
+    timestamp: newTimestamp,
+    items, 
+    totalPrice: items.reduce((s, i) => s + (i.totalPrice || 0), 0), 
+    totalItems: items.reduce((s, i) => s + i.quantity, 0), 
+    dispatchNote 
+  });
+};
 
   // ── user edit rejected order ──
   const startUserEdit = () => setEditItems(baseItems.map(i => ({ ...i })));
@@ -133,11 +171,20 @@ export const OrderDetailModal = ({
     }).filter(item => item.quantity > 0));
   };
 
-  const confirmResubmit = () => {
-    const items = editItems || baseItems;
-    if (items.length === 0) return;
-    onResubmit(order.id, items);
-  };
+const confirmResubmit = () => {
+  const items = editItems || baseItems;
+  if (items.length === 0) return;
+
+  const newTimestamp = headerForm.dateStr 
+    ? { seconds: Math.floor(new Date(headerForm.dateStr).getTime() / 1000) } 
+    : order.timestamp;
+
+  onResubmit(order.id, items, {
+    requesterName: headerForm.requesterName,
+    projectName: headerForm.projectName,
+    timestamp: newTimestamp
+  });
+};
 
   const isReadOnly = isDispatched || isDone && !isRejected;
   const isAdminEditing = !isReadOnly && dispatchItems !== null;
@@ -175,45 +222,96 @@ export const OrderDetailModal = ({
       <div className="bg-white w-full sm:rounded-[28px] sm:max-w-lg shadow-2xl relative sm:my-auto overflow-hidden flex flex-col" style={{ maxHeight: 'min(95vh, 700px)' }}>
 
         {/* Header */}
-        <div className={`px-6 py-3 flex justify-between items-center shrink-0 ${statusBg}`}>
-          <div>
-            <p className="text-white/75 text-[11px] font-semibold tracking-wide">{statusLabel}</p>
-            <p className="text-white font-black text-[15px] tracking-tight">
-              {order.timestamp?.seconds
-                ? new Date(order.timestamp.seconds*1000).toLocaleDateString('th-TH',{day:'numeric',month:'long',year:'numeric'})
-                : '-'}
-              {order.timestamp?.seconds
-                ? '  ' + new Date(order.timestamp.seconds*1000).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'}) + ' น.'
-                : ''}
-            </p>
-          </div>
-          <button onClick={onClose} className="p-2 bg-white/20 hover:bg-white/30 rounded-full text-white transition-all"><X size={18} /></button>
-        </div>
+<div className={`px-6 py-3 flex justify-between items-center shrink-0 ${statusBg}`}>
+  <div className="flex-1">
+    <p className="text-white/75 text-[11px] font-semibold tracking-wide">{statusLabel}</p>
+    {isEditingInfo ? (
+      <input
+        type="datetime-local"
+        value={headerForm.dateStr}
+        onChange={(e) => setHeaderForm({ ...headerForm, dateStr: e.target.value })}
+        className="mt-1 px-2 py-1 rounded bg-white/20 text-white font-bold text-[13px] outline-none border border-white/40 focus:bg-white/30"
+      />
+    ) : (
+      <p className="text-white font-black text-[15px] tracking-tight">
+        {order.timestamp?.seconds
+          ? new Date(order.timestamp.seconds*1000).toLocaleDateString('th-TH',{day:'numeric',month:'long',year:'numeric'})
+          : '-'}
+        {order.timestamp?.seconds
+          ? '  ' + new Date(order.timestamp.seconds*1000).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'}) + ' น.'
+          : ''}
+      </p>
+    )}
+  </div>
+  <div className="flex items-center gap-2">
+    {!isReadOnly && (
+      <button
+        onClick={() => setIsEditingInfo(!isEditingInfo)}
+        className="px-2.5 py-1 bg-white/20 hover:bg-white/30 rounded-lg text-white text-[12px] font-bold transition-all flex items-center gap-1"
+      >
+        {isEditingInfo ? 'เสร็จสิ้น' : 'แก้ไขหัวข้อ'}
+      </button>
+    )}
+<button onClick={() => {
+  const newTimestamp = headerForm.dateStr 
+    ? { seconds: Math.floor(new Date(headerForm.dateStr).getTime() / 1000) } 
+    : order.timestamp;
+
+  onApprove({ 
+    ...order, 
+    requesterName: headerForm.requesterName,
+    projectName: headerForm.projectName,
+    timestamp: newTimestamp,
+    items: dispatchItems || order.items, 
+    _editedItems: dispatchItems, 
+    dispatchNote 
+  });
+}}
+  </div>
+</div>
 
         <div className="flex-1 overflow-y-auto custom-scrollbar">
           <div className="p-5 space-y-4">
 
             {/* Requester info */}
-            <div className="flex gap-3 p-3.5 bg-slate-50 rounded-[14px]">
-              <div className="w-10 h-10 rounded-full bg-orange-100 text-[#f56522] flex items-center justify-center font-bold text-sm shrink-0">
-                {(order.requesterName || 'U').substring(0, 2).toUpperCase()}
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-[14px] font-bold text-slate-800 truncate">{order.requesterName || '-'}</p>
-                <p className="text-[12px] text-slate-500">{departments[order.dept]?.name || order.dept}</p>
-                {order.projectName && <p className="text-[11px] font-semibold text-[#f56522] mt-0.5 flex items-center gap-1">📋 {order.projectName}</p>}
-                {order.orderedByAdmin && <p className="text-[10px] text-slate-500 font-semibold mt-0.5">เบิกแทนโดย {order.orderedByAdmin}</p>}
-                {order.isOverBudget && (
-                  <div className="mt-1.5 flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] bg-rose-50 border border-rose-200">
-                    <span className="text-rose-500 text-[13px]">⚠</span>
-                    <div>
-                      <p className="text-[11px] font-black text-rose-600">ใบเบิกนี้เกินงบประมาณ</p>
-                      {order.overBudgetAmount > 0 && <p className="text-[10px] text-rose-400 font-mono">เกิน ฿{order.overBudgetAmount.toLocaleString()}</p>}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+ <div className="flex gap-3 p-3.5 bg-slate-50 rounded-[14px]">
+  <div className="w-10 h-10 rounded-full bg-orange-100 text-[#f56522] flex items-center justify-center font-bold text-sm shrink-0">
+    {(headerForm.requesterName || 'U').substring(0, 2).toUpperCase()}
+  </div>
+  <div className="flex-1 min-w-0 space-y-1.5">
+    {isEditingInfo ? (
+      <>
+        <div>
+          <label className="text-[10px] text-slate-400 font-bold uppercase">ชื่อผู้เบิก</label>
+          <input
+            type="text"
+            value={headerForm.requesterName}
+            onChange={(e) => setHeaderForm({ ...headerForm, requesterName: e.target.value })}
+            className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-[13px] font-bold text-slate-800 outline-none focus:border-[#f56522]"
+          />
+        </div>
+        <div>
+          <label className="text-[10px] text-slate-400 font-bold uppercase">ชื่อโครงการ/รายละเอียด</label>
+          <input
+            type="text"
+            value={headerForm.projectName}
+            onChange={(e) => setHeaderForm({ ...headerForm, projectName: e.target.value })}
+            placeholder="ระบุชื่อโครงการ..."
+            className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-[12px] font-semibold text-[#f56522] outline-none focus:border-[#f56522]"
+          />
+        </div>
+      </>
+    ) : (
+      <>
+        <p className="text-[14px] font-bold text-slate-800 truncate">{headerForm.requesterName || '-'}</p>
+        <p className="text-[12px] text-slate-500">{departments[order.dept]?.name || order.dept}</p>
+        {headerForm.projectName && <p className="text-[11px] font-semibold text-[#f56522] mt-0.5 flex items-center gap-1">📋 {headerForm.projectName}</p>}
+      </>
+    )}
+    {order.orderedByAdmin && <p className="text-[10px] text-slate-500 font-semibold mt-0.5">เบิกแทนโดย {order.orderedByAdmin}</p>}
+    ...
+  </div>
+</div>
 
             {/* Items */}
             <div>
