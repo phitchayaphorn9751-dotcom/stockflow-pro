@@ -198,8 +198,9 @@ export const printReport = (reqs, departments, title = 'รายงานกา
 // ============================================
 
 // ค่า default เดือนเริ่มต้นปีงบประมาณ (0=ม.ค. ... 11=ธ.ค.)
+// 9 = ต.ค. (ปีงบประมาณราชการไทย เริ่ม 1 ต.ค. ถึง 30 ก.ย.)
 // *** ปรับค่านี้ที่เดียว มีผลทั้งระบบ ***
-export const DEFAULT_FISCAL_START_MONTH = 4; // พ.ค.
+export const DEFAULT_FISCAL_START_MONTH = 9; // ต.ค.
 
 // แปลง ค.ศ. → พ.ศ.
 export const toBE = (christianYear) => christianYear + 543;

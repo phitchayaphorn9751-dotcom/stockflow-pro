@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Save, Lock, Unlock, Calendar, ChevronDown } from 'lucide-react';
-import { DEFAULT_FISCAL_START_MONTH, isInFiscalYear, SPENT_STATUSES } from './utils';
+import { DEFAULT_FISCAL_START_MONTH, getFiscalYear, isInFiscalYear, SPENT_STATUSES } from './utils';
 
 const MONTHS_TH_ALL = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 // fiscal index 0 = เดือนเริ่มต้น (fiscalStartMonth)
@@ -10,7 +10,7 @@ const calToFiscalMonth = (cm, fsm) => (cm - fsm + 12) % 12;
 
 const ProcurementPlanPage = ({
   products, requests, userData, departments, yearlyQuotas,
-  isAdmin, lang,
+  isAdmin, lang, currentYearKey,
   db, APP_ID, firestoreDoc, setDoc, getDoc, updateDoc, collection,
   serverTimestamp, onSnapshot, showToast,
 }) => {
@@ -22,14 +22,14 @@ const ProcurementPlanPage = ({
   const [saving,        setSaving]        = useState(false);
   const [editDeadline,  setEditDeadline]  = useState(false);
   const [planDLInput,   setPlanDLInput]   = useState('');
-  const [selectedYear,  setSelectedYear]  = useState(String(currentYear));
+  const [selectedYear,  setSelectedYear]  = useState(String(currentYearKey || currentYear));
 
   // fsm จาก settings ที่โหลดมา — ถ้ายังไม่ตั้ง ใช้ค่ากลางของระบบ (เดิมฮาร์ดโค้ด 5 ไม่ตรงกับที่อื่น)
   const fsm          = (settings?.fiscalStartMonth === undefined || settings?.fiscalStartMonth === null)
     ? DEFAULT_FISCAL_START_MONTH
     : Number(settings.fiscalStartMonth);
   const MONTHS_TH    = getFiscalMonths(fsm);
-  const fiscalYear   = new Date().getMonth() >= fsm ? currentYear : currentYear - 1;
+  const fiscalYear   = getFiscalYear(new Date(), fsm);
   const currentMonth = calToFiscalMonth(new Date().getMonth(), fsm); // fiscal index
 
   const deptId     = userData?.dept;

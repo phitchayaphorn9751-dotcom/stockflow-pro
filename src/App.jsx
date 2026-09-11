@@ -188,13 +188,13 @@ const App = () => {
   const currentYear = nowDate.getFullYear() + 543; // แปลง ค.ศ. → พ.ศ. (ปีปฏิทิน)
   const currentCalMonth = nowDate.getMonth(); // 0=ม.ค.
 
-  // เดือนเริ่มต้นปีงบประมาณ — ดึงจาก settings (ปรับได้จากหน้า Settings)
-  // ใช้ค่ากลางจาก utils เพื่อให้ทุกไฟล์ตรงกัน (single source of truth)
-  // หมายเหตุ: ตอน init ยังไม่รู้ปีงบ จึงใช้ default ประเมินปีคร่าวๆ ก่อน แล้วค่อยอ่าน fsm ของปีนั้นจริง
-  const _approxBE = currentCalMonth >= DEFAULT_FISCAL_START_MONTH ? currentYear : currentYear - 1;
-  const fiscalStartMonth = getFiscalStartMonth(procurementSettings, _approxBE);
-  const fiscalYear = getFiscalYear(nowDate, fiscalStartMonth);
+  // ปีงบประมาณคำนวณอัตโนมัติตามวันที่ (อิง DEFAULT_FISCAL_START_MONTH = 9 ต.ค. ตามปีงบราชการไทย เช่น ต.ค.68 - ก.ย.69 คือปี 2569)
+  const autoFiscalYear = getFiscalYear(nowDate, DEFAULT_FISCAL_START_MONTH);
+  // อนุญาตให้ Admin กำหนด activeFiscalYear ใน appSettings ได้ หากไม่กำหนดจะใช้อัตโนมัติตามวันที่
+  const activeYearConfig = appSettings?.activeFiscalYear;
+  const fiscalYear = activeYearConfig ? Number(activeYearConfig) : autoFiscalYear;
   const currentYearKey = String(fiscalYear);
+  const fiscalStartMonth = getFiscalStartMonth(procurementSettings, currentYearKey);
 
   // Settings state
   const [settingsTab, setSettingsTab] = useState('quota');
@@ -807,27 +807,49 @@ const App = () => {
     } catch (e) { showToast(e.message, 'error'); }
   };
 
-  const handleCloseYear = async (yearKey) => {
+  const handleToggleCloseYear = async (yearKey, shouldClose = true) => {
     try {
       setProcessing(true);
-      // Reset งบทุกแผนกปีนั้นเป็น 0 (เก็บ record ไว้แต่ quota=0)
-      const quotaKeys = Object.keys(yearlyQuotas).filter(k => k.endsWith(`_${yearKey}`));
-      for (const key of quotaKeys) {
-        await setDoc(
-          firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'yearlyQuotas', key),
-          { ...yearlyQuotas[key], quota: 0, closedAt: serverTimestamp(), closedBy: userData?.name || 'Admin' },
-          { merge: true }
-        );
-      }
-      // บันทึก procurementSettings ว่าปีนี้ปิดแล้ว
+      // บันทึก procurementSettings ว่าปีนี้ปิดหรือเปิดรอบแล้ว (ไม่ลบโควตาทิ้งเป็น 0 เพื่อคงประวัติและตัวเลขงบ)
       await setDoc(
         firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementSettings', yearKey),
-        { yearClosed: true, closedAt: serverTimestamp(), closedBy: userData?.name || 'Admin' },
+        {
+          yearClosed: shouldClose,
+          closedAt: shouldClose ? serverTimestamp() : null,
+          reopenedAt: !shouldClose ? serverTimestamp() : null,
+          closedBy: userData?.name || 'Admin',
+        },
         { merge: true }
       );
-      showToast(lang === 'th' ? `ปิดรอบปี ${yearKey} สำเร็จ` : `Year ${yearKey} closed!`, 'success');
+      showToast(
+        lang === 'th'
+          ? (shouldClose ? `ปิดรอบปี ${yearKey} เรียบร้อย` : `เปิดปีงบ ${yearKey} อีกครั้งเรียบร้อย`)
+          : (shouldClose ? `Year ${yearKey} closed!` : `Year ${yearKey} reopened!`),
+        'success'
+      );
     } catch (e) { showToast(e.message, 'error'); }
     finally { setProcessing(false); }
+  };
+
+  const handleCloseYear = (yearKey) => handleToggleCloseYear(yearKey, true);
+
+  const handleSetActiveFiscalYear = async (yearKey) => {
+    try {
+      const isAuto = yearKey === 'auto' || !yearKey;
+      await setDoc(
+        firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'app'),
+        { activeFiscalYear: isAuto ? '' : String(yearKey) },
+        { merge: true }
+      );
+      showToast(
+        lang === 'th'
+          ? (isAuto ? `ตั้งค่าปีงบประมาณเป็น "อัตโนมัติตามวันที่" (ปัจจุบัน: ปี ${autoFiscalYear}) เรียบร้อย` : `กำหนดปีงบประมาณหลักของระบบเป็นปี ${yearKey} เรียบร้อย`)
+          : (isAuto ? `Fiscal year set to Auto (Current: ${autoFiscalYear})` : `Active fiscal year set to ${yearKey}`),
+        'success'
+      );
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
   };
 
   const handleSaveSettings = async ({ sharedAdminEmail }) => {
@@ -1575,7 +1597,30 @@ const App = () => {
               </div>
             )}
             {activeTab === 'settings' && isAdmin && (
-              <SettingsPage t={t} lang={lang} departments={departments} allUsers={allUsers} yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth} currentYearKey={currentYearKey} user={user} userData={userData} settingsTab={settingsTab} setSettingsTab={setSettingsTab} onUpdateQuota={handleUpdateYearlyQuota} onCreateUser={() => setNewUserModalOpen(true)} onDeleteUser={handleDeleteUser} onEditUser={(u) => setEditUserModal({ open: true, user: u })} onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }} onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }} onDeleteDept={handleDeleteDept} requests={requests} products={products} sales={sales} budgetHistory={budgetHistory} archivedProducts={archivedProducts} appSettings={appSettings} onSaveSettings={handleSaveSettings} procurementSettings={procurementSettings} onSaveProcurementSettings={handleSaveProcurementSettings} onCloseYear={handleCloseYear} />
+              <SettingsPage
+                t={t} lang={lang}
+                departments={departments} allUsers={allUsers}
+                yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth}
+                currentYearKey={currentYearKey} autoFiscalYear={autoFiscalYear}
+                activeFiscalYearConfig={appSettings?.activeFiscalYear || ''}
+                onSetActiveFiscalYear={handleSetActiveFiscalYear}
+                user={user} userData={userData}
+                settingsTab={settingsTab} setSettingsTab={setSettingsTab}
+                onUpdateQuota={handleUpdateYearlyQuota}
+                onCreateUser={() => setNewUserModalOpen(true)}
+                onDeleteUser={handleDeleteUser}
+                onEditUser={(u) => setEditUserModal({ open: true, user: u })}
+                onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }}
+                onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }}
+                onDeleteDept={handleDeleteDept}
+                requests={requests} products={products} sales={sales}
+                budgetHistory={budgetHistory} archivedProducts={archivedProducts}
+                appSettings={appSettings} onSaveSettings={handleSaveSettings}
+                procurementSettings={procurementSettings}
+                onSaveProcurementSettings={handleSaveProcurementSettings}
+                onCloseYear={handleCloseYear}
+                onToggleCloseYear={handleToggleCloseYear}
+              />
             )}
             {activeTab === 'historyreport' && isAdmin && (
               <HistoryReportPage t={t} lang={lang} requests={requests} sales={sales} departments={departments} yearlyQuotas={yearlyQuotas} budgetHistory={budgetHistory} currentYear={currentYear} historyYearFilter={historyYearFilter} setHistoryYearFilter={setHistoryYearFilter} historyMonthFilter={historyMonthFilter} setHistoryMonthFilter={setHistoryMonthFilter} historyDeptFilter={historyDeptFilter} setHistoryDeptFilter={setHistoryDeptFilter} historyTab={historyTab} setViewOrderDetails={setViewOrderDetails} onPrint={(reqs) => printReport(reqs, departments, lang === 'th' ? 'รายงานการเบิกพัสดุ' : 'Requisition Report') || showToast(lang === 'th' ? 'ไม่มีข้อมูลที่จะพิมพ์' : 'No data to print', 'error')} />
@@ -1589,6 +1634,7 @@ const App = () => {
                 yearlyQuotas={yearlyQuotas}
                 isAdmin={isAdmin}
                 lang={lang}
+                currentYearKey={currentYearKey}
                 db={db}
                 APP_ID={APP_ID}
                 firestoreDoc={firestoreDoc}
