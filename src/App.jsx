@@ -755,6 +755,56 @@ const App = () => {
     finally { setProcessing(false); }
   };
 
+    // ── ลบใบเบิกถาวร (ทุกสถานะ รวม DISPATCHED) — คืนสต๊อกตามสถานะเดิมก่อนลบ ──
+  // เก็บสำเนาไว้ที่ deletedRequests ก่อนลบจริง เผื่อต้องตรวจสอบย้อนหลัง
+  const handleDeleteOrder = async (order) => {
+    if (!isAdmin) { showToast(lang === 'th' ? 'เฉพาะ Admin เท่านั้นที่ลบใบเบิกได้' : 'Only admin can delete requisitions', 'error'); return; }
+    const ok = await showConfirm(
+      lang === 'th' ? 'ลบใบเบิกถาวร' : 'Delete Requisition',
+      lang === 'th'
+        ? `ยืนยันลบใบเบิกของ "${order.requesterName || '-'}" ถาวร?\n\nระบบจะคืนของกลับเข้าสต๊อกให้อัตโนมัติ (สถานะปัจจุบัน: ${order.status}) และไม่สามารถกู้คืนใบเบิกนี้ได้`
+        : `Permanently delete this requisition? Stock will be returned automatically.`,
+      'danger'
+    );
+    if (!ok) return;
+    setProcessing(true);
+    try {
+      const items = order.items || [];
+      // ── คืนสต๊อกตามสถานะเดิมของใบเบิก ──
+      if (order.status === 'pending' || order.status === 'APPROVED') {
+        // ของยัง reserved อยู่ → ปล่อย reserved คืนตามปกติ (เหมือนยกเลิก)
+        await applyStockChange(items, [], { release: true });
+      } else if (order.status === 'DISPATCHED') {
+        // ของออกจากคลังไปแล้วจริง (reserved ถูกปล่อยไปตอนจ่ายของแล้ว) → ต้องบวก stock กลับเข้าไปตรงๆ
+        for (const item of items) {
+          const product = products.find(p => p.id === item.productId);
+          if (!product) continue; // สินค้าถูกลบ/archive ไปแล้ว ข้าม
+          await updateDoc(
+            firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', item.productId),
+            { stock: (product.stock || 0) + (item.quantity || 0) }
+          );
+        }
+      }
+      // rejected / canceled → ของถูกคืนไปแล้วตอนนั้น ไม่ต้องคืนซ้ำ
+
+      // ── เก็บสำเนาไว้ก่อนลบจริง (audit trail) ──
+      await setDoc(
+        firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'deletedRequests', order.id),
+        {
+          ...order,
+          originalStatus: order.status,
+          deletedBy: userData?.name || 'Admin',
+          deletedAt: serverTimestamp(),
+        }
+      );
+      await deleteDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id));
+
+      setViewOrderDetails(null);
+      showToast(lang === 'th' ? 'ลบใบเบิกและคืนสต๊อกเรียบร้อย' : 'Requisition deleted & stock returned', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setProcessing(false); }
+  };
+
   // ── Load app settings ──
   useEffect(() => {
     if (!db || !user || !fbFunctions.onSnapshot) return;
@@ -1655,10 +1705,8 @@ const App = () => {
         )}
       </main>
 
-      {/* Modals */}
-      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onResubmit={handleResubmit} isAdmin={isAdmin} user={user} departments={departments} products={products} lang={lang} />
-      <RejectModal rejectModal={rejectModal} rejectReason={rejectReason} setRejectReason={setRejectReason} onClose={() => setRejectModal({ open: false, orderId: null })} onConfirm={() => doRejectOrCancel(rejectModal.orderId, 'rejected', rejectReason)} processing={processing} lang={lang} />
-
+            {/* Modals */}
+      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onResubmit={handleResubmit} onDelete={handleDeleteOrder} isAdmin={isAdmin} user={user} departments={departments} products={products} lang={lang} />
       {/* CartSummaryModal — props ใหม่ */}
       <CartSummaryModal
         show={showSummaryModal}
