@@ -52,6 +52,7 @@ export const OrderDetailModal = ({
   order, onClose,
   onApprove, onReject, onCancel, onDispatch,
   onResubmit,   // (orderId, editedItems) → resubmit rejected order
+  onDelete,     // (order) → ลบใบเบิกถาวรทุกสถานะ + คืนสต๊อก
   isAdmin, user, departments, products = [], lang
 }) => {
 const [dispatchItems, setDispatchItems] = useState(null);
@@ -221,7 +222,7 @@ const confirmResubmit = () => {
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[150] p-0 sm:p-4">
       <div className="bg-white w-full sm:rounded-[28px] sm:max-w-lg shadow-2xl relative sm:my-auto overflow-hidden flex flex-col" style={{ maxHeight: 'min(95vh, 700px)' }}>
 
-        {/* Header */}
+{/* Header */}
 <div className={`px-6 py-3 flex justify-between items-center shrink-0 ${statusBg}`}>
   <div className="flex-1">
     <p className="text-white/75 text-[11px] font-semibold tracking-wide">{statusLabel}</p>
@@ -235,10 +236,10 @@ const confirmResubmit = () => {
     ) : (
       <p className="text-white font-black text-[15px] tracking-tight">
         {order.timestamp?.seconds
-          ? new Date(order.timestamp.seconds*1000).toLocaleDateString('th-TH',{day:'numeric',month:'long',year:'numeric'})
+          ? new Date(order.timestamp.seconds * 1000).toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' })
           : '-'}
         {order.timestamp?.seconds
-          ? '  ' + new Date(order.timestamp.seconds*1000).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'}) + ' น.'
+          ? '  ' + new Date(order.timestamp.seconds * 1000).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.'
           : ''}
       </p>
     )}
@@ -252,67 +253,55 @@ const confirmResubmit = () => {
         {isEditingInfo ? 'เสร็จสิ้น' : 'แก้ไขหัวข้อ'}
       </button>
     )}
-<button onClick={() => {
-  const newTimestamp = headerForm.dateStr 
-    ? { seconds: Math.floor(new Date(headerForm.dateStr).getTime() / 1000) } 
-    : order.timestamp;
-
-  onApprove({ 
-    ...order, 
-    requesterName: headerForm.requesterName,
-    projectName: headerForm.projectName,
-    timestamp: newTimestamp,
-    items: dispatchItems || order.items, 
-    _editedItems: dispatchItems, 
-    dispatchNote 
-  });
-}}
+    
+    {/* ปุ่มปิด Modal */}
+    <button onClick={onClose} className="p-2 bg-white/20 hover:bg-white/30 rounded-full text-white transition-all">
+      <X size={18} />
+    </button>
   </div>
 </div>
 
-        <div className="flex-1 overflow-y-auto custom-scrollbar">
-          <div className="p-5 space-y-4">
+<div className="flex-1 overflow-y-auto custom-scrollbar">
+  <div className="p-5 space-y-4">
 
-            {/* Requester info */}
- <div className="flex gap-3 p-3.5 bg-slate-50 rounded-[14px]">
-  <div className="w-10 h-10 rounded-full bg-orange-100 text-[#f56522] flex items-center justify-center font-bold text-sm shrink-0">
-    {(headerForm.requesterName || 'U').substring(0, 2).toUpperCase()}
-  </div>
-  <div className="flex-1 min-w-0 space-y-1.5">
-    {isEditingInfo ? (
-      <>
-        <div>
-          <label className="text-[10px] text-slate-400 font-bold uppercase">ชื่อผู้เบิก</label>
-          <input
-            type="text"
-            value={headerForm.requesterName}
-            onChange={(e) => setHeaderForm({ ...headerForm, requesterName: e.target.value })}
-            className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-[13px] font-bold text-slate-800 outline-none focus:border-[#f56522]"
-          />
-        </div>
-        <div>
-          <label className="text-[10px] text-slate-400 font-bold uppercase">ชื่อโครงการ/รายละเอียด</label>
-          <input
-            type="text"
-            value={headerForm.projectName}
-            onChange={(e) => setHeaderForm({ ...headerForm, projectName: e.target.value })}
-            placeholder="ระบุชื่อโครงการ..."
-            className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-[12px] font-semibold text-[#f56522] outline-none focus:border-[#f56522]"
-          />
-        </div>
-      </>
-    ) : (
-      <>
-        <p className="text-[14px] font-bold text-slate-800 truncate">{headerForm.requesterName || '-'}</p>
-        <p className="text-[12px] text-slate-500">{departments[order.dept]?.name || order.dept}</p>
-        {headerForm.projectName && <p className="text-[11px] font-semibold text-[#f56522] mt-0.5 flex items-center gap-1">📋 {headerForm.projectName}</p>}
-      </>
-    )}
-    {order.orderedByAdmin && <p className="text-[10px] text-slate-500 font-semibold mt-0.5">เบิกแทนโดย {order.orderedByAdmin}</p>}
-    ...
-  </div>
-</div>
-
+    {/* Requester info */}
+    <div className="flex gap-3 p-3.5 bg-slate-50 rounded-[14px]">
+      <div className="w-10 h-10 rounded-full bg-orange-100 text-[#f56522] flex items-center justify-center font-bold text-sm shrink-0">
+        {(headerForm.requesterName || 'U').substring(0, 2).toUpperCase()}
+      </div>
+      <div className="flex-1 min-w-0 space-y-1.5">
+        {isEditingInfo ? (
+          <>
+            <div>
+              <label className="text-[10px] text-slate-400 font-bold uppercase">ชื่อผู้เบิก</label>
+              <input
+                type="text"
+                value={headerForm.requesterName}
+                onChange={(e) => setHeaderForm({ ...headerForm, requesterName: e.target.value })}
+                className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-[13px] font-bold text-slate-800 outline-none focus:border-[#f56522]"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 font-bold uppercase">ชื่อโครงการ/รายละเอียด</label>
+              <input
+                type="text"
+                value={headerForm.projectName}
+                onChange={(e) => setHeaderForm({ ...headerForm, projectName: e.target.value })}
+                placeholder="ระบุชื่อโครงการ..."
+                className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-[12px] font-semibold text-[#f56522] outline-none focus:border-[#f56522]"
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-[14px] font-bold text-slate-800 truncate">{headerForm.requesterName || '-'}</p>
+            <p className="text-[12px] text-slate-500">{departments[order.dept]?.name || order.dept}</p>
+            {headerForm.projectName && <p className="text-[11px] font-semibold text-[#f56522] mt-0.5 flex items-center gap-1">📋 {headerForm.projectName}</p>}
+          </>
+        )}
+        {order.orderedByAdmin && <p className="text-[10px] text-slate-500 font-semibold mt-0.5">เบิกแทนโดย {order.orderedByAdmin}</p>}
+      </div>
+    </div>
             {/* Items */}
             <div>
               <div className="flex justify-between items-center mb-2.5">
@@ -530,6 +519,13 @@ const confirmResubmit = () => {
             <button onClick={startUserEdit}
               className="w-full py-3.5 rounded-[14px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
               <RefreshCw size={17} /> {lang === 'th' ? 'แก้ไขและส่งใหม่' : 'Edit & Resubmit'}
+            </button>
+          )}
+          {/* Admin: ลบใบเบิกถาวร — ทุกสถานะรวม DISPATCHED · คืนสต๊อกอัตโนมัติ */}
+          {isAdmin && onDelete && (
+            <button onClick={() => onDelete(order)}
+              className="w-full py-3 rounded-[14px] font-bold text-slate-400 bg-white hover:bg-rose-50 hover:text-rose-500 border border-slate-200 hover:border-rose-200 text-[12px] transition-all flex items-center justify-center gap-2">
+              <XCircle size={15} /> {lang === 'th' ? 'ลบใบเบิกถาวร (คืนสต๊อก)' : 'Delete permanently (return stock)'}
             </button>
           )}
         </div>
@@ -1542,3 +1538,84 @@ export const EditSaleModal = ({ show, sale, onClose, onSave, processing, lang })
     </div>
   );
 };
+
+{/* Header */}
+<div className={`px-6 py-3 flex justify-between items-center shrink-0 ${statusBg}`}>
+  <div className="flex-1">
+    <p className="text-white/75 text-[11px] font-semibold tracking-wide">{statusLabel}</p>
+    {isEditingInfo ? (
+      <input
+        type="datetime-local"
+        value={headerForm.dateStr}
+        onChange={(e) => setHeaderForm({ ...headerForm, dateStr: e.target.value })}
+        className="mt-1 px-2 py-1 rounded bg-white/20 text-white font-bold text-[13px] outline-none border border-white/40 focus:bg-white/30"
+      />
+    ) : (
+      <p className="text-white font-black text-[15px] tracking-tight">
+        {order.timestamp?.seconds
+          ? new Date(order.timestamp.seconds * 1000).toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' })
+          : '-'}
+        {order.timestamp?.seconds
+          ? '  ' + new Date(order.timestamp.seconds * 1000).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.'
+          : ''}
+      </p>
+    )}
+  </div>
+  <div className="flex items-center gap-2">
+    {!isReadOnly && (
+      <button
+        onClick={() => setIsEditingInfo(!isEditingInfo)}
+        className="px-2.5 py-1 bg-white/20 hover:bg-white/30 rounded-lg text-white text-[12px] font-bold transition-all flex items-center gap-1"
+      >
+        {isEditingInfo ? 'เสร็จสิ้น' : 'แก้ไขหัวข้อ'}
+      </button>
+    )}
+    
+    {/* ปุ่มปิด Modal */}
+    <button onClick={onClose} className="p-2 bg-white/20 hover:bg-white/30 rounded-full text-white transition-all">
+      <X size={18} />
+    </button>
+  </div>
+</div>
+
+<div className="flex-1 overflow-y-auto custom-scrollbar">
+  <div className="p-5 space-y-4">
+
+    {/* Requester info */}
+    <div className="flex gap-3 p-3.5 bg-slate-50 rounded-[14px]">
+      <div className="w-10 h-10 rounded-full bg-orange-100 text-[#f56522] flex items-center justify-center font-bold text-sm shrink-0">
+        {(headerForm.requesterName || 'U').substring(0, 2).toUpperCase()}
+      </div>
+      <div className="flex-1 min-w-0 space-y-1.5">
+        {isEditingInfo ? (
+          <>
+            <div>
+              <label className="text-[10px] text-slate-400 font-bold uppercase">ชื่อผู้เบิก</label>
+              <input
+                type="text"
+                value={headerForm.requesterName}
+                onChange={(e) => setHeaderForm({ ...headerForm, requesterName: e.target.value })}
+                className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-[13px] font-bold text-slate-800 outline-none focus:border-[#f56522]"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 font-bold uppercase">ชื่อโครงการ/รายละเอียด</label>
+              <input
+                type="text"
+                value={headerForm.projectName}
+                onChange={(e) => setHeaderForm({ ...headerForm, projectName: e.target.value })}
+                placeholder="ระบุชื่อโครงการ..."
+                className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-[12px] font-semibold text-[#f56522] outline-none focus:border-[#f56522]"
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-[14px] font-bold text-slate-800 truncate">{headerForm.requesterName || '-'}</p>
+            <p className="text-[12px] text-slate-500">{departments[order.dept]?.name || order.dept}</p>
+            {headerForm.projectName && <p className="text-[11px] font-semibold text-[#f56522] mt-0.5 flex items-center gap-1">📋 {headerForm.projectName}</p>}
+          </>
+        )}
+        {order.orderedByAdmin && <p className="text-[10px] text-slate-500 font-semibold mt-0.5">เบิกแทนโดย {order.orderedByAdmin}</p>}
+      </div>
+    </div>
