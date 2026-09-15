@@ -623,6 +623,116 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 };
 
 // ============================================
+// InventoryOverview — สินค้าคงคลังบนหน้าแรก Admin (การ์ดเต็มความกว้าง + ตัวกรองสถานะ)
+// ============================================
+const LOW_STOCK_THRESHOLD = 10;
+
+const stockStatus = (p) => {
+  if (p.active === false) return 'hidden';
+  if ((p.stock || 0) === 0) return 'empty';
+  if (p.stock < LOW_STOCK_THRESHOLD) return 'low';
+  return 'ok';
+};
+
+const STOCK_STATUS_STYLE = {
+  ok:     { label: 'พร้อมเบิก', num: 'text-emerald-600', pill: 'bg-emerald-50 text-emerald-600', bar: 'bg-emerald-500' },
+  low:    { label: 'ใกล้หมด',  num: 'text-amber-600',   pill: 'bg-amber-50 text-amber-600',     bar: 'bg-amber-500' },
+  empty:  { label: 'หมด',      num: 'text-rose-500',    pill: 'bg-rose-50 text-rose-500',       bar: 'bg-rose-500' },
+  hidden: { label: 'ปิดเบิก',   num: 'text-slate-400',   pill: 'bg-slate-100 text-slate-500',    bar: 'bg-slate-400' },
+};
+
+const InventoryOverview = ({ products, onViewAll }) => {
+  const [filter, setFilter] = React.useState('all');
+  const [search, setSearch] = React.useState('');
+
+  const counts = React.useMemo(() => {
+    const c = { all: products.length, ok: 0, low: 0, empty: 0, hidden: 0 };
+    products.forEach(p => { c[stockStatus(p)] += 1; });
+    return c;
+  }, [products]);
+
+  // เรียงของเหลือเยอะสุดขึ้นก่อน (เท่ากันเรียงตามชื่อ)
+  const list = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products
+      .filter(p => filter === 'all' || stockStatus(p) === filter)
+      .filter(p => !q || (p.name || '').toLowerCase().includes(q) || (p.code || '').toLowerCase().includes(q))
+      .sort((a, b) => (b.stock || 0) - (a.stock || 0) || (a.name || '').localeCompare(b.name || '', 'th'));
+  }, [products, filter, search]);
+
+  const chips = [
+    { id: 'all', label: 'ทั้งหมด' },
+    { id: 'ok', label: STOCK_STATUS_STYLE.ok.label },
+    { id: 'low', label: `${STOCK_STATUS_STYLE.low.label} (<${LOW_STOCK_THRESHOLD})` },
+    { id: 'empty', label: STOCK_STATUS_STYLE.empty.label },
+    { id: 'hidden', label: STOCK_STATUS_STYLE.hidden.label },
+  ];
+
+  return (
+    <div className="bg-white border border-slate-100 rounded-[22px] p-4 sm:p-6 shadow-sm">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">📦 สินค้าคงคลัง</p>
+          <p className="text-[13px] font-bold text-slate-700 mt-0.5">
+            {counts.all} รายการ
+            {counts.low > 0 && <span className="text-amber-600"> · ใกล้หมด {counts.low}</span>}
+            {counts.empty > 0 && <span className="text-rose-500"> · หมด {counts.empty}</span>}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-56">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="ค้นหาสินค้า"
+              className="w-full bg-slate-50 border border-slate-200 rounded-[12px] pl-8 pr-3 py-2 text-[12px] font-semibold outline-none focus:border-[#f56522]" />
+          </div>
+          <button onClick={onViewAll} className="shrink-0 text-[11px] font-bold text-[#f56522] hover:underline">ดูทั้งหมด →</button>
+        </div>
+      </div>
+
+      {/* Status filters */}
+      <div className="flex flex-wrap gap-2 mb-4">
+        {chips.map(c => (
+          <button key={c.id} onClick={() => setFilter(c.id)}
+            className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition-all ${filter === c.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'}`}>
+            {c.label} <span className={filter === c.id ? 'text-white/60' : 'text-slate-400'}>{counts[c.id]}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Cards */}
+      {list.length === 0 ? (
+        <p className="text-[12px] text-slate-300 text-center py-10">ไม่มีสินค้า</p>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3">
+          {list.map(p => {
+            const st = stockStatus(p);
+            const style = STOCK_STATUS_STYLE[st];
+            const img = productImage(p);
+            const dim = st === 'hidden' || st === 'empty';
+            return (
+              <div key={p.id} className={`flex items-center gap-3 p-3 rounded-[16px] border ${st === 'low' ? 'border-amber-200 bg-amber-50/30' : st === 'empty' ? 'border-rose-100 bg-rose-50/30' : 'border-slate-100 bg-white'}`}>
+                <div className={`w-14 h-14 rounded-[12px] overflow-hidden shrink-0 bg-slate-50 border border-slate-100 flex items-center justify-center ${dim ? 'opacity-50' : ''}`}>
+                  {img ? <img src={img} alt={p.name} className="w-full h-full object-cover" /> : <Package size={20} className="text-slate-300" />}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className={`text-[13px] font-bold leading-snug line-clamp-2 ${dim ? 'text-slate-400' : 'text-slate-800'}`} title={p.name}>{p.name}</p>
+                  <span className={`inline-block mt-1 text-[10px] font-black px-2 py-0.5 rounded-full ${style.pill}`}>{style.label}</span>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className={`text-[22px] font-black font-mono leading-none ${style.num}`}>{(p.stock || 0).toLocaleString()}</p>
+                  <p className="text-[11px] font-semibold text-slate-400 mt-1">{p.unit}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ============================================
 // AdminDashboard
 // ============================================
 export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey, deptSpentThisMonth, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport, db, APP_ID, firestoreDoc, onSnapshot, procurementSettings, budgetHistory }) => {
@@ -988,39 +1098,11 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
             </div>
           </div>
 
-          {/* สินค้าคงคลัง — รายชื่อ + จำนวน */}
-          <div className="bg-white border border-slate-100 rounded-[22px] p-5 shadow-sm">
-            <div className="flex justify-between items-center mb-3">
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">📦 สินค้าคงคลัง</p>
-              <button onClick={()=>goTo('inventory')} className="text-[10px] font-bold text-[#f56522] hover:underline">ดูทั้งหมด →</button>
-            </div>
-            {/* เรียงของเหลือเยอะสุดขึ้นบน */}
-            <div className="divide-y divide-slate-50">
-              {products.length===0
-                ? <p className="text-[11px] text-slate-300 text-center py-4">ไม่มีสินค้า</p>
-                : [...products].sort((a,b)=>(b.stock||0)-(a.stock||0)).map(p=>{
-                  const hidden=p.active===false;
-                  const empty=p.stock===0; const low=!empty&&p.stock<10;
-                  const col=hidden?'#94a3b8':empty?'#ef4444':low?'#f59e0b':'#10b981';
-                  const img=productImage(p);
-                  return (
-                    <div key={p.id} className="flex items-center gap-2.5 py-2">
-                      <div className={`w-8 h-8 rounded-[8px] overflow-hidden shrink-0 bg-slate-50 border border-slate-100 flex items-center justify-center ${hidden||empty?'opacity-50':''}`}>
-                        {img ? <img src={img} alt={p.name} className="w-full h-full object-cover"/> : <Package size={13} className="text-slate-300"/>}
-                      </div>
-                      <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{background:col}}/>
-                      <p className={`flex-1 min-w-0 truncate text-[12px] font-semibold ${hidden?'text-slate-400':empty?'text-slate-400 line-through':'text-slate-700'}`}>{p.name}</p>
-                      {hidden && <span className="text-[8px] font-black text-white bg-slate-400 px-1.5 py-0.5 rounded-full shrink-0">ปิดเบิก</span>}
-                      <p className="text-[13px] font-black font-mono shrink-0 text-right min-w-[70px]" style={{color:col}}>
-                        {empty?'หมด':`${(p.stock||0).toLocaleString()} ${p.unit}`}
-                      </p>
-                    </div>
-                  );
-              })}
-            </div>
-          </div>
         </div>
       </div>
+
+      {/* ── สินค้าคงคลัง — เต็มความกว้าง ── */}
+      <InventoryOverview products={products} onViewAll={() => goTo('inventory')} />
 
       {/* Section: ข้อมูลรายแผนก */}
       <div className="border-t-2 border-slate-100 pt-4">
