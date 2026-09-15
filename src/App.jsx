@@ -226,6 +226,17 @@ const App = () => {
     return () => unsub();
   }, [db, fbFunctions]);
 
+  // โหลดแผนกแยกสำหรับ onboarding (useAppData โหลดหลังมี userData แล้วเท่านั้น)
+  const [onboardingDepts, setOnboardingDepts] = React.useState({});
+  useEffect(() => {
+    if (!db || !onboardingUser || !fbFunctions?.onSnapshot) return;
+    const colRef = collection(db, 'artifacts', APP_ID, 'public', 'data', 'departments');
+    const unsub = fbFunctions.onSnapshot(colRef, snap => {
+      const data = {}; snap.docs.forEach(d => { data[d.id] = d.data(); }); setOnboardingDepts(data);
+    });
+    return () => unsub();
+  }, [db, fbFunctions, onboardingUser]);
+
   // ============================================
   // Auth effects
   // ============================================
@@ -432,34 +443,54 @@ const App = () => {
     finally { setProcessing(false); }
   };
 
-  const handleCompleteOnboarding = async ({ existingUser }) => {    setProcessing(true);
+  const handleCompleteOnboarding = async ({ existingUser }) => {
+    if (!existingUser || !onboardingUser) return;
+    setProcessing(true);
     try {
-      if (existingUser) {
-        // existingUser คือ preset_xxx ที่ Admin เพิ่มไว้
-        // UPDATE document เดิม (preset_xxx) ผูก uid Gmail เข้าไปแทนสร้างใหม่
-        const presetDocId = existingUser.docId || existingUser.id || existingUser.uid;
-        const profile = {
-          ...existingUser,
-          uid: onboardingUser.uid,
-          email: onboardingUser.email,
-          updatedAt: serverTimestamp()
-        };
-        // update preset document เดิม
-        await setDoc(
-          firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', presetDocId),
-          profile,
-          { merge: true }
-        );
-        // ถ้ามี document uid จริงค้างอยู่ให้ลบทิ้ง
-        if (presetDocId !== onboardingUser.uid) {
-          try { await deleteDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', onboardingUser.uid)); } catch (_) {}
-        }
-        setUserData(profile);
-      } 
+      const usersPath = ['artifacts', APP_ID, 'public', 'data', 'users'];
+      const presetDocId = existingUser.id;
+      const presetRef = firestoreDoc(db, ...usersPath, presetDocId);
+
+      // เช็คซ้ำก่อนบันทึก กันกรณีมีคนอื่นเลือกชื่อนี้ไปก่อนหน้าไม่กี่วินาที
+      const presetSnap = await getDoc(presetRef);
+      if (!presetSnap.exists() || presetSnap.data().email) {
+        showToast('ชื่อนี้ถูกจับคู่กับบัญชีอื่นแล้ว กรุณาเลือกใหม่หรือติดต่อผู้ดูแลระบบ', 'error');
+        return;
+      }
+
+      // บันทึกโปรไฟล์ไว้ที่ document id = uid ของ Google
+      // ครั้งหน้า login → onAuthStateChanged เจอ document นี้ทันที เข้าระบบได้เลยไม่ต้องผ่านหน้านี้อีก
+      const { isPreset: _isPreset, ...presetData } = presetSnap.data();
+      const profile = {
+        ...presetData,
+        uid: onboardingUser.uid,
+        email: onboardingUser.email,
+        linkedFromPreset: presetDocId,
+        updatedAt: serverTimestamp(),
+      };
+      await setDoc(firestoreDoc(db, ...usersPath, onboardingUser.uid), profile);
+      if (presetDocId !== onboardingUser.uid) {
+        await deleteDoc(presetRef).catch(() => {});
+
+        // ย้ายใบเบิกที่แอดมินเคยเบิกแทนชื่อนี้ (requesterId = preset id) มาผูกกับบัญชีจริง
+        try {
+          const { getDocs, query, where } = await import('firebase/firestore');
+          const reqCol = collection(db, 'artifacts', APP_ID, 'public', 'data', 'requests');
+          const reqSnap = await getDocs(query(reqCol, where('requesterId', '==', presetDocId)));
+          await Promise.all(reqSnap.docs.map(d => updateDoc(d.ref, { requesterId: onboardingUser.uid, requesterEmail: onboardingUser.email })));
+        } catch (err) { console.warn('Migrate preset requests failed:', err); }
+      }
+
+      setUserData(profile);
       setOnboardingUser(null);
       setActiveTab('dashboard');
+      showToast(`ยินดีต้อนรับ ${profile.name}`, 'success');
     } catch (err) { showToast(err.message, 'error'); }
     finally { setProcessing(false); }
+  };
+
+  const handleOnboardingSignOut = async () => {
+    try { await signOut(auth); } catch (err) { showToast(err.message, 'error'); }
   };
 
   const handleResetPassword = async (e) => {
@@ -1595,7 +1626,7 @@ const App = () => {
   // Loading / Auth screens
   // ============================================
   if (loading) return <LoadingScreen />;
-  if (onboardingUser) return <OnboardingScreen toasts={toasts} removeToast={removeToast} t={t} processing={processing} onSubmit={handleCompleteOnboarding} Toast={Toast}  allUsers={presetUsers} googleUser={onboardingUser} />;
+  if (onboardingUser) return <OnboardingScreen toasts={toasts} removeToast={removeToast} t={t} processing={processing} onSubmit={handleCompleteOnboarding} onSignOut={handleOnboardingSignOut} Toast={Toast} departments={onboardingDepts} allUsers={presetUsers} googleUser={onboardingUser} />;
   if (!user) return <AuthScreen toasts={toasts} removeToast={removeToast} t={t} processing={processing} onGoogleLogin={handleGoogleLogin} Toast={Toast} />;
   if (!userData) return <LoadingScreen />;
 

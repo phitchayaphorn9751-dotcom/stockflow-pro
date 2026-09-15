@@ -1,5 +1,5 @@
 import React from 'react';
-import { Package, Loader2, CheckCircle2, ChevronDown, User2 } from 'lucide-react';
+import { Package, Loader2, CheckCircle2, ChevronLeft, ChevronRight, User2, Building2, LogOut } from 'lucide-react';
 
 // ============================================
 // Loading Screen
@@ -11,105 +11,127 @@ export const LoadingScreen = () => (
 );
 
 // ============================================
-// Onboarding Screen — ดึงแผนก+คนจาก Firestore
+// Onboarding Screen — login Google ครั้งแรก
+// ขั้นที่ 1 เลือกแผนก → ขั้นที่ 2 เลือกชื่อตัวเอง (เฉพาะชื่อที่ยังไม่ถูกจับคู่กับอีเมล)
+// เมื่อยืนยันแล้วระบบผูก uid+email ไว้ ครั้งหน้า login จะเข้าระบบได้ทันที
 // ============================================
-export const OnboardingScreen = ({ toasts, removeToast, t, processing, onSubmit, Toast, departments, allUsers, googleUser }) => {
+export const OnboardingScreen = ({ toasts, removeToast, t, processing, onSubmit, onSignOut, Toast, departments, allUsers, googleUser }) => {
 
-  // หา preset ที่ตรงกับ email ของผู้ login โดยอัตโนมัติก่อน (คนที่เคย login มาแล้วครั้งหนึ่ง)
-  const autoMatched = React.useMemo(() => {
-    if (!allUsers || !googleUser?.email) return null;
-    return allUsers.find(u => u.email === googleUser.email);
-  }, [allUsers, googleUser]);
+  // ชื่อที่แอดมินเพิ่มไว้แต่ยังไม่มีอีเมลผูก
+  const unclaimedPresets = React.useMemo(
+    () => (allUsers || []).filter(u => u.isPreset && !u.email),
+    [allUsers]
+  );
 
-  // ถ้า auto-match ไม่เจอ (เช่น user ใหม่ที่แอดมินเพิ่งเพิ่มชื่อไว้แต่ยังไม่เคย login)
-  // ให้เลือกจาก preset ที่ "ยังไม่มี email ผูกไว้" เท่านั้น — แผนกของแต่ละชื่อถูกกำหนดโดยแอดมินไว้แล้ว
-  // ผู้ใช้เลือกได้แค่ "ชื่อของตัวเอง" ไม่ใช่เลือกแผนกเองอิสระ จึงไม่เปิดช่องโหว่เดิมกลับมา
-  const unclaimedPresets = React.useMemo(() => {
-    if (!allUsers) return [];
-    return allUsers.filter(u => u.isPreset && !u.email);
-  }, [allUsers]);
+  // แผนกที่ยังไม่ถูกลบ พร้อมจำนวนชื่อว่างในแผนกนั้น (แสดงเฉพาะแผนกที่มีชื่อว่าง)
+  const deptOptions = React.useMemo(() => {
+    const counts = {};
+    unclaimedPresets.forEach(u => { counts[u.dept] = (counts[u.dept] || 0) + 1; });
+    return Object.keys(counts)
+      .filter(id => !departments?.[id]?.deleted)
+      .map(id => ({ id, name: departments?.[id]?.name || id, count: counts[id] }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'th'));
+  }, [unclaimedPresets, departments]);
 
-  const [selectedPresetId, setSelectedPresetId] = React.useState('');
-  const manualMatched = unclaimedPresets.find(u => u.id === selectedPresetId || u.uid === selectedPresetId) || null;
+  const [selectedDept, setSelectedDept] = React.useState(null);
+  const [selectedId, setSelectedId] = React.useState(null);
 
-  const matchedUser = autoMatched || manualMatched;
+  const namesInDept = React.useMemo(
+    () => unclaimedPresets
+      .filter(u => u.dept === selectedDept)
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'th')),
+    [unclaimedPresets, selectedDept]
+  );
+  const selectedUser = namesInDept.find(u => u.id === selectedId) || null;
+
+  const goBack = () => { setSelectedDept(null); setSelectedId(null); };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    onSubmit({ existingUser: matchedUser });
+    if (selectedUser) onSubmit({ existingUser: selectedUser });
   };
 
+  const step = selectedDept ? 2 : 1;
+  const itemCls = (active) => `w-full text-left px-4 py-3.5 rounded-[14px] border transition-all flex items-center justify-between gap-3 ${
+    active ? 'bg-orange-50 border-[#f56522] ring-2 ring-[#f56522]/20' : 'bg-slate-50 border-slate-200 hover:border-slate-300 hover:bg-white'
+  }`;
+
   return (
-    <div className="h-screen w-full bg-[#fdfdfd] flex items-center justify-center p-4 antialiased leading-none font-sans overflow-hidden">
+    <div className="h-screen w-full bg-[#fdfdfd] flex items-center justify-center p-4 antialiased font-sans overflow-hidden">
       <Toast toasts={toasts} removeToast={removeToast} />
-      <div className="w-full max-w-[420px] bg-white border border-slate-100 rounded-[32px] p-8 shadow-2xl relative overflow-hidden">
+      <div className="w-full max-w-[420px] max-h-full flex flex-col bg-white border border-slate-100 rounded-[32px] p-8 shadow-2xl relative overflow-hidden">
         <div className="absolute top-0 left-0 w-full h-2 bg-[#f56522]"></div>
 
         {/* Header */}
-        <div className="flex flex-col items-center mb-6 mt-2">
-          <div className="w-14 h-14 bg-emerald-50 rounded-[16px] flex items-center justify-center text-emerald-500 mb-4 shadow-sm border border-emerald-100">
-            <CheckCircle2 size={28} />
+        <div className="flex flex-col items-center mb-5 mt-2 shrink-0">
+          <div className="w-14 h-14 bg-orange-50 rounded-[16px] flex items-center justify-center text-[#f56522] mb-4 shadow-sm border border-orange-100">
+            {step === 1 ? <Building2 size={26} /> : <User2 size={26} />}
           </div>
-          <h2 className="text-[18px] font-black text-slate-900 tracking-tighter uppercase mb-1 text-center">{t.welcomeTitle}</h2>
-          <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest text-center">{t.welcomeSub}</p>
+          <h2 className="text-[18px] font-black text-slate-900 tracking-tighter mb-1 text-center">
+            {step === 1 ? 'เลือกแผนกของคุณ' : 'เลือกชื่อของคุณ'}
+          </h2>
+          <p className="text-[11px] font-semibold text-slate-400 text-center leading-relaxed">
+            เข้าสู่ระบบด้วย <span className="text-slate-600">{googleUser?.email}</span><br/>
+            ขั้นตอนนี้ทำเพียงครั้งแรกครั้งเดียว
+          </p>
+          <div className="flex gap-1.5 mt-3">
+            <span className="h-1.5 w-8 rounded-full bg-[#f56522]" />
+            <span className={`h-1.5 w-8 rounded-full ${step === 2 ? 'bg-[#f56522]' : 'bg-slate-200'}`} />
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        {deptOptions.length === 0 ? (
+          <div className="bg-rose-50 border border-rose-100 rounded-[14px] p-4 text-center">
+            <p className="text-[12px] text-rose-500 font-semibold leading-relaxed">
+              ไม่พบรายชื่อที่รอลงทะเบียนในระบบ<br/>กรุณาติดต่อผู้ดูแลระบบเพื่อเพิ่มชื่อของคุณ
+            </p>
+          </div>
+        ) : step === 1 ? (
+          <div className="space-y-2 overflow-y-auto min-h-0 -mx-1 px-1">
+            {deptOptions.map(d => (
+              <button key={d.id} type="button" onClick={() => setSelectedDept(d.id)} className={itemCls(false)}>
+                <span className="text-[14px] font-bold text-slate-800">{d.name}</span>
+                <span className="flex items-center gap-2 text-[11px] font-semibold text-slate-400">
+                  {d.count} ชื่อ <ChevronRight size={16} />
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="flex flex-col min-h-0">
+            <button type="button" onClick={goBack}
+              className="self-start flex items-center gap-1 text-[12px] font-bold text-slate-500 hover:text-[#f56522] mb-3 shrink-0">
+              <ChevronLeft size={16} /> {departments?.[selectedDept]?.name || selectedDept}
+            </button>
 
+            <div className="space-y-2 overflow-y-auto min-h-0 -mx-1 px-1">
+              {namesInDept.length === 0 ? (
+                <p className="text-[12px] text-slate-400 text-center py-4">ไม่มีชื่อว่างในแผนกนี้แล้ว</p>
+              ) : namesInDept.map(u => (
+                <button key={u.id} type="button" onClick={() => setSelectedId(u.id)} className={itemCls(selectedId === u.id)}>
+                  <span className="text-[14px] font-bold text-slate-800">{u.name}</span>
+                  {selectedId === u.id && <CheckCircle2 size={18} className="text-[#f56522] shrink-0" />}
+                </button>
+              ))}
+            </div>
 
-          {/* กรณี auto-match เจอทันที (เคย login มาแล้วก่อนหน้า) */}
-          {autoMatched ? (
-            <div className="bg-emerald-50 border border-emerald-100 rounded-[14px] p-4 flex items-center gap-2">
-              <User2 size={16} className="text-emerald-500 shrink-0" />
-              <div>
-                <p className="text-[13px] font-bold text-emerald-700">
-                  {autoMatched.name || autoMatched.email}
-                </p>
-                <p className="text-[11px] text-emerald-600 flex items-center gap-1 mt-0.5">
-                  <CheckCircle2 size={11} /> ระบบจะเชื่อมบัญชีนี้กับข้อมูลของคุณ
-                </p>
-              </div>
-            </div>
-          ) : unclaimedPresets.length > 0 ? (
-            /* กรณี user ใหม่ — เลือกชื่อของตัวเองจากรายชื่อที่แอดมินเพิ่มไว้ (แผนกกำหนดไว้แล้ว แก้ไม่ได้) */
-            <div className="space-y-2">
-              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                {t.selectYourName || 'เลือกชื่อของคุณ'}
-              </label>
-              <div className="relative">
-                <select value={selectedPresetId} onChange={e => setSelectedPresetId(e.target.value)} required
-                  className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-bold text-slate-900 outline-none focus:ring-2 focus:ring-[#f56522]/30 focus:border-[#f56522] appearance-none cursor-pointer">
-                  <option value="" disabled>{t.selectYourName || '-- เลือกชื่อของคุณ --'}</option>
-                  {unclaimedPresets.map(u => (
-                    <option key={u.id || u.uid} value={u.id || u.uid}>
-                      {u.name} — {departments?.[u.dept]?.name || u.dept}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
-              </div>
-              {manualMatched && (
-                <p className="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center gap-1">
-                  <CheckCircle2 size={11} /> ระบบจะเชื่อมบัญชีนี้กับ "{manualMatched.name}"
-                </p>
-              )}
-              <p className="text-[10px] text-slate-400">
-                * ถ้าไม่เจอชื่อของคุณในรายการ กรุณาติดต่อผู้ดูแลระบบให้เพิ่มชื่อก่อน
-              </p>
-            </div>
-          ) : (
-            <div className="bg-rose-50 border border-rose-100 rounded-[14px] p-4 text-center">
-              <p className="text-[12px] text-rose-500 font-semibold">
-                ไม่พบข้อมูลของคุณในระบบ กรุณาติดต่อผู้ดูแลระบบเพื่อลงทะเบียน
-              </p>
-            </div>
-          )}
+            <p className="text-[10px] text-slate-400 mt-3 shrink-0">
+              * ถ้าไม่เจอชื่อของคุณ กรุณาติดต่อผู้ดูแลระบบให้เพิ่มชื่อก่อน
+            </p>
 
-          <button type="submit" disabled={processing || !matchedUser}
-            className="w-full bg-[#f56522] disabled:opacity-40 py-4 rounded-[16px] font-black text-white text-[13px] uppercase tracking-[0.15em] hover:bg-orange-600 active:scale-95 transition-all shadow-md flex justify-center items-center gap-2 mt-2">
-            {processing ? <Loader2 className="animate-spin w-4 h-4" /> : t.saveAndLogin}
+            <button type="submit" disabled={processing || !selectedUser}
+              className="shrink-0 w-full bg-[#f56522] disabled:opacity-40 py-4 rounded-[16px] font-black text-white text-[13px] tracking-[0.1em] hover:bg-orange-600 active:scale-95 transition-all shadow-md flex justify-center items-center gap-2 mt-4">
+              {processing ? <Loader2 className="animate-spin w-4 h-4" /> : (selectedUser ? `ยืนยัน ฉันคือ "${selectedUser.name}"` : t.saveAndLogin)}
+            </button>
+          </form>
+        )}
+
+        {onSignOut && (
+          <button type="button" onClick={onSignOut}
+            className="shrink-0 mt-4 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-400 hover:text-rose-500">
+            <LogOut size={12} /> ไม่ใช่บัญชีนี้? ออกจากระบบ
           </button>
-        </form>
+        )}
       </div>
     </div>
   );
