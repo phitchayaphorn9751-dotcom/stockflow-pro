@@ -90,8 +90,8 @@ export const useFirebase = () => {
 // useAppData — Firestore subscriptions
 // ============================================
 export const useAppData = (db, user, userData, fbFunctions) => {
-  // admin ทุกประเภทต้องใช้รายชื่อผู้ใช้ (เบิกแทน, ตั้งค่า, อีเมลแจ้งเตือน)
-  const canLoadUsers = isAnyAdmin(userData);
+  // admin ทุกประเภท + แผนก PR ต้องใช้รายชื่อผู้ใช้ (เบิกแทน, ตั้งค่า, อีเมลแจ้งเตือน)
+  const canLoadUsers = isAnyAdmin(userData) || userData?.dept === 'pr';
   const [products, setProducts] = useState([]);
   const [requests, setRequests] = useState([]);
   const [departments, setDepartments] = useState({});

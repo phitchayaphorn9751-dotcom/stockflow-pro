@@ -207,6 +207,8 @@ const App = () => {
   const perms = useMemo(() => getPermissions(userData), [userData]);
   const can = (perm) => perms.includes(perm);
   const canOrders = can('orders');
+  // หน้าเบิกพัสดุ: เบิกตัวเอง/เบิกแทน/ขาย — ได้ทั้งคนที่มีสิทธิ์จัดการใบเบิก และทุกคนในแผนก PR
+  const canPosModes = canOrders || userData?.dept === 'pr';
   const canInventory = can('inventory');
   const canReports = can('reports');
   const canSettings = can('settings');
@@ -1722,7 +1724,7 @@ const App = () => {
               <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} user={user} sales={sales} procurementPlan={procurementPlan} products={products} yearlyQuotas={yearlyQuotas} currentYearKey={currentYearKey} setRequestFilter={setRequestFilter} procurementSettings={procurementSettings} adminBatches={adminBatches} />
             )}
             {activeTab === 'catalog' && (
-              <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={canOrders} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} mode={requestMode} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} reqClosed={reqClosed} customSalePrices={customSalePrices} setCustomSalePrices={setCustomSalePrices} />
+              <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={canPosModes} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} mode={requestMode} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} reqClosed={reqClosed} customSalePrices={customSalePrices} setCustomSalePrices={setCustomSalePrices} />
             )}
             {(activeTab === 'requests' || activeTab === 'myrequests') && (
               <Requests requests={activeTab === 'myrequests' ? requests.filter(r => r.requesterId === user?.uid) : (canOrders ? requests : requests.filter(r => r.requesterId === user?.uid))} stats={activeTab === 'myrequests' ? myStats : stats} isAdmin={canOrders && activeTab === 'requests'} user={user} departments={departments} requestFilter={requestFilter} setRequestFilter={setRequestFilter} setViewOrderDetails={setViewOrderDetails} lang={lang} t={t} sales={sales} products={products} onEditSale={setEditSale} />
@@ -1806,7 +1808,7 @@ const App = () => {
         isProxy={!!proxyUser}
         proxyUser={proxyUser}
         isSale={requestMode === 'sale'}
-        isAdmin={canOrders}
+        isAdmin={canPosModes}
         customSalePrices={customSalePrices}
         onSubmit={handleSummarySubmit}
         allUsers={allUsers}
