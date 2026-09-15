@@ -254,7 +254,7 @@ const App = () => {
             const presetId = 'preset_' + currUser.email.replace(/[@.]/g, '_');
             const presetDoc = await getDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', presetId)).catch(() => null);
             const existingDoc = !snap.empty ? snap.docs[0] : (presetDoc?.exists() ? presetDoc : null);
-            if (existingDoc) {
+             if (existingDoc) {
               const existingData = existingDoc.data();
               const mergedProfile = { ...existingData, uid: currUser.uid, name: existingData.name || currUser.displayName || currUser.email.split('@')[0], email: currUser.email };
               await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', currUser.uid), mergedProfile);
@@ -264,14 +264,11 @@ const App = () => {
               }
               setUserData(mergedProfile); setActiveTab('dashboard'); setOnboardingUser(null);
             } else {
-              await signOut(auth);
-              setUser(null); setUserData(null); setOnboardingUser(null);
-              showToast(
-                lang === 'th'
-                  ? 'บัญชีนี้ยังไม่ได้ลงทะเบียนในระบบ กรุณาติดต่อผู้ดูแลระบบ'
-                  : 'This account is not registered. Please contact your administrator.',
-                'error'
-              );
+              // ไม่เจอ email ตรงกันเป๊ะ — อาจเป็น user ใหม่ที่แอดมินเพิ่งเพิ่มชื่อไว้ (preset ยังไม่มี email ผูก)
+              // พาไปหน้า Onboarding ให้เลือกชื่อตัวเองจาก preset ที่ยังว่างอยู่ก่อน แทนที่จะ sign out ทันที
+              // ความปลอดภัยยังอยู่: OnboardingScreen จะให้เลือกได้แค่ preset ที่แอดมินสร้างไว้ล่วงหน้าเท่านั้น
+              // ถ้าไม่มี preset เหลือให้เลือกเลย หน้านั้นจะแสดง error ให้ติดต่อแอดมินเอง
+              setOnboardingUser(currUser); setUserData(null);
             }
           }
         } catch (err) { console.error("Auth Load Error:", err); }
