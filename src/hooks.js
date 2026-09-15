@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { firebaseConfig, APP_ID } from './config';
+import { isAnyAdmin } from './permissions';
 
 // ============================================
 // useUI — Toast + Confirm
@@ -89,6 +90,8 @@ export const useFirebase = () => {
 // useAppData — Firestore subscriptions
 // ============================================
 export const useAppData = (db, user, userData, fbFunctions) => {
+  // admin ทุกประเภทต้องใช้รายชื่อผู้ใช้ (เบิกแทน, ตั้งค่า, อีเมลแจ้งเตือน)
+  const canLoadUsers = isAnyAdmin(userData);
   const [products, setProducts] = useState([]);
   const [requests, setRequests] = useState([]);
   const [departments, setDepartments] = useState({});
@@ -137,7 +140,7 @@ export const useAppData = (db, user, userData, fbFunctions) => {
     );
 
     let unsubUsers = () => {};
-    if (userData?.dept === 'pr') {
+    if (canLoadUsers) {
       unsubUsers = onSnapshot(
         collection(db, 'artifacts', APP_ID, 'public', 'data', 'users'),
         (s) => setAllUsers(s.docs.map(d => ({ id: d.id, ...d.data() })))
@@ -149,7 +152,7 @@ export const useAppData = (db, user, userData, fbFunctions) => {
       unsubYearlyQuotas(); unsubArchived(); unsubBudgetHistory(); unsubUsers(); unsubSales();
       unsubAdminBatches();
     };
-  }, [user, db, userData, fbFunctions]);
+  }, [user, db, canLoadUsers, fbFunctions]);
 
   return { products, requests, departments, allUsers, yearlyQuotas, archivedProducts, budgetHistory, sales, adminBatches };
 };

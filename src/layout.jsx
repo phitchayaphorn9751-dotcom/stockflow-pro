@@ -1,5 +1,6 @@
 import React from 'react';
 import { productImage } from './utils';
+import { roleLabel } from './permissions';
 import {
   LayoutDashboard, Package, ClipboardList, Wallet, History, ShoppingBag,
   Settings, ShoppingCart, LogOut, Globe, BookOpen, X, Minus, Plus, CheckCircle2,
@@ -9,8 +10,10 @@ import {
 // ============================================
 // Sidebar
 // ============================================
-export const Sidebar = ({ isAdmin, activeTab, setActiveTab, isSidebarOpen, setIsSidebarOpen, setIsCartOpen, userData, departments, auth, fbFunctions, t, lang }) => {
+export const Sidebar = ({ perms = [], activeTab, setActiveTab, isSidebarOpen, setIsSidebarOpen, setIsCartOpen, userData, departments, auth, fbFunctions, t, lang }) => {
   const nav = (tab) => { setActiveTab(tab); setIsSidebarOpen(false); if (setIsCartOpen) setIsCartOpen(false); };
+  const can = (perm) => perms.includes(perm);
+  const isAdmin = perms.length > 0;
 
   const btnClass = (tab) =>
     `w-full flex items-center gap-3 px-4 py-3.5 rounded-[14px] transition-all ${activeTab === tab
@@ -36,15 +39,19 @@ export const Sidebar = ({ isAdmin, activeTab, setActiveTab, isSidebarOpen, setIs
           {isAdmin ? (
             <>
               <p className="text-[8px] font-black text-slate-300 uppercase tracking-[0.2em] px-4 pt-2 pb-1">{t.adminSection}</p>
-              <button onClick={() => nav('dashboard')} className={btnClass('dashboard')}><LayoutDashboard size={18} /> {t.overview}</button>
-              <button onClick={() => nav('inventory')} className={btnClass('inventory')}><Package size={18} /> {t.manageInventory}</button>
-              <button onClick={() => nav('requests')} className={btnClass('requests')}><ClipboardList size={18} /> {t.approveOrders}</button>
-              <button onClick={() => nav('historyreport')} className={btnClass('historyreport')}><BookOpen size={18} /> {lang === 'th' ? 'รายงานประวัติ' : 'History Report'}</button>
-              <button onClick={() => { setActiveTab('settings'); setIsSidebarOpen(false); }} className={btnClass('settings')}><Settings size={18} /> {t.systemSettings}</button>
+              {can('reports') && <button onClick={() => nav('dashboard')} className={btnClass('dashboard')}><LayoutDashboard size={18} /> {t.overview}</button>}
+              {can('inventory') && <button onClick={() => nav('inventory')} className={btnClass('inventory')}><Package size={18} /> {t.manageInventory}</button>}
+              {can('orders') && <button onClick={() => nav('requests')} className={btnClass('requests')}><ClipboardList size={18} /> {t.approveOrders}</button>}
+              {can('reports') && <button onClick={() => nav('historyreport')} className={btnClass('historyreport')}><BookOpen size={18} /> {lang === 'th' ? 'รายงานประวัติ' : 'History Report'}</button>}
+              {can('settings') && <button onClick={() => nav('settings')} className={btnClass('settings')}><Settings size={18} /> {t.systemSettings}</button>}
               <p className="text-[8px] font-black text-slate-300 uppercase tracking-[0.2em] px-4 pt-4 pb-1">{t.mySection}</p>
-              <button onClick={() => nav('mybudget')} className={btnClass('mybudget')}><Wallet size={18} /> {lang === 'th' ? 'งบของฉัน' : 'My Budget'}</button>
+              {can('reports')
+                ? <button onClick={() => nav('mybudget')} className={btnClass('mybudget')}><Wallet size={18} /> {lang === 'th' ? 'งบของฉัน' : 'My Budget'}</button>
+                : <button onClick={() => nav('dashboard')} className={btnClass('dashboard')}><LayoutDashboard size={18} /> {t.overview}</button>}
               <button onClick={() => nav('catalog')} className={btnClass('catalog')}><ShoppingCart size={18} /> {t.posRequisition}</button>
-              <button onClick={() => nav('myrequests')} className={btnClass('myrequests')}><History size={18} /> {t.myHistory}</button>
+              {can('orders')
+                ? <button onClick={() => nav('myrequests')} className={btnClass('myrequests')}><History size={18} /> {t.myHistory}</button>
+                : <button onClick={() => nav('requests')} className={btnClass('requests')}><History size={18} /> {t.myHistory}</button>}
               <button onClick={() => nav('procurementplan')} className={btnClass('procurementplan')}><CalendarDays size={18} /> {lang === 'th' ? 'แผนการเบิก' : 'Annual Plan'}</button>
             </>
           ) : (
@@ -65,7 +72,7 @@ export const Sidebar = ({ isAdmin, activeTab, setActiveTab, isSidebarOpen, setIs
             <div className="overflow-hidden leading-tight flex-1">
               <p className="text-[12px] font-bold truncate text-slate-800">{userData.name}</p>
               <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                {departments[userData.dept]?.name || userData.dept}{isAdmin && ' · Admin'}
+                {departments[userData.dept]?.name || userData.dept}{isAdmin && ` · ${roleLabel(userData, lang)}`}
               </p>
             </div>
           </div>
@@ -116,7 +123,9 @@ export const Header = ({ title, lang, setLang, activeTab, isCartOpen, setIsCartO
 // ============================================
 // Mobile Bottom Nav
 // ============================================
-export const MobileBottomNav = ({ isAdmin, activeTab, setActiveTab, setIsSidebarOpen, setIsCartOpen, stats, lang }) => (
+export const MobileBottomNav = ({ perms = [], activeTab, setActiveTab, setIsSidebarOpen, setIsCartOpen, stats, lang }) => {
+  const isAdmin = perms.includes('orders') || perms.includes('inventory');
+  return (
   <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-100 z-30 flex items-center justify-around px-2 py-2 shadow-lg">
     {isAdmin ? (
       <>
@@ -124,16 +133,18 @@ export const MobileBottomNav = ({ isAdmin, activeTab, setActiveTab, setIsSidebar
           <LayoutDashboard size={20} /><span className="text-[9px] font-semibold">{lang === 'th' ? 'หน้าแรก' : 'Home'}</span>
         </button>
         <button onClick={() => { setActiveTab('requests'); setIsSidebarOpen(false); setIsCartOpen(false); }} className={`flex flex-col items-center gap-0.5 px-3 py-2 rounded-[12px] transition-all relative ${activeTab === 'requests' ? 'text-[#f56522]' : 'text-slate-400'}`}>
-          <ClipboardList size={20} />
-          {stats.pending > 0 && <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-[#f56522] rounded-full text-[8px] font-bold text-white flex items-center justify-center">{stats.pending}</span>}
-          <span className="text-[9px] font-semibold">{lang === 'th' ? 'ใบเบิก' : 'Orders'}</span>
+          {perms.includes('orders') ? <ClipboardList size={20} /> : <History size={20} />}
+          {perms.includes('orders') && stats.pending > 0 && <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-[#f56522] rounded-full text-[8px] font-bold text-white flex items-center justify-center">{stats.pending}</span>}
+          <span className="text-[9px] font-semibold">{perms.includes('orders') ? (lang === 'th' ? 'ใบเบิก' : 'Orders') : (lang === 'th' ? 'ประวัติ' : 'History')}</span>
         </button>
         <button onClick={() => { setActiveTab('catalog'); setIsSidebarOpen(false); setIsCartOpen(false); }} className={`flex flex-col items-center gap-0.5 px-3 py-2 rounded-[12px] transition-all ${activeTab === 'catalog' ? 'text-[#f56522]' : 'text-slate-400'}`}>
           <ShoppingCart size={20} /><span className="text-[9px] font-semibold">{lang === 'th' ? 'เบิก' : 'POS'}</span>
         </button>
+        {perms.includes('inventory') && (
         <button onClick={() => { setActiveTab('inventory'); setIsSidebarOpen(false); setIsCartOpen(false); }} className={`flex flex-col items-center gap-0.5 px-3 py-2 rounded-[12px] transition-all ${activeTab === 'inventory' ? 'text-[#f56522]' : 'text-slate-400'}`}>
           <Package size={20} /><span className="text-[9px] font-semibold">{lang === 'th' ? 'คลัง' : 'Stock'}</span>
         </button>
+        )}
         <button onClick={() => setIsSidebarOpen(true)} className="flex flex-col items-center gap-0.5 px-3 py-2 rounded-[12px] text-slate-400">
           <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
           <span className="text-[9px] font-semibold">{lang === 'th' ? 'เพิ่มเติม' : 'More'}</span>
@@ -157,7 +168,8 @@ export const MobileBottomNav = ({ isAdmin, activeTab, setActiveTab, setIsSidebar
       </>
     )}
   </nav>
-);
+  );
+};
 
 // ============================================
 // Cart Sidebar

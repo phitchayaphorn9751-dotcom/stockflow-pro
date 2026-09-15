@@ -6,6 +6,7 @@ import {
   RotateCcw, Pin, AlertCircle, Check
 } from 'lucide-react';
 import { sumRequests, getFiscalStartMonth } from './utils';
+import { isAnyAdmin, roleLabel, ROLES } from './permissions';
 
 // สถานะ phase ณ วันนี้: ดู override ก่อน ถ้าไม่มีดูวันที่ (true=เปิด)
 const isPhaseOpen = (phaseObj) => {
@@ -1421,6 +1422,9 @@ const SettingsPage = ({
                               {u.uid === user?.uid && (
                                 <span className="text-[9px] text-[#f56522] bg-orange-50 px-1.5 py-0.5 rounded-md font-black">{t.youBadge}</span>
                               )}
+                              {isAnyAdmin(u) && (
+                                <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-black ${u.role === ROLES.SUPER ? 'bg-slate-900 text-white' : 'bg-blue-50 text-blue-600'}`}>{roleLabel(u, lang)}</span>
+                              )}
                             </p>
                             {u.email && <p className="text-[10px] text-slate-400 font-mono">{u.email}</p>}
                           </div>
@@ -1478,7 +1482,7 @@ const SettingsPage = ({
                       <div>
                         <div className="flex items-center gap-2">
                           <p className="font-bold text-[14px] text-slate-800">{d.name}</p>
-                          {isAdminDept && <span className="text-[10px] bg-orange-100 text-[#f56522] px-2 py-0.5 rounded-full font-bold">Admin</span>}
+                          
                         </div>
                         <p className="text-[11px] text-slate-400">ID: {id} · {userCount} {lang === 'th' ? 'คน' : 'users'}</p>
                       </div>

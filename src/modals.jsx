@@ -5,6 +5,7 @@ import {
   Pencil, Minus, Plus, Truck, Search, ChevronDown, RefreshCw, PlusCircle
 } from 'lucide-react';
 import { compressImageFile, dataUrlKB, itemImage, productImage } from './utils';
+import { PERMISSIONS, ROLES } from './permissions';
 
 const CATEGORIES = [
   { id: 'training', th: 'อบรม',     en: 'Training' },
@@ -869,16 +870,23 @@ export const CartSummaryModal = ({
 // ============================================
 // Edit User Modal (งาน 4) — admin แก้ชื่อ/แผนก
 // ============================================
-export const EditUserModal = ({ show, editUser, departments, allUsers, onClose, onSave, processing, lang }) => {
+export const EditUserModal = ({ show, editUser, departments, allUsers, onClose, onSave, processing, lang, canManageRoles, currentUid }) => {
   const [dept, setDept] = React.useState('');
   const [selectedUid, setSelectedUid] = React.useState('');
+  const [role, setRole] = React.useState(ROLES.USER);
+  const [permissions, setPermissions] = React.useState([]);
 
   React.useEffect(() => {
     if (editUser) {
       setDept(editUser.dept || '');
       setSelectedUid('');
+      setRole(editUser.role || ROLES.USER);
+      setPermissions(editUser.permissions || []);
     }
   }, [editUser]);
+
+  const togglePermission = (id) =>
+    setPermissions(prev => prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]);
 
   if (!show || !editUser) return null;
 
@@ -894,6 +902,7 @@ export const EditUserModal = ({ show, editUser, departments, allUsers, onClose, 
       dept,
       targetUserId: selectedUid || null,
       uid: editUser.uid, // ส่ง uid จริงไปด้วย เผื่อ id ไม่ตรง
+      ...(canManageRoles ? { role, permissions } : {}),
     });
   };
 
@@ -925,7 +934,7 @@ export const EditUserModal = ({ show, editUser, departments, allUsers, onClose, 
               className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3 text-[14px] font-bold outline-none focus:border-[#f56522] transition-all cursor-pointer appearance-none">
               <option value="">-- {lang === 'th' ? 'เลือกแผนก' : 'Select Dept'} --</option>
               {Object.entries(departments || {}).map(([id, d]) => (
-                <option key={id} value={id}>{d.name}{id === 'pr' ? ' (Admin)' : ''}</option>
+                <option key={id} value={id}>{d.name}</option>
               ))}
             </select>
           </div>
@@ -950,6 +959,51 @@ export const EditUserModal = ({ show, editUser, departments, allUsers, onClose, 
                     <option key={u.id} value={u.id}>{u.name} {u.email ? `(${u.email})` : '(ยังไม่ login)'}</option>
                   ))}
                 </select>
+              )}
+            </div>
+          )}
+
+          {/* สิทธิ์การใช้งาน — เฉพาะ Super Admin */}
+          {canManageRoles && (
+            <div className="space-y-2">
+              <label className="block text-[12px] font-semibold text-slate-500">
+                {lang === 'th' ? '3. สิทธิ์การใช้งาน' : '3. Access role'}
+              </label>
+              <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-[14px] border border-slate-200">
+                {[
+                  { id: ROLES.USER, label: lang === 'th' ? 'ผู้ใช้' : 'User' },
+                  { id: ROLES.ADMIN, label: 'Admin' },
+                  { id: ROLES.SUPER, label: 'Super Admin' },
+                ].map(r => (
+                  <button key={r.id} type="button" onClick={() => setRole(r.id)}
+                    className={`py-2 rounded-[11px] text-[12px] font-black transition-all ${role === r.id ? 'bg-white text-slate-800 shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-700'}`}>
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+
+              {role === ROLES.ADMIN && (
+                <div className="space-y-1.5 pt-1">
+                  {PERMISSIONS.map(p => (
+                    <label key={p.id} className={`flex items-start gap-3 px-3 py-2.5 rounded-[12px] border cursor-pointer transition-all ${permissions.includes(p.id) ? 'bg-orange-50 border-orange-200' : 'bg-slate-50 border-slate-100 hover:border-slate-200'}`}>
+                      <input type="checkbox" checked={permissions.includes(p.id)} onChange={() => togglePermission(p.id)}
+                        className="mt-0.5 w-4 h-4 accent-[#f56522] shrink-0" />
+                      <span>
+                        <span className="block text-[13px] font-bold text-slate-800">{lang === 'th' ? p.th : p.en}</span>
+                        <span className="block text-[11px] text-slate-400 mt-0.5">{lang === 'th' ? p.descTh : p.descEn}</span>
+                      </span>
+                    </label>
+                  ))}
+                  {permissions.length === 0 && (
+                    <p className="text-[11px] text-amber-600 font-semibold">{lang === 'th' ? 'ยังไม่ได้เลือกสิทธิ์ — จะใช้งานได้เหมือนผู้ใช้ทั่วไป' : 'No permissions selected — acts as a normal user'}</p>
+                  )}
+                </div>
+              )}
+              {role === ROLES.SUPER && (
+                <p className="text-[11px] text-slate-400">{lang === 'th' ? 'ทำได้ทุกอย่าง รวมถึงกำหนดสิทธิ์ให้ผู้อื่น' : 'Full access, including managing roles'}</p>
+              )}
+              {editUser.uid === currentUid && (editUser.role === ROLES.SUPER) && role !== ROLES.SUPER && (
+                <p className="text-[11px] text-rose-500 font-semibold">{lang === 'th' ? 'คุณกำลังลดสิทธิ์ของตัวเอง' : 'You are lowering your own access'}</p>
               )}
             </div>
           )}
@@ -1366,7 +1420,7 @@ export const CreateUserModal = ({ show, onClose, onSave, processing, t, departme
             <select name="dept" required className="w-full bg-slate-50 border border-slate-100 rounded-xl p-4 text-sm font-bold outline-none focus:border-[#f56522] transition-all cursor-pointer">
               <option value="">-- เลือกแผนก --</option>
               {Object.entries(departments || {}).map(([id, d]) => (
-                <option key={id} value={id}>{d.name || id}{id === 'pr' ? ' (Admin)' : ''}</option>
+                <option key={id} value={id}>{d.name || id}</option>
               ))}
             </select>
           </div>

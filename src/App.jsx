@@ -7,6 +7,7 @@ import { buildCSV, printOrder, printReport, DEFAULT_FISCAL_START_MONTH, getFisca
 
 // Hooks
 import { useUI, useFirebase, useAppData } from './hooks';
+import { getPermissions, hasPermission, isSuperAdmin, ROLES, TAB_PERMISSION } from './permissions';
 
 // Components
 import { Toast, ConfirmModal } from './components';
@@ -202,7 +203,13 @@ const App = () => {
   const [historyMonthFilter, setHistoryMonthFilter] = useState('all');
   const [historyDeptFilter, setHistoryDeptFilter] = useState('all');
   const [historyTab, setHistoryTab] = useState('requests');
-  const isAdmin = userData?.dept === 'pr';
+  // สิทธิ์มาจาก role/permissions ของผู้ใช้ (ดู permissions.js) — ไม่ได้ผูกกับแผนก PR แล้ว
+  const perms = useMemo(() => getPermissions(userData), [userData]);
+  const can = (perm) => perms.includes(perm);
+  const canOrders = can('orders');
+  const canInventory = can('inventory');
+  const canReports = can('reports');
+  const canSettings = can('settings');
 
   // สถานะรับใบเบิก: ปิดจริงถ้าพ้นช่วง phase active (admin เปิดสวิตช์ override ได้)
   const reqClosed = useMemo(() => {
@@ -291,9 +298,44 @@ const App = () => {
     return () => unsub();
   }, [firebaseReady, auth, db]);
 
+  // อัปเดตโปรไฟล์ตัวเองแบบ realtime — สิทธิ์ที่ Super Admin เปลี่ยนมีผลทันทีไม่ต้อง login ใหม่
+  const hasUserData = !!userData;
+  useEffect(() => {
+    if (!db || !user?.uid || !hasUserData || !fbFunctions?.onSnapshot) return;
+    const ref = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', user.uid);
+    const unsub = fbFunctions.onSnapshot(ref, snap => {
+      if (snap.exists()) setUserData(prev => (prev ? { ...prev, ...snap.data() } : prev));
+    });
+    return () => unsub();
+  }, [db, user?.uid, hasUserData, fbFunctions]);
+
+  // ย้ายจากระบบเดิม (แผนก PR = admin) ครั้งเดียว:
+  // ถ้ายังไม่มี Super Admin ในระบบเลย → ทุกคนในแผนก PR ที่ยังไม่มี role กลายเป็น Super Admin
+  useEffect(() => {
+    if (!db || !userData?.uid || userData.role || userData.dept !== 'pr') return;
+    (async () => {
+      try {
+        const { getDocs, query, where, limit } = await import('firebase/firestore');
+        const usersCol = collection(db, 'artifacts', APP_ID, 'public', 'data', 'users');
+        const supers = await getDocs(query(usersCol, where('role', '==', ROLES.SUPER), limit(1)));
+        if (!supers.empty) return;
+        const prUsers = await getDocs(query(usersCol, where('dept', '==', 'pr')));
+        await Promise.all(prUsers.docs.filter(d => !d.data().role).map(d => updateDoc(d.ref, { role: ROLES.SUPER })));
+        setUserData(prev => (prev ? { ...prev, role: ROLES.SUPER } : prev));
+      } catch (err) { console.error('Role migration failed:', err); }
+    })();
+  }, [db, userData?.uid, userData?.role, userData?.dept]);
+
+  // กันเข้าแท็บที่ไม่มีสิทธิ์ (เช่นเปิดลิงก์ #settings ค้างไว้ หรือถูกถอดสิทธิ์ระหว่างใช้งาน)
+  useEffect(() => {
+    if (!userData) return;
+    const need = TAB_PERMISSION[activeTab];
+    if (need && !perms.includes(need)) setActiveTab('dashboard');
+  }, [activeTab, perms, userData, setActiveTab]);
+
   // Browser tab badge
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!canOrders) return;
     const pendingCount = requests.filter(r => r.status === 'pending').length;
     if (pendingCount > 0) {
       document.title = `(${pendingCount}) StockFlow Pro`;
@@ -314,7 +356,7 @@ const App = () => {
       let link = document.querySelector("link[rel~='icon']");
       if (link) link.href = '/vite.svg';
     }
-  }, [requests, isAdmin]);
+  }, [requests, canOrders]);
 
   // ============================================
   // Computed values
@@ -338,7 +380,7 @@ const App = () => {
   }, [userData, departments, deptSpentThisMonth, yearlyQuotas, currentYearKey]);
 
   const stats = useMemo(() => {
-    const base = isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid);
+    const base = canOrders ? requests : requests.filter(r => r.requesterId === user?.uid);
     return {
       all: base.length,
       pending: base.filter(r => r.status === 'pending').length,
@@ -346,7 +388,7 @@ const App = () => {
       dispatched: base.filter(r => r.status === 'DISPATCHED').length,
       rejected: base.filter(r => r.status === 'rejected' || r.status === 'canceled').length,
     };
-  }, [requests, isAdmin, user]);
+  }, [requests, canOrders, user]);
 
   const myStats = useMemo(() => {
     const base = requests.filter(r => r.requesterId === user?.uid);
@@ -383,7 +425,7 @@ const App = () => {
   }, [userData, requests, departments, deptSpentThisMonth, user, yearlyQuotas, currentYearKey]);
 
   const adminDashboardData = useMemo(() => {
-    if (!isAdmin) return null;
+    if (!canReports) return null;
     const totalInvValue = products.reduce((acc, p) => acc + (getReqPrice(p) * (p.stock || 0)), 0);
     const sortedInventory = [...products].sort((a, b) => a.stock - b.stock);
     const itemCounts = {};
@@ -415,7 +457,7 @@ const App = () => {
     const totalSpentMonth = deptSpending.reduce((acc, d) => acc + d.spent, 0);
     const pendingRequests = requests.filter(r => r.status === 'pending').sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
     return { totalInvValue, sortedInventory, topMovingItems, topMovingMax, deptSpending, totalSpentMonth, pendingRequests, pendingCount: pendingRequests.length, monthlyData, monthlyMax };
-  }, [isAdmin, products, requests, departments, deptSpentThisMonth, yearlyQuotas, currentYearKey, lang]);
+  }, [canReports, products, requests, departments, deptSpentThisMonth, yearlyQuotas, currentYearKey, lang]);
 
   // ============================================
   // Auth handlers
@@ -460,7 +502,8 @@ const App = () => {
 
       // บันทึกโปรไฟล์ไว้ที่ document id = uid ของ Google
       // ครั้งหน้า login → onAuthStateChanged เจอ document นี้ทันที เข้าระบบได้เลยไม่ต้องผ่านหน้านี้อีก
-      const { isPreset: _isPreset, ...presetData } = presetSnap.data();
+      const presetData = { ...presetSnap.data() };
+      delete presetData.isPreset;
       const profile = {
         ...presetData,
         uid: onboardingUser.uid,
@@ -786,7 +829,7 @@ const App = () => {
     // ── ลบใบเบิกถาวร (ทุกสถานะ รวม DISPATCHED) — คืนสต๊อกตามสถานะเดิมก่อนลบ ──
   // เก็บสำเนาไว้ที่ deletedRequests ก่อนลบจริง เผื่อต้องตรวจสอบย้อนหลัง
   const handleDeleteOrder = async (order) => {
-    if (!isAdmin) { showToast(lang === 'th' ? 'เฉพาะ Admin เท่านั้นที่ลบใบเบิกได้' : 'Only admin can delete requisitions', 'error'); return; }
+    if (!canSettings) { showToast(lang === 'th' ? 'คุณไม่มีสิทธิ์ลบใบเบิก' : 'You do not have permission to delete requisitions', 'error'); return; }
     const ok = await showConfirm(
       lang === 'th' ? 'ลบใบเบิกถาวร' : 'Delete Requisition',
       lang === 'th'
@@ -991,7 +1034,7 @@ const App = () => {
   };
 
   // ── Admin แก้ชื่อ/แผนก user ──
-  const handleEditUser = async (docId, { dept, targetUserId, uid: userUid }) => {
+  const handleEditUser = async (docId, { dept, targetUserId, uid: userUid, role, permissions }) => {
     setProcessing(true);
     try {
       const { deleteDoc: dd } = await import('firebase/firestore');
@@ -1006,6 +1049,21 @@ const App = () => {
       if (!srcSnap.exists()) { showToast(lang === 'th' ? 'ไม่พบข้อมูลผู้ใช้' : 'User not found', 'error'); return; }
 
       const oldData = srcSnap.data();
+
+      // เปลี่ยนสิทธิ์ได้เฉพาะ Super Admin
+      let roleUpdate = {};
+      if (role !== undefined && isSuperAdmin(userData)) {
+        const nextRole = [ROLES.ADMIN, ROLES.SUPER].includes(role) ? role : ROLES.USER;
+        // กันระบบไม่มี Super Admin เหลือ (เช่นลดสิทธิ์ตัวเองทั้งที่เป็นคนสุดท้าย)
+        if (oldData.role === ROLES.SUPER && nextRole !== ROLES.SUPER) {
+          const otherSupers = allUsers.filter(u => u.role === ROLES.SUPER && u.id !== srcRef.id);
+          if (otherSupers.length === 0) {
+            showToast(lang === 'th' ? 'ต้องมี Super Admin อย่างน้อย 1 คน' : 'At least one Super Admin is required', 'error');
+            return;
+          }
+        }
+        roleUpdate = { role: nextRole, permissions: nextRole === ROLES.ADMIN ? (permissions || []) : [] };
+      }
 
       if (targetUserId) {
         // ดึงชื่อจาก preset ที่เลือก
@@ -1026,12 +1084,12 @@ const App = () => {
         });
 
         // อัพเดท user ที่ login → ชื่อใหม่ + แผนกใหม่
-        await updateDoc(srcRef, { name: tgtData.name, dept });
+        await updateDoc(srcRef, { name: tgtData.name, dept, ...roleUpdate });
         // ลบ preset เก่า
         await dd(tgtRef);
       } else {
         // แค่เปลี่ยนแผนก
-        await updateDoc(srcRef, { dept });
+        await updateDoc(srcRef, { dept, ...roleUpdate });
       }
 
       showToast(lang === 'th' ? 'แก้ไขข้อมูลสำเร็จ' : 'Updated!', 'success');
@@ -1470,7 +1528,7 @@ const App = () => {
       const sharedAdminEmail = appSettings?.sharedAdminEmail;
 
       // ส่งเมลกลางเท่านั้น ถ้าไม่มีเมลกลางถึงจะ fallback ส่งรายคน
-      const adminUsers = allUsers.filter(u => u.dept === 'pr' && u.email);
+      const adminUsers = allUsers.filter(u => hasPermission(u, 'orders') && u.email);
       const emailTargets = sharedAdminEmail
         ? [{ email: sharedAdminEmail, name: 'Admin' }]
         : (adminUsers.length > 0 ? adminUsers : [{ email: user.email, name: 'Admin' }]);
@@ -1610,11 +1668,11 @@ const App = () => {
   };
 
   const getTabTitle = () => {
-    if (activeTab === 'dashboard') return isAdmin ? t.controlCenter : t.overview;
+    if (activeTab === 'dashboard') return canReports ? t.controlCenter : t.overview;
     if (activeTab === 'mybudget') return lang === 'th' ? 'งบประมาณและการเบิกของฉัน' : 'My Budget & Requisitions';
     if (activeTab === 'catalog') return t.requestForm;
     if (activeTab === 'inventory') return t.manageInventory;
-    if (activeTab === 'requests') return isAdmin ? t.approveOrders : t.myHistory;
+    if (activeTab === 'requests') return canOrders ? t.approveOrders : t.myHistory;
     if (activeTab === 'myrequests') return t.myHistory;
     if (activeTab === 'historyreport') return lang === 'th' ? 'รายงานประวัติทั้งหมด' : 'History Report';
     if (activeTab === 'settings') return t.systemSettings;
@@ -1650,31 +1708,31 @@ const App = () => {
         #print-area { display: none; }
       `}} />
 
-      <Sidebar isAdmin={isAdmin} activeTab={activeTab} setActiveTab={setActiveTab} isSidebarOpen={isSidebarOpen} setIsSidebarOpen={setIsSidebarOpen} setIsCartOpen={setIsCartOpen} userData={userData} departments={departments} auth={auth} fbFunctions={fbFunctions} t={t} lang={lang} />
+      <Sidebar perms={perms} activeTab={activeTab} setActiveTab={setActiveTab} isSidebarOpen={isSidebarOpen} setIsSidebarOpen={setIsSidebarOpen} setIsCartOpen={setIsCartOpen} userData={userData} departments={departments} auth={auth} fbFunctions={fbFunctions} t={t} lang={lang} />
 
       <main className="flex-1 flex h-full overflow-hidden relative">
         <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
           <Header title={getTabTitle()} lang={lang} setLang={setLang} activeTab={activeTab} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} cartItemCount={cartItemCount} setIsSidebarOpen={setIsSidebarOpen} t={t} />
 
           <div className="flex-1 overflow-y-auto px-4 lg:px-12 py-4 lg:py-6 pb-20 lg:pb-6 custom-scrollbar">
-            {activeTab === 'dashboard' && isAdmin && (
+            {activeTab === 'dashboard' && canReports && (
               <AdminDashboard data={adminDashboardData} products={products} departments={departments} requests={requests} allUsers={allUsers} sales={sales} lang={lang} t={t} currentYearKey={currentYearKey} deptSpentThisMonth={deptSpentThisMonth} yearlyQuotas={yearlyQuotas} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} setRequestFilter={setRequestFilter} setIsCartOpen={setIsCartOpen} setPendingOrderToOpen={setPendingOrderToOpen} db={db} APP_ID={APP_ID} firestoreDoc={firestoreDoc} onSnapshot={fbFunctions.onSnapshot} procurementSettings={procurementSettings} budgetHistory={budgetHistory} />
             )}
-            {((activeTab === 'dashboard' && !isAdmin) || activeTab === 'mybudget') && (
+            {((activeTab === 'dashboard' && !canReports) || activeTab === 'mybudget') && (
               <UserDashboard data={userDashboardData} stats={activeTab === 'mybudget' ? myStats : stats} requests={requests} userData={userData} departments={departments} lang={lang} t={t} isMyBudget={activeTab === 'mybudget'} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setViewOrderDetails={setViewOrderDetails} user={user} sales={sales} procurementPlan={procurementPlan} products={products} yearlyQuotas={yearlyQuotas} currentYearKey={currentYearKey} setRequestFilter={setRequestFilter} procurementSettings={procurementSettings} adminBatches={adminBatches} />
             )}
             {activeTab === 'catalog' && (
-              <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={isAdmin} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} mode={requestMode} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} reqClosed={reqClosed} customSalePrices={customSalePrices} setCustomSalePrices={setCustomSalePrices} />
+              <RequestPage products={products} cart={cart} setCart={setCart} isAdmin={canOrders} allUsers={allUsers} departments={departments} proxyUser={proxyUser} setProxyUser={setProxyUser} isCartOpen={isCartOpen} setIsCartOpen={setIsCartOpen} remainingBudgetAfterCart={remainingBudgetAfterCart} setShowSummaryModal={setShowSummaryModal} updateCartQty={updateCartQty} removeCartItem={removeCartItem} cartItemCount={cartItemCount} cartTotalAmount={cartTotalAmount} lang={lang} t={t} user={user} userData={userData} onSaveSale={handleSaveSale} mode={requestMode} onModeChange={setRequestMode} saleConfirmOpen={saleConfirmOpen} setSaleConfirmOpen={setSaleConfirmOpen} requests={requests} sales={sales} registerReview={setOnReviewCart} reqClosed={reqClosed} customSalePrices={customSalePrices} setCustomSalePrices={setCustomSalePrices} />
             )}
             {(activeTab === 'requests' || activeTab === 'myrequests') && (
-              <Requests requests={activeTab === 'myrequests' ? requests.filter(r => r.requesterId === user?.uid) : (isAdmin ? requests : requests.filter(r => r.requesterId === user?.uid))} stats={activeTab === 'myrequests' ? myStats : stats} isAdmin={isAdmin && activeTab === 'requests'} user={user} departments={departments} requestFilter={requestFilter} setRequestFilter={setRequestFilter} setViewOrderDetails={setViewOrderDetails} lang={lang} t={t} sales={sales} products={products} onEditSale={setEditSale} />
+              <Requests requests={activeTab === 'myrequests' ? requests.filter(r => r.requesterId === user?.uid) : (canOrders ? requests : requests.filter(r => r.requesterId === user?.uid))} stats={activeTab === 'myrequests' ? myStats : stats} isAdmin={canOrders && activeTab === 'requests'} user={user} departments={departments} requestFilter={requestFilter} setRequestFilter={setRequestFilter} setViewOrderDetails={setViewOrderDetails} lang={lang} t={t} sales={sales} products={products} onEditSale={setEditSale} />
             )}
-            {activeTab === 'inventory' && isAdmin && (
+            {activeTab === 'inventory' && canInventory && (
               <div className="space-y-5">
                 <Inventory products={products} archivedProducts={archivedProducts} requests={requests} sales={sales} t={t} lang={lang} onAdd={() => { setEditProduct(null); setModalOpen(true); }} onDelete={handleDeleteProduct} onEdit={(p) => { setEditProduct(p); setModalOpen(true); }} onToggleActive={handleToggleProductActive} onAddStock={(p) => setAddStockProduct(p)} />
               </div>
             )}
-            {activeTab === 'settings' && isAdmin && (
+            {activeTab === 'settings' && canSettings && (
               <SettingsPage
                 t={t} lang={lang}
                 departments={departments} allUsers={allUsers}
@@ -1700,7 +1758,7 @@ const App = () => {
                 onToggleCloseYear={handleToggleCloseYear}
               />
             )}
-            {activeTab === 'historyreport' && isAdmin && (
+            {activeTab === 'historyreport' && canReports && (
               <HistoryReportPage t={t} lang={lang} requests={requests} sales={sales} departments={departments} yearlyQuotas={yearlyQuotas} budgetHistory={budgetHistory} currentYear={currentYear} historyYearFilter={historyYearFilter} setHistoryYearFilter={setHistoryYearFilter} historyMonthFilter={historyMonthFilter} setHistoryMonthFilter={setHistoryMonthFilter} historyDeptFilter={historyDeptFilter} setHistoryDeptFilter={setHistoryDeptFilter} historyTab={historyTab} setViewOrderDetails={setViewOrderDetails} onPrint={(reqs) => printReport(reqs, departments, lang === 'th' ? 'รายงานการเบิกพัสดุ' : 'Requisition Report') || showToast(lang === 'th' ? 'ไม่มีข้อมูลที่จะพิมพ์' : 'No data to print', 'error')} />
             )}
             {activeTab === 'procurementplan' && (
@@ -1710,7 +1768,7 @@ const App = () => {
                 userData={userData}
                 departments={departments}
                 yearlyQuotas={yearlyQuotas}
-                isAdmin={isAdmin}
+                isAdmin={canSettings}
                 lang={lang}
                 currentYearKey={currentYearKey}
                 db={db}
@@ -1734,7 +1792,7 @@ const App = () => {
       </main>
 
             {/* Modals */}
-      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onResubmit={handleResubmit} onDelete={handleDeleteOrder} isAdmin={isAdmin} user={user} departments={departments} products={products} lang={lang} />
+      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onResubmit={handleResubmit} onDelete={canSettings ? handleDeleteOrder : undefined} isAdmin={canOrders} user={user} departments={departments} products={products} lang={lang} />
       {/* CartSummaryModal — props ใหม่ */}
       <CartSummaryModal
         show={showSummaryModal}
@@ -1748,7 +1806,7 @@ const App = () => {
         isProxy={!!proxyUser}
         proxyUser={proxyUser}
         isSale={requestMode === 'sale'}
-        isAdmin={isAdmin}
+        isAdmin={canOrders}
         customSalePrices={customSalePrices}
         onSubmit={handleSummarySubmit}
         allUsers={allUsers}
@@ -1765,11 +1823,11 @@ const App = () => {
       <AddProductModal show={modalOpen} onClose={() => { setModalOpen(false); setEditProduct(null); }} onSave={handleSaveProduct} t={t} lang={lang} editProduct={editProduct} ledger={editProduct ? getStockLedger(editProduct, requests, sales) : null} processing={processing} />
       <AddStockModal show={!!addStockProduct} product={addStockProduct} ledger={addStockProduct ? getStockLedger(addStockProduct, requests, sales) : null} onClose={() => setAddStockProduct(null)} onSave={handleAddStock} lang={lang} />
       <CreateUserModal show={newUserModalOpen} onClose={() => setNewUserModalOpen(false)} onSave={handleCreateUser} processing={processing} t={t} departments={departments} />
-      <EditUserModal show={editUserModal.open} editUser={editUserModal.user} departments={departments} allUsers={allUsers} onClose={() => setEditUserModal({ open: false, user: null })} onSave={handleEditUser} processing={processing} lang={lang} />
+      <EditUserModal show={editUserModal.open} editUser={editUserModal.user} departments={departments} allUsers={allUsers} canManageRoles={isSuperAdmin(userData)} currentUid={user?.uid} onClose={() => setEditUserModal({ open: false, user: null })} onSave={handleEditUser} processing={processing} lang={lang} />
       <DeptModal show={deptModalOpen} editDept={editDept} onClose={() => { setDeptModalOpen(false); setEditDept(null); }} onSave={handleSaveDept} lang={lang} />
 
       <div id="print-area" />
-      <MobileBottomNav isAdmin={isAdmin} activeTab={activeTab} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setIsCartOpen={setIsCartOpen} stats={stats} lang={lang} />
+      <MobileBottomNav perms={perms} activeTab={activeTab} setActiveTab={setActiveTab} setIsSidebarOpen={setIsSidebarOpen} setIsCartOpen={setIsCartOpen} stats={stats} lang={lang} />
     </div>
   );
 };
