@@ -14,12 +14,25 @@ export const LoadingScreen = () => (
 // Onboarding Screen — ดึงแผนก+คนจาก Firestore
 // ============================================
 export const OnboardingScreen = ({ toasts, removeToast, t, processing, onSubmit, Toast, departments, allUsers, googleUser }) => {
- 
-    // หา preset ที่ตรงกับ email ของผู้ login โดยอัตโนมัติ — ไม่ให้ผู้ใช้เลือกเอง
-  const matchedUser = React.useMemo(() => {
+
+  // หา preset ที่ตรงกับ email ของผู้ login โดยอัตโนมัติก่อน (คนที่เคย login มาแล้วครั้งหนึ่ง)
+  const autoMatched = React.useMemo(() => {
     if (!allUsers || !googleUser?.email) return null;
     return allUsers.find(u => u.email === googleUser.email);
   }, [allUsers, googleUser]);
+
+  // ถ้า auto-match ไม่เจอ (เช่น user ใหม่ที่แอดมินเพิ่งเพิ่มชื่อไว้แต่ยังไม่เคย login)
+  // ให้เลือกจาก preset ที่ "ยังไม่มี email ผูกไว้" เท่านั้น — แผนกของแต่ละชื่อถูกกำหนดโดยแอดมินไว้แล้ว
+  // ผู้ใช้เลือกได้แค่ "ชื่อของตัวเอง" ไม่ใช่เลือกแผนกเองอิสระ จึงไม่เปิดช่องโหว่เดิมกลับมา
+  const unclaimedPresets = React.useMemo(() => {
+    if (!allUsers) return [];
+    return allUsers.filter(u => u.isPreset && !u.email);
+  }, [allUsers]);
+
+  const [selectedPresetId, setSelectedPresetId] = React.useState('');
+  const manualMatched = unclaimedPresets.find(u => u.id === selectedPresetId || u.uid === selectedPresetId) || null;
+
+  const matchedUser = autoMatched || manualMatched;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -44,18 +57,45 @@ export const OnboardingScreen = ({ toasts, removeToast, t, processing, onSubmit,
         <form onSubmit={handleSubmit} className="space-y-4">
 
 
-          {/* สถานะการจับคู่บัญชีอัตโนมัติจาก email */}
-          {matchedUser ? (
+          {/* กรณี auto-match เจอทันที (เคย login มาแล้วก่อนหน้า) */}
+          {autoMatched ? (
             <div className="bg-emerald-50 border border-emerald-100 rounded-[14px] p-4 flex items-center gap-2">
               <User2 size={16} className="text-emerald-500 shrink-0" />
               <div>
                 <p className="text-[13px] font-bold text-emerald-700">
-                  {matchedUser.name || matchedUser.email}
+                  {autoMatched.name || autoMatched.email}
                 </p>
                 <p className="text-[11px] text-emerald-600 flex items-center gap-1 mt-0.5">
                   <CheckCircle2 size={11} /> ระบบจะเชื่อมบัญชีนี้กับข้อมูลของคุณ
                 </p>
               </div>
+            </div>
+          ) : unclaimedPresets.length > 0 ? (
+            /* กรณี user ใหม่ — เลือกชื่อของตัวเองจากรายชื่อที่แอดมินเพิ่มไว้ (แผนกกำหนดไว้แล้ว แก้ไม่ได้) */
+            <div className="space-y-2">
+              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                {t.selectYourName || 'เลือกชื่อของคุณ'}
+              </label>
+              <div className="relative">
+                <select value={selectedPresetId} onChange={e => setSelectedPresetId(e.target.value)} required
+                  className="w-full bg-slate-50 border border-slate-200 rounded-[14px] px-4 py-3.5 text-[14px] font-bold text-slate-900 outline-none focus:ring-2 focus:ring-[#f56522]/30 focus:border-[#f56522] appearance-none cursor-pointer">
+                  <option value="" disabled>{t.selectYourName || '-- เลือกชื่อของคุณ --'}</option>
+                  {unclaimedPresets.map(u => (
+                    <option key={u.id || u.uid} value={u.id || u.uid}>
+                      {u.name} — {departments?.[u.dept]?.name || u.dept}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
+              </div>
+              {manualMatched && (
+                <p className="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center gap-1">
+                  <CheckCircle2 size={11} /> ระบบจะเชื่อมบัญชีนี้กับ "{manualMatched.name}"
+                </p>
+              )}
+              <p className="text-[10px] text-slate-400">
+                * ถ้าไม่เจอชื่อของคุณในรายการ กรุณาติดต่อผู้ดูแลระบบให้เพิ่มชื่อก่อน
+              </p>
             </div>
           ) : (
             <div className="bg-rose-50 border border-rose-100 rounded-[14px] p-4 text-center">
