@@ -1032,6 +1032,9 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
               <div className="text-right">
                 <span className="text-[12px] font-black font-mono text-[#f56522]">฿{totalSpent.toLocaleString()}</span>
                 <span className="text-[11px] font-bold text-slate-400 font-mono"> / ฿{totalBudget.toLocaleString()}</span>
+                <p className={`text-[11px] font-bold font-mono mt-0.5 ${totalBudget - totalSpent < 0 ? 'text-rose-500' : 'text-emerald-600'}`}>
+                  คงเหลือ ฿{(totalBudget - totalSpent).toLocaleString()}
+                </p>
               </div>
             </div>
 
@@ -1054,23 +1057,33 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
                           ▶
                         </span>
                         <div className="flex-1 min-w-0">
-                          <p className="text-[13px] font-bold text-slate-800 truncate">{d.name}</p>
-                          <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5 max-w-sm">
-                            <div 
-                              className="h-full bg-gradient-to-r from-orange-400 to-[#f56522] rounded-full transition-all duration-300"
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[13px] font-bold text-slate-800 truncate">{d.name}</p>
+                            <span className={`text-[11px] font-black font-mono shrink-0 ${pctOfQuota >= 100 ? 'text-rose-500' : pctOfQuota >= 80 ? 'text-amber-600' : 'text-slate-400'}`}>{pctOfQuota}%</span>
+                          </div>
+                          <div className="h-2 bg-slate-100 rounded-full overflow-hidden mt-1.5">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${pctOfQuota >= 100 ? 'bg-rose-500' : pctOfQuota >= 80 ? 'bg-amber-500' : 'bg-gradient-to-r from-orange-400 to-[#f56522]'}`}
                               style={{ width: `${barWidth}%` }}
                             />
                           </div>
+                          {/* ใช้ไป · คงเหลือ · งบ */}
+                          <div className="grid grid-cols-3 gap-2 mt-2">
+                            <div>
+                              <p className="text-[10px] font-bold text-slate-400">ใช้ไป</p>
+                              <p className="text-[14px] font-black font-mono text-[#f56522] leading-tight">฿{d.spent.toLocaleString()}</p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] font-bold text-slate-400">คงเหลือ</p>
+                              <p className={`text-[14px] font-black font-mono leading-tight ${d.quota - d.spent < 0 ? 'text-rose-500' : 'text-emerald-600'}`}>฿{(d.quota - d.spent).toLocaleString()}</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-[10px] font-bold text-slate-400">งบ</p>
+                              <p className="text-[14px] font-black font-mono text-slate-700 leading-tight">฿{d.quota.toLocaleString()}</p>
+                            </div>
+                          </div>
                           <p className="text-[10px] text-slate-400 mt-1 font-medium">
-                            {d.kindsCount} ชนิด{d.totalPieces > 0 ? ` · ${d.totalPieces.toLocaleString()} ชิ้น` : ''} · ใช้ไป {pctOfQuota}%
-                          </p>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <p className="text-[16px] sm:text-[18px] font-black font-mono text-[#f56522] leading-none">
-                            ฿{d.spent.toLocaleString()}
-                          </p>
-                          <p className="text-[11px] font-bold text-slate-400 mt-1 font-mono">
-                            / ฿{d.quota.toLocaleString()}
+                            {d.kindsCount} ชนิด{d.totalPieces > 0 ? ` · ${d.totalPieces.toLocaleString()} ชิ้น` : ''}
                           </p>
                         </div>
                       </div>
