@@ -3,7 +3,7 @@ import {
   Settings, Wallet, User2, Layers, Save, Trash2, UserPlus,
   KeyRound, PlusCircle, Calendar, Plus, X, ChevronDown, Pencil,
   Workflow, Lock, Unlock, PlayCircle, FolderPlus, ClipboardCheck, Coins, CheckCircle2,
-  RotateCcw, Pin, AlertCircle, Check
+  RotateCcw, Pin, AlertCircle, Check, Mail
 } from 'lucide-react';
 import { sumRequests, getFiscalStartMonth } from './utils';
 import { isAnyAdmin, roleLabel, ROLES } from './permissions';
@@ -1276,7 +1276,7 @@ const SettingsPage = ({
   currentYearKey, autoFiscalYear, activeFiscalYearConfig, onSetActiveFiscalYear,
   user, userData,
   settingsTab, setSettingsTab,
-  onUpdateQuota, onCreateUser, onDeleteUser, onEditUser,
+  onUpdateQuota, onCreateUser, onDeleteUser, onEditUser, onAddGmail,
   onAddDept, onEditDept, onDeleteDept,
   requests, products, sales, budgetHistory, archivedProducts, appSettings, onSaveSettings,
   procurementSettings, onSaveProcurementSettings, onCloseYear, onToggleCloseYear,
@@ -1430,6 +1430,15 @@ const SettingsPage = ({
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
+                          {/* ปุ่ม Gmail — สำหรับ preset ที่ยังไม่มี email */}
+                          {!u.email && onAddGmail && (
+                            <button
+                              onClick={() => onAddGmail(u)}
+                              title="เพิ่ม Gmail"
+                              className="p-2 bg-orange-50 border border-orange-200 rounded-lg text-orange-400 hover:text-orange-600 hover:border-orange-400 hover:bg-orange-100 transition-all">
+                              <Mail size={13} />
+                            </button>
+                          )}
                           {/* ปุ่มแก้ไข — admin แก้ชื่อ/แผนก */}
                           <button onClick={() => onEditUser && onEditUser(u)}
                             className="p-2 bg-white border border-slate-200 rounded-lg text-slate-300 hover:text-blue-500 hover:border-blue-200 transition-all">

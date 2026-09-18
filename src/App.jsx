@@ -18,7 +18,7 @@ import { Sidebar, Header, MobileBottomNav, CartSidebar } from './layout';
 // Modals
 import {
   OrderDetailModal, RejectModal, CartSummaryModal, PosItemModal,
-  AddProductModal, CreateUserModal, DeptModal, EditUserModal, AddStockModal, EditSaleModal
+  AddProductModal, CreateUserModal, DeptModal, EditUserModal, AddStockModal, EditSaleModal, AddGmailModal
 } from './modals';
 
 // Pages
@@ -168,6 +168,7 @@ const App = () => {
   const [rejectModal, setRejectModal] = useState({ open: false, orderId: null });
   const [rejectReason, setRejectReason] = useState('');
   const [editUserModal, setEditUserModal] = useState({ open: false, user: null });
+  const [addGmailModal, setAddGmailModal] = useState({ open: false, user: null });
   const [appSettings, setAppSettings] = useState({});
   const [procurementSettings, setProcurementSettings] = useState({});
   const [procurementPlan, setProcurementPlan] = useState(null);
@@ -1099,6 +1100,20 @@ const App = () => {
     } catch (e) { showToast(e.message, 'error'); }
     finally { setProcessing(false); }
   };
+
+  const handleAddGmail = async (docId, gmail) => {
+    setProcessing(true);
+    try {
+      const targetRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId);
+      const snap = await getDoc(targetRef);
+      if (!snap.exists()) { showToast(lang === 'th' ? 'ไม่พบข้อมูลผู้ใช้' : 'User not found', 'error'); return; }
+      if (snap.data().email) { showToast(lang === 'th' ? 'ผู้ใช้มี Gmail อยู่แล้ว' : 'Gmail already set', 'error'); return; }
+      await updateDoc(targetRef, { email: gmail });
+      showToast(lang === 'th' ? `บันทึก Gmail สำเร็จ!` : 'Gmail saved!', 'success');
+      setAddGmailModal({ open: false, user: null });
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setProcessing(false); }
+  };
   const getNextProductCode = async () => {
     try {
       const counterRef = firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'meta', 'productCounter');
@@ -1749,6 +1764,7 @@ const App = () => {
                 onCreateUser={() => setNewUserModalOpen(true)}
                 onDeleteUser={handleDeleteUser}
                 onEditUser={(u) => setEditUserModal({ open: true, user: u })}
+                onAddGmail={(u) => setAddGmailModal({ open: true, user: u })}
                 onAddDept={() => { setEditDept(null); setDeptModalOpen(true); }}
                 onEditDept={(dept) => { setEditDept(dept); setDeptModalOpen(true); }}
                 onDeleteDept={handleDeleteDept}
@@ -1827,6 +1843,7 @@ const App = () => {
       <AddStockModal show={!!addStockProduct} product={addStockProduct} ledger={addStockProduct ? getStockLedger(addStockProduct, requests, sales) : null} onClose={() => setAddStockProduct(null)} onSave={handleAddStock} lang={lang} />
       <CreateUserModal show={newUserModalOpen} onClose={() => setNewUserModalOpen(false)} onSave={handleCreateUser} processing={processing} t={t} departments={departments} />
       <EditUserModal show={editUserModal.open} editUser={editUserModal.user} departments={departments} allUsers={allUsers} canManageRoles={isSuperAdmin(userData)} currentUid={user?.uid} onClose={() => setEditUserModal({ open: false, user: null })} onSave={handleEditUser} processing={processing} lang={lang} />
+      <AddGmailModal show={addGmailModal.open} targetUser={addGmailModal.user} onClose={() => setAddGmailModal({ open: false, user: null })} onSave={handleAddGmail} processing={processing} />
       <DeptModal show={deptModalOpen} editDept={editDept} onClose={() => { setDeptModalOpen(false); setEditDept(null); }} onSave={handleSaveDept} lang={lang} />
 
       <div id="print-area" />

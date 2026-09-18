@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import {
   X, Package, CheckCircle2, XCircle, ClipboardList, Send, Loader2,
   Download, Layers, Save, User2, UserPlus, ShoppingCart, Upload,
-  Pencil, Minus, Plus, Truck, Search, ChevronDown, RefreshCw, PlusCircle
+  Pencil, Minus, Plus, Truck, Search, ChevronDown, RefreshCw, PlusCircle, Mail
 } from 'lucide-react';
 import { compressImageFile, dataUrlKB, itemImage, productImage } from './utils';
 import { PERMISSIONS, ROLES } from './permissions';
@@ -1427,6 +1427,86 @@ export const CreateUserModal = ({ show, onClose, onSave, processing, t, departme
             className="w-full bg-slate-900 hover:bg-black disabled:opacity-50 py-4 rounded-xl font-black text-white text-[12px] uppercase tracking-widest transition-all shadow-xl active:scale-95 flex items-center justify-center gap-2">
             {processing ? <Loader2 className="animate-spin" size={16} /> : '+ เพิ่มพนักงาน'}
           </button>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+// ============================================
+// Add Gmail Modal — เพิ่ม Gmail ให้ user preset ที่ยังไม่มี email
+// ============================================
+export const AddGmailModal = ({ show, targetUser, onClose, onSave, processing }) => {
+  const [gmail, setGmail] = React.useState('');
+  const [error, setError] = React.useState('');
+
+  React.useEffect(() => {
+    if (show) { setGmail(''); setError(''); }
+  }, [show, targetUser]);
+
+  if (!show || !targetUser) return null;
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const val = gmail.trim().toLowerCase();
+    if (!val) { setError('กรุณากรอก Gmail'); return; }
+    if (!val.includes('@')) { setError('รูปแบบ email ไม่ถูกต้อง'); return; }
+    onSave(targetUser.id, val);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-[200] p-6 animate-in fade-in font-sans">
+      <div className="bg-white rounded-[28px] p-8 max-w-sm w-full shadow-2xl relative overflow-hidden">
+        <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-[#f56522] to-orange-400" />
+        <div className="flex justify-between items-center mb-6">
+          <h3 className="text-[16px] font-black text-slate-800 flex items-center gap-2">
+            <Mail className="text-[#f56522]" size={18} />
+            เพิ่ม Gmail
+          </h3>
+          <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full text-slate-400 transition-all">
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* ข้อมูล user */}
+        <div className="bg-slate-50 rounded-[14px] px-4 py-3 mb-5 border border-slate-100">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">พนักงาน</p>
+          <p className="text-[14px] font-bold text-slate-800">{targetUser.name}</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">ปัจจุบันยังไม่มี Gmail ผูกไว้</p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest">Gmail ของพนักงาน</label>
+            <input
+              type="email"
+              value={gmail}
+              onChange={e => { setGmail(e.target.value); setError(''); }}
+              placeholder="example@gmail.com"
+              autoFocus
+              className={`w-full bg-slate-50 border rounded-xl p-4 text-sm font-bold outline-none transition-all ${
+                error ? 'border-rose-300 focus:border-rose-400' : 'border-slate-100 focus:border-[#f56522]'
+              }`}
+            />
+            {error && <p className="text-[11px] text-rose-500 font-semibold">{error}</p>}
+          </div>
+
+          <div className="bg-blue-50 rounded-[12px] px-4 py-3 border border-blue-100">
+            <p className="text-[11px] text-blue-600 font-semibold leading-relaxed">
+              💡 เมื่อบันทึกแล้ว พนักงานจะสามารถ Login ด้วย Gmail นี้ได้ทันที โดยไม่ต้องผ่านขั้นตอนเลือกชื่อ
+            </p>
+          </div>
+
+          <div className="flex gap-3">
+            <button type="button" onClick={onClose}
+              className="flex-1 py-3.5 rounded-xl font-bold text-slate-500 text-[12px] border border-slate-200 hover:bg-slate-50 transition-all">
+              ยกเลิก
+            </button>
+            <button type="submit" disabled={processing}
+              className="flex-1 bg-[#f56522] hover:bg-orange-600 disabled:opacity-50 py-3.5 rounded-xl font-black text-white text-[12px] transition-all shadow-md active:scale-95 flex items-center justify-center gap-2">
+              {processing ? <Loader2 className="animate-spin" size={14} /> : <><Mail size={14} /> บันทึก Gmail</>}
+            </button>
+          </div>
         </form>
       </div>
     </div>
