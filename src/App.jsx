@@ -1604,12 +1604,13 @@ const App = () => {
     const fd = new FormData(e.target);
     const name = fd.get('name')?.trim();
     const dept = fd.get('dept');
+    const gmail = fd.get('gmail')?.trim().toLowerCase() || '';
     if (!name || !dept) { showToast(lang === 'th' ? 'กรุณากรอกชื่อและเลือกแผนก' : 'Please enter name and dept', 'error'); setProcessing(false); return; }
     try {
       const docId = 'preset_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-      await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId), {
-        uid: docId, name, dept, createdAt: serverTimestamp(), isPreset: true
-      });
+      const newUserData = { uid: docId, name, dept, createdAt: serverTimestamp(), isPreset: true };
+      if (gmail) newUserData.email = gmail;
+      await setDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'users', docId), newUserData);
       showToast(lang === 'th' ? `เพิ่ม ${name} สำเร็จ!` : `Added ${name}!`, 'success');
       setNewUserModalOpen(false); e.target.reset();
     } catch (err) { showToast(err.message, 'error'); }

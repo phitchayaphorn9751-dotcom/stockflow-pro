@@ -1408,8 +1408,20 @@ export const CreateUserModal = ({ show, onClose, onSave, processing, t, departme
               ))}
             </select>
           </div>
+          <div className="space-y-2">
+            <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest">Gmail (ไม่บังคับ)</label>
+            <input
+              name="gmail"
+              type="email"
+              placeholder="example@gmail.com"
+              className="w-full bg-slate-50 border border-slate-100 rounded-xl p-4 text-sm font-bold outline-none focus:border-[#f56522] transition-all"
+            />
+          </div>
           <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
-            <p className="text-[11px] font-bold text-emerald-700 leading-relaxed">✅ พนักงาน Login Google แล้วเลือกชื่อตัวเองเพื่อเข้าระบบได้เลย ไม่ต้องมี password</p>
+            <p className="text-[11px] font-bold text-emerald-700 leading-relaxed">
+              ✅ พนักงาน Login Google แล้วเลือกชื่อตัวเองเพื่อเข้าระบบได้เลย ไม่ต้องมี password<br/>
+              <span className="text-emerald-600 font-semibold">💡 ถ้ากรอก Gmail ไว้ล่วงหน้า พนักงานจะข้ามขั้นตอนเลือกชื่อและเข้าระบบได้ทันที</span>
+            </p>
           </div>
           <button type="submit" disabled={processing}
             className="w-full bg-slate-900 hover:bg-black disabled:opacity-50 py-4 rounded-xl font-black text-white text-[12px] uppercase tracking-widest transition-all shadow-xl active:scale-95 flex items-center justify-center gap-2">
