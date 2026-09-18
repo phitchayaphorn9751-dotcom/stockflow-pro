@@ -623,6 +623,7 @@ export const CartSummaryModal = ({
   // admin self หรือ sale → บังคับ category+project
   // non-admin self → แค่ note ไม่บังคับ
   const requireProject = isAdmin && !isProxy;
+  const isSelf = !isProxy && !isSale;
 
   // ราคาขาย(ที่อาจแก้) ต่อ item
   const _salePriceS = (p) => {
@@ -643,121 +644,144 @@ export const CartSummaryModal = ({
     }
     if (!isSale) {
       if (!requestDate) newErrors.requestDate = lang === 'th' ? 'กรุณาเลือกวันที่เบิก' : 'Select requisition date';
+    }
+    if (isProxy && !isSale) {
       if (!requesterName.trim()) newErrors.requesterName = lang === 'th' ? 'กรุณาระบุชื่อผู้เบิก' : 'Enter requester name';
       if (!requesterDept) newErrors.requesterDept = lang === 'th' ? 'กรุณาเลือกแผนก' : 'Select department';
     }
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
     setErrors({});
+    // เบิกให้ตัวเอง → ใช้ชื่อ+แผนกของผู้ login เสมอ (ไม่ให้แก้)
     onSubmit({
       projectName: projectName.trim() || note.trim(), category, buyerName: buyerName.trim(), note: note.trim(),
-      requestDate, requesterName: requesterName.trim(), requesterDept,
+      requestDate,
+      requesterName: isSelf ? (userData?.name || '') : requesterName.trim(),
+      requesterDept: isSelf ? (userData?.dept || '') : requesterDept,
     });
     // reset หลัง submit
     setCategory(''); setProjectName(''); setBuyerName(''); setNote(''); setErrors({});
     setRequestDate(todayStr()); setRequesterName(''); setRequesterDept('');
   };
 
-  return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[120] p-4 animate-in fade-in font-sans">
-      <div className="bg-white rounded-[24px] w-full max-w-xl shadow-2xl flex flex-col" style={{ maxHeight: '92vh' }}>
+  const labelCls = 'text-[11px] font-bold text-slate-500 block mb-1.5';
+  const inputCls = (err) => `w-full px-3.5 py-2.5 border rounded-[12px] text-[14px] font-semibold outline-none transition-all ${err ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-white focus:border-[#f56522] focus:ring-2 focus:ring-[#f56522]/15'}`;
+  const accent = isSale ? 'text-blue-500 bg-blue-50' : 'text-[#f56522] bg-orange-50';
+  const itemCount = Object.values(cart).reduce((sum, q) => sum + q, 0);
+  const selfDeptName = departments[userData?.dept]?.name || userData?.dept || '—';
 
-        <div className="flex justify-between items-center px-7 pt-7 pb-4 shrink-0">
-          <h3 className="text-[18px] font-black uppercase tracking-widest flex items-center gap-3">
-            <ClipboardList size={22} className={isSale ? 'text-blue-500' : 'text-[#f56522]'} />
-            {isSale ? (lang === 'th' ? 'สรุปใบขาย' : 'Sale Summary')
-              : isProxy ? (lang === 'th' ? 'สรุปใบเบิกแทน' : 'Proxy Requisition')
-              : (lang === 'th' ? 'สรุปใบเบิกพัสดุ' : 'Requisition Summary')}
-          </h3>
-          <button onClick={handleClose} className="p-2 hover:bg-slate-50 rounded-xl text-slate-400"><X size={22} /></button>
+  return (
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[120] sm:p-4 animate-in fade-in font-sans">
+      <div className="bg-white rounded-t-[28px] sm:rounded-[28px] w-full max-w-lg shadow-2xl flex flex-col max-h-[94vh]">
+
+        {/* Header */}
+        <div className="flex items-center gap-3 px-6 pt-6 pb-4 shrink-0 border-b border-slate-100">
+          <div className={`w-11 h-11 rounded-[14px] flex items-center justify-center shrink-0 ${accent}`}>
+            <ClipboardList size={22} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h3 className="text-[17px] font-black text-slate-900 leading-tight">
+              {isSale ? (lang === 'th' ? 'สรุปใบขาย' : 'Sale Summary')
+                : isProxy ? (lang === 'th' ? 'สรุปใบเบิกแทน' : 'On-behalf Requisition')
+                : (lang === 'th' ? 'สรุปใบเบิกพัสดุ' : 'Requisition Summary')}
+            </h3>
+            <p className="text-[12px] text-slate-400 font-semibold mt-0.5">
+              {Object.keys(cart).length} {lang === 'th' ? 'รายการ' : 'items'} · {itemCount} {lang === 'th' ? 'ชิ้น' : 'pcs'}
+            </p>
+          </div>
+          <button onClick={handleClose} className="p-2 hover:bg-slate-100 rounded-full text-slate-400"><X size={20} /></button>
         </div>
 
-        <div className="overflow-y-auto custom-scrollbar flex-1 px-7 space-y-4">
+        <div className="overflow-y-auto custom-scrollbar flex-1 px-6 py-5 space-y-5">
 
-          {/* วันที่เบิก + แผนก + ชื่อผู้เบิก — บังคับทุกโหมดยกเว้นขาย */}
-          {!isSale && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">
-                  {lang === 'th' ? 'วันที่เบิก' : 'Requisition Date'} <span className="text-rose-500">*</span>
-                </label>
+          {/* ผู้เบิก (เบิกตัวเอง) — ใช้ข้อมูลผู้ login อัตโนมัติ */}
+          {isSelf && (
+            <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+              <div className="flex-1 flex items-center gap-3 bg-slate-50 border border-slate-100 rounded-[16px] px-4 py-3 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-white border border-slate-200 text-[#f56522] flex items-center justify-center text-[13px] font-black uppercase shrink-0">
+                  {(userData?.name || 'U').substring(0, 2)}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[14px] font-black text-slate-800 truncate">{userData?.name || '—'}</p>
+                  <p className="text-[12px] font-bold text-[#f56522] truncate">{selfDeptName}</p>
+                </div>
+              </div>
+              <div className="sm:w-44">
+                <label className={labelCls}>{lang === 'th' ? 'วันที่เบิก' : 'Date'} <span className="text-rose-500">*</span></label>
                 <input type="date" value={requestDate} onChange={e => { setRequestDate(e.target.value); setErrors(p => ({ ...p, requestDate: '' })); }}
-                  className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-semibold outline-none transition-all
-                    ${errors.requestDate ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`} />
+                  className={inputCls(errors.requestDate)} />
                 {errors.requestDate && <p className="text-[11px] text-rose-500 mt-1">{errors.requestDate}</p>}
               </div>
-              <div>
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">
-                  {lang === 'th' ? 'แผนก' : 'Department'} <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <select value={requesterDept} onChange={e => { setRequesterDept(e.target.value); setErrors(p => ({ ...p, requesterDept: '' })); }}
-                    className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-bold outline-none appearance-none cursor-pointer transition-all
-                      ${errors.requesterDept ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`}>
-                    <option value="">{lang === 'th' ? '— เลือกแผนก —' : '— Select —'}</option>
-                    {Object.entries(departments || {}).map(([id, d]) => (
-                      <option key={id} value={id}>{d.name || id}</option>
-                    ))}
-                  </select>
-                  <ChevronDown size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                </div>
-                {errors.requesterDept && <p className="text-[11px] text-rose-500 mt-1">{errors.requesterDept}</p>}
-              </div>
-              <div>
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">
-                  {lang === 'th' ? 'ชื่อผู้เบิก' : 'Requester Name'} <span className="text-rose-500">*</span>
-                </label>
-                <input list="requester-name-list" type="text" value={requesterName}
-                  onChange={e => { setRequesterName(e.target.value); setErrors(p => ({ ...p, requesterName: '' })); }}
-                  placeholder={lang === 'th' ? 'พิมพ์ชื่อ...' : 'Type name...'}
-                  className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-semibold outline-none transition-all
-                    ${errors.requesterName ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`} />
-                <datalist id="requester-name-list">
-                  {(allUsers || []).map(u => u.name).filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).sort().map(n => (
-                    <option key={n} value={n} />
-                  ))}
-                </datalist>
-                {errors.requesterName && <p className="text-[11px] text-rose-500 mt-1">{errors.requesterName}</p>}
-              </div>
             </div>
           )}
 
-          {/* เบิกในชื่อ — สรุปยืนยันจากค่าที่กรอกด้านบน (proxy เท่านั้น) */}
+          {/* เบิกแทน — เลือก/พิมพ์ชื่อและแผนกได้ */}
           {isProxy && !isSale && (
-            <div className="bg-slate-50 rounded-[14px] px-4 py-3 border border-slate-200 space-y-1">
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{lang === 'th' ? 'เบิกในชื่อ' : 'Requisition for'}</p>
-              <p className="text-[15px] font-black text-slate-800">{requesterName || '—'}</p>
-              <p className="text-[12px] text-slate-500">{departments[requesterDept]?.name || requesterDept || '—'}</p>
+            <div className="bg-slate-50 border border-slate-100 rounded-[16px] p-4 space-y-3">
+              <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest">{lang === 'th' ? 'เบิกในชื่อ' : 'Request for'}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className={labelCls}>{lang === 'th' ? 'ชื่อผู้เบิก' : 'Requester'} <span className="text-rose-500">*</span></label>
+                  <input list="requester-name-list" type="text" value={requesterName}
+                    onChange={e => { setRequesterName(e.target.value); setErrors(p => ({ ...p, requesterName: '' })); }}
+                    placeholder={lang === 'th' ? 'พิมพ์ชื่อ...' : 'Type name...'}
+                    className={inputCls(errors.requesterName)} />
+                  <datalist id="requester-name-list">
+                    {nameSuggestions.map(n => <option key={n} value={n} />)}
+                  </datalist>
+                  {errors.requesterName && <p className="text-[11px] text-rose-500 mt-1">{errors.requesterName}</p>}
+                </div>
+                <div>
+                  <label className={labelCls}>{lang === 'th' ? 'แผนก' : 'Department'} <span className="text-rose-500">*</span></label>
+                  <div className="relative">
+                    <select value={requesterDept} onChange={e => { setRequesterDept(e.target.value); setErrors(p => ({ ...p, requesterDept: '' })); }}
+                      className={`${inputCls(errors.requesterDept)} appearance-none cursor-pointer pr-9`}>
+                      <option value="">{lang === 'th' ? '— เลือกแผนก —' : '— Select —'}</option>
+                      {Object.entries(departments || {}).map(([id, d]) => (
+                        <option key={id} value={id}>{d.name || id}</option>
+                      ))}
+                    </select>
+                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                  </div>
+                  {errors.requesterDept && <p className="text-[11px] text-rose-500 mt-1">{errors.requesterDept}</p>}
+                </div>
+                <div className="sm:col-span-2 sm:w-1/2 sm:pr-1.5">
+                  <label className={labelCls}>{lang === 'th' ? 'วันที่เบิก' : 'Date'} <span className="text-rose-500">*</span></label>
+                  <input type="date" value={requestDate} onChange={e => { setRequestDate(e.target.value); setErrors(p => ({ ...p, requestDate: '' })); }}
+                    className={inputCls(errors.requestDate)} />
+                  {errors.requestDate && <p className="text-[11px] text-rose-500 mt-1">{errors.requestDate}</p>}
+                </div>
+              </div>
             </div>
           )}
 
-          {/* SALE: buyer name */}
+          {/* ขาย: ชื่อผู้ซื้อ */}
           {isSale && (
             <div>
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ชื่อผู้ซื้อ' : 'Buyer Name'} <span className="text-rose-500">*</span></label>
+              <label className={labelCls}>{lang === 'th' ? 'ชื่อผู้ซื้อ' : 'Buyer Name'} <span className="text-rose-500">*</span></label>
               <input type="text" value={buyerName} onChange={e => { setBuyerName(e.target.value); setErrors(p => ({ ...p, buyerName: '' })); }}
                 placeholder={lang === 'th' ? 'ชื่อ-นามสกุล หรือองค์กร' : 'Name or organization'}
-                className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-semibold outline-none transition-all ${errors.buyerName ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`} />
+                className={inputCls(errors.buyerName)} />
               {errors.buyerName && <p className="text-[11px] text-rose-500 mt-1">{errors.buyerName}</p>}
             </div>
           )}
 
-          {/* Admin self/sale: category + project (บังคับ) */}
+          {/* ประเภท + ชื่องาน (บังคับสำหรับเบิกตัวเองแบบ admin/PR และขาย) */}
           {requireProject && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ประเภท' : 'Category'} <span className="text-rose-500">*</span></label>
+                <label className={labelCls}>{lang === 'th' ? 'ประเภท' : 'Category'} <span className="text-rose-500">*</span></label>
                 <div className="relative">
                   <select value={category} onChange={e => { setCategory(e.target.value); setErrors(p => ({ ...p, category: '' })); }}
-                    className={`w-full px-4 py-3 border rounded-[12px] text-[13px] font-bold outline-none appearance-none cursor-pointer transition-all ${errors.category ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-slate-50 focus:border-[#f56522]'}`}>
+                    className={`${inputCls(errors.category)} appearance-none cursor-pointer pr-9`}>
                     <option value="">{lang === 'th' ? '— เลือกประเภท —' : '— Select —'}</option>
                     {CATEGORIES.map(c => <option key={c.id} value={c.id}>{lang === 'th' ? c.th : c.en}</option>)}
                   </select>
-                  <ChevronDown size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                  <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 </div>
                 {errors.category && <p className="text-[11px] text-rose-500 mt-1">{errors.category}</p>}
               </div>
               <div>
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'ชื่องาน/โครงการ' : 'Event/Project'} <span className="text-rose-500">*</span></label>
+                <label className={labelCls}>{lang === 'th' ? 'ชื่องาน/โครงการ' : 'Event/Project'} <span className="text-rose-500">*</span></label>
                 <ProjectAutocomplete value={projectName}
                   onChange={v => { setProjectName(v); setErrors(p => ({ ...p, projectName: '' })); }}
                   suggestions={filteredSuggestions}
@@ -768,97 +792,57 @@ export const CartSummaryModal = ({
             </div>
           )}
 
-          {/* Non-admin self + proxy: ชื่อ+แผนก + หมายเหตุ */}
+          {/* หมายเหตุ (ผู้ใช้ทั่วไป + เบิกแทน) */}
           {!requireProject && !isSale && (
-            <>
-              <div className="flex gap-4 py-3 border-b border-slate-100">
-                <div>
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">{lang === 'th' ? 'ผู้เบิก' : 'Requester'}</p>
-                  <p className="text-[14px] font-black text-slate-800">{isProxy ? proxyUser?.name : userData?.name}</p>
-                </div>
-                <div className="border-l border-slate-100 pl-4">
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">{lang === 'th' ? 'แผนก' : 'Dept'}</p>
-                  <p className="text-[14px] font-black text-[#f56522]">
-                    {isProxy
-                      ? (departments[proxyUser?.dept]?.name || proxyUser?.dept)
-                      : (departments[userData?.dept]?.name || userData?.dept)}
-                  </p>
-                </div>
-              </div>
-              <div>
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">{lang === 'th' ? 'หมายเหตุ (ถ้ามี)' : 'Note (optional)'}</label>
-                <input type="text" value={note} onChange={e => setNote(e.target.value)}
-                  placeholder={lang === 'th' ? 'เช่น สำหรับงาน/โครงการ...' : 'e.g. For event/project...'}
-                  className="w-full px-4 py-3 border border-slate-200 bg-slate-50 rounded-[12px] text-[13px] font-semibold outline-none focus:border-[#f56522] transition-all" />
-              </div>
-            </>
-          )}
-
-          {/* Admin self: ชื่อผู้เบิก */}
-          {requireProject && !isSale && (
-            <div className="flex gap-4 py-2 border-t border-slate-100">
-              <div>
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">{lang === 'th' ? 'ผู้เบิก' : 'Requester'}</p>
-                <p className="text-[13px] font-black text-slate-800">{userData?.name}</p>
-              </div>
-              <div className="border-l border-slate-100 pl-4">
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">{lang === 'th' ? 'แผนก' : 'Dept'}</p>
-                <p className="text-[13px] font-black text-[#f56522]">{departments[userData?.dept]?.name || userData?.dept}</p>
-              </div>
+            <div>
+              <label className={labelCls}>{lang === 'th' ? 'หมายเหตุ (ถ้ามี)' : 'Note (optional)'}</label>
+              <input type="text" value={note} onChange={e => setNote(e.target.value)}
+                placeholder={lang === 'th' ? 'เช่น สำหรับงาน/โครงการ...' : 'e.g. For event/project...'}
+                className={inputCls(false)} />
             </div>
           )}
 
           {/* รายการสินค้า */}
-          <div className="space-y-2.5 pb-2">
-            {Object.keys(cart).map(id => {
-              const p = products.find(prod => prod.id === id); if (!p) return null;
-              const qty = cart[id];
-              return (
-                <div key={id} className="flex items-center gap-3 p-3.5 bg-slate-50 rounded-[14px]">
-                  <div className="w-10 h-10 rounded-[10px] bg-white overflow-hidden flex items-center justify-center border border-slate-200 shrink-0">
-                    {productImage(p) ? <img src={productImage(p)} className="w-full h-full object-cover" /> : <Package size={14} className="text-slate-300" />}
+          <div>
+            <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">{lang === 'th' ? 'รายการสินค้า' : 'Items'}</p>
+            <div className="border border-slate-100 rounded-[16px] divide-y divide-slate-100 overflow-hidden">
+              {Object.keys(cart).map(id => {
+                const p = products.find(prod => prod.id === id); if (!p) return null;
+                const qty = cart[id];
+                const unit = isSale ? _salePriceS(p) : (p.priceRequisition ?? p.price ?? 0);
+                return (
+                  <div key={id} className="flex items-center gap-3 px-3.5 py-3">
+                    <div className="w-12 h-12 rounded-[12px] bg-slate-50 overflow-hidden flex items-center justify-center border border-slate-100 shrink-0">
+                      {productImage(p) ? <img src={productImage(p)} alt={p.name} className="w-full h-full object-cover" /> : <Package size={16} className="text-slate-300" />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[14px] font-bold text-slate-800 truncate">{p.name}</p>
+                      <p className="text-[12px] font-semibold text-slate-400 mt-0.5">
+                        <span className="text-[#f56522] font-black">{qty}</span> {p.unit} × ฿{unit.toLocaleString()}
+                      </p>
+                    </div>
+                    <p className="text-[15px] font-black font-mono text-slate-800 shrink-0">฿{_lineP(p, qty).toLocaleString()}</p>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[13px] font-bold text-slate-800 truncate">{p.name}</p>
-                    <p className="text-[11px] font-semibold text-slate-400 font-mono">฿{_lineP(p, qty).toLocaleString()}</p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase">{lang === 'th' ? 'จำนวน' : 'Qty'}</p>
-                    <p className="text-[24px] font-black font-mono text-[#f56522] leading-none">{qty}</p>
-                    <p className="text-[10px] font-semibold text-slate-400">{p.unit}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* แสดงหมายเหตุที่พิมไว้ */}
-          {note.trim() && (
-            <div className="bg-amber-50 border border-amber-200 rounded-[12px] px-4 py-3 flex items-start gap-2.5">
-              <span className="text-amber-500 mt-0.5 shrink-0">📝</span>
-              <div>
-                <p className="text-[10px] font-black text-amber-600 uppercase tracking-widest mb-0.5">
-                  {lang === 'th' ? 'หมายเหตุ' : 'Note'}
-                </p>
-                <p className="text-[13px] font-semibold text-amber-800">{note.trim()}</p>
-              </div>
+                );
+              })}
             </div>
-          )}
+          </div>
         </div>
 
-        <div className="px-7 pb-7 pt-4 shrink-0 border-t border-slate-100">
-          <div className="flex justify-between items-center mb-5">
-            <span className="text-[11px] font-black uppercase text-slate-400 tracking-widest">{lang === 'th' ? 'ราคารวมทั้งหมด' : 'Total'}</span>
-            <span className="text-[16px] font-black font-mono text-slate-700">฿{summaryTotal.toLocaleString()}</span>
+        {/* Footer */}
+        <div className="px-6 pb-6 pt-4 shrink-0 border-t border-slate-100 bg-white rounded-b-[28px]">
+          <div className="flex justify-between items-baseline mb-4">
+            <span className="text-[13px] font-bold text-slate-500">{lang === 'th' ? 'ราคารวมทั้งหมด' : 'Total'}</span>
+            <span className="text-[26px] font-black font-mono text-slate-900 leading-none">฿{summaryTotal.toLocaleString()}</span>
           </div>
           <div className="flex gap-3">
-            <button onClick={handleClose} className="flex-1 py-4 rounded-[14px] font-black text-slate-400 bg-slate-50 hover:bg-slate-100 text-[12px] uppercase tracking-widest transition-all">
+            <button onClick={handleClose} className="flex-1 py-3.5 rounded-[14px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 text-[14px] transition-all">
               {lang === 'th' ? 'กลับไปแก้ไข' : 'Back'}
             </button>
             <button onClick={handleSubmit} disabled={processing}
-              className="flex-[2] bg-slate-900 hover:bg-black disabled:opacity-50 py-4 rounded-[14px] font-black text-white text-[12px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2">
-              {processing ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />}
-              {isSale ? (lang === 'th' ? 'ยืนยันและส่งใบขาย' : 'Confirm Sale') : (lang === 'th' ? 'ยืนยันและส่งใบเบิก' : 'Submit')}
+              className={`flex-[2] disabled:opacity-50 py-3.5 rounded-[14px] font-black text-white text-[14px] shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2 ${isSale ? 'bg-blue-600 hover:bg-blue-700 shadow-blue-200' : 'bg-[#f56522] hover:bg-orange-600 shadow-orange-200'}`}>
+              {processing ? <Loader2 className="animate-spin" size={18} /> : <Send size={17} />}
+              {isSale ? (lang === 'th' ? 'ยืนยันการขาย' : 'Confirm Sale') : (lang === 'th' ? 'ยืนยันและส่งใบเบิก' : 'Submit')}
             </button>
           </div>
         </div>
