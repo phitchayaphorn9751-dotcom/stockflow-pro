@@ -561,7 +561,7 @@ const App = () => {
     ).join('\n');
 
   // ── บันทึกการขาย ──
-  const handleSaveSale = async ({ buyerName, items, totalAmount, totalQty, note, category, soldBy }) => {
+  const handleSaveSale = async ({ buyerName, items, totalAmount, subTotal, discountPercent = 0, discountAmount = 0, totalQty, note, category, soldBy }) => {
     try {
       // ── รอบที่ 1: อ่านของจริงและตรวจสต๊อกให้ครบก่อน ยังไม่เขียนอะไรทั้งนั้น ──
       // เดิมตรวจไปตัดไปแบบ clamp เป็น 0 เงียบๆ → ขายเกินสต๊อกได้เมื่อเปิดหลายเครื่องพร้อมกัน
@@ -613,6 +613,8 @@ const App = () => {
       }
       await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'sales'), {
         buyerName, items: enrichedItems, totalAmount, totalQty,
+        subTotal: subTotal ?? totalAmount,
+        discountPercent, discountAmount,
         note: note || '',
         category: category || 'other',
         soldBy: soldBy || userData?.name || user?.email || 'Admin',
@@ -625,12 +627,13 @@ const App = () => {
   };
 
   // แก้ราคา/ผู้ซื้อ ของรายการขายเก่า (ไม่แตะ stock/จำนวน)
-  const handleEditSale = async (saleId, { buyerName, items, totalAmount }) => {
+  const handleEditSale = async (saleId, { buyerName, items, totalAmount, subTotal, discountPercent, discountAmount }) => {
     if (processing) return;
     setProcessing(true);
     try {
       await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'sales', saleId), {
         buyerName, items, totalAmount,
+        ...(subTotal !== undefined ? { subTotal, discountPercent: discountPercent || 0, discountAmount: discountAmount || 0 } : {}),
         editedAt: serverTimestamp(),
         editedBy: userData?.name || user?.email || 'Admin',
       });
@@ -1577,7 +1580,7 @@ const App = () => {
   };
 
    // ── handler กลางสำหรับ CartSummaryModal onSubmit ──
-  const handleSummarySubmit = async ({ projectName, category, buyerName, requestDate, requesterName, requesterDept, note }) => {
+  const handleSummarySubmit = async ({ projectName, category, buyerName, requestDate, requesterName, requesterDept, note, discountPercent }) => {
     if (requestMode === 'sale') {
       // sale — ตัด stock + บันทึก sale collection
       setProcessing(true);
@@ -1590,13 +1593,20 @@ const App = () => {
             : getSalePrice(p);
           return { productId: id, productName: p.name, quantity: qty, price: sp, totalPrice: sp * qty, unit: p.unit };
         });
-        const saleTotal = items.reduce((s, i) => s + i.totalPrice, 0);
+        const saleSubTotal = items.reduce((s, i) => s + i.totalPrice, 0);
+        // ส่วนลดทั้งใบ (0 หรือ 10%) — ปัดเป็นทศนิยม 2 ตำแหน่ง
+        const pct = Number(discountPercent) || 0;
+        const saleDiscount = pct > 0 ? Math.round(saleSubTotal * pct) / 100 : 0;
+        const saleTotal = saleSubTotal - saleDiscount;
         const catLabel = CATEGORIES_MAP[category] || '';
         const saleNote = [catLabel, projectName].filter(Boolean).join(' — ');
         await handleSaveSale({
           buyerName,
           items,
           totalAmount: saleTotal,
+          subTotal: saleSubTotal,
+          discountPercent: pct,
+          discountAmount: saleDiscount,
           totalQty: cartItemCount,
           note: saleNote,
           category,

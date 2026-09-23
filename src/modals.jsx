@@ -581,6 +581,7 @@ export const CartSummaryModal = ({
   const [projectName, setProjectName] = React.useState('');
   const [buyerName, setBuyerName] = React.useState('');
   const [note, setNote] = React.useState('');
+  const [discountPercent, setDiscountPercent] = React.useState(0); // ส่วนลดใบขาย: 0 หรือ 10 (%)
   const [errors, setErrors] = React.useState({});
 
   // วันที่เบิก — default วันนี้ แก้ได้ · ชื่อคนเบิก+แผนก — พิมพ์ได้อิสระ มีไกด์ไลน์จากรายชื่อในระบบ
@@ -596,6 +597,7 @@ export const CartSummaryModal = ({
   React.useEffect(() => {
     if (!show) return;
     setRequestDate(todayStr());
+    setDiscountPercent(0);
     if (isProxy) {
       setRequesterName(proxyUser?.name || '');
       setRequesterDept(proxyUser?.dept || '');
@@ -631,9 +633,12 @@ export const CartSummaryModal = ({
     return (c != null && c !== '') ? Number(c) : (p.priceSale ?? p.price ?? 0);
   };
   const _lineP = (p, qty) => (isSale ? _salePriceS(p) : (p.priceRequisition ?? p.price ?? 0)) * qty;
-  const summaryTotal = isSale
+  const subTotal = isSale
     ? Object.keys(cart).reduce((sum, id) => { const p = products.find(pr => pr.id === id); return sum + (p ? _salePriceS(p) * cart[id] : 0); }, 0)
     : cartTotalAmount;
+  // ส่วนลดคิดจากยอดรวมทั้งใบ ปัดเป็นทศนิยม 2 ตำแหน่ง
+  const discountAmount = isSale && discountPercent > 0 ? Math.round(subTotal * discountPercent) / 100 : 0;
+  const summaryTotal = subTotal - discountAmount;
 
   const handleSubmit = () => {
     const newErrors = {};
@@ -657,10 +662,11 @@ export const CartSummaryModal = ({
       requestDate,
       requesterName: isSelf ? (userData?.name || '') : requesterName.trim(),
       requesterDept: isSelf ? (userData?.dept || '') : requesterDept,
+      discountPercent: isSale ? discountPercent : 0,
     });
     // reset หลัง submit
     setCategory(''); setProjectName(''); setBuyerName(''); setNote(''); setErrors({});
-    setRequestDate(todayStr()); setRequesterName(''); setRequesterDept('');
+    setRequestDate(todayStr()); setRequesterName(''); setRequesterDept(''); setDiscountPercent(0);
   };
 
   const labelCls = 'text-[11px] font-bold text-slate-500 block mb-1.5';
@@ -765,6 +771,21 @@ export const CartSummaryModal = ({
             </div>
           )}
 
+          {/* ส่วนลดใบขาย */}
+          {isSale && (
+            <div>
+              <label className={labelCls}>{lang === 'th' ? 'ส่วนลด' : 'Discount'}</label>
+              <div className="relative">
+                <select value={discountPercent} onChange={e => setDiscountPercent(Number(e.target.value))}
+                  className={`${inputCls(false)} appearance-none cursor-pointer pr-9`}>
+                  <option value={0}>{lang === 'th' ? 'ไม่ใช้ส่วนลด' : 'No discount'}</option>
+                  <option value={10}>{lang === 'th' ? 'ส่วนลด 10%' : '10% discount'}</option>
+                </select>
+                <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
+            </div>
+          )}
+
           {/* ประเภท + ชื่องาน (บังคับสำหรับเบิกตัวเองแบบ admin/PR และขาย) */}
           {requireProject && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -831,8 +852,20 @@ export const CartSummaryModal = ({
 
         {/* Footer */}
         <div className="px-6 pb-6 pt-4 shrink-0 border-t border-slate-100 bg-white rounded-b-[28px]">
+          {discountAmount > 0 && (
+            <div className="space-y-1 mb-3">
+              <div className="flex justify-between items-baseline">
+                <span className="text-[12px] font-semibold text-slate-400">{lang === 'th' ? 'ยอดก่อนส่วนลด' : 'Subtotal'}</span>
+                <span className="text-[13px] font-bold font-mono text-slate-400">฿{subTotal.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between items-baseline">
+                <span className="text-[12px] font-semibold text-emerald-600">{lang === 'th' ? `ส่วนลด ${discountPercent}%` : `Discount ${discountPercent}%`}</span>
+                <span className="text-[13px] font-bold font-mono text-emerald-600">-฿{discountAmount.toLocaleString()}</span>
+              </div>
+            </div>
+          )}
           <div className="flex justify-between items-baseline mb-4">
-            <span className="text-[13px] font-bold text-slate-500">{lang === 'th' ? 'ราคารวมทั้งหมด' : 'Total'}</span>
+            <span className="text-[13px] font-bold text-slate-500">{discountAmount > 0 ? (lang === 'th' ? 'ยอดสุทธิ' : 'Net total') : (lang === 'th' ? 'ราคารวมทั้งหมด' : 'Total')}</span>
             <span className="text-[26px] font-black font-mono text-slate-900 leading-none">฿{summaryTotal.toLocaleString()}</span>
           </div>
           <div className="flex gap-3">
@@ -1615,17 +1648,21 @@ export const EditSaleModal = ({ show, sale, onClose, onSave, processing, lang })
 
   if (!show || !sale) return null;
   const items = sale.items || [];
-  const newTotal = items.reduce((s, it, i) => {
+  const newSubTotal = items.reduce((s, it, i) => {
     const pr = prices[i] === '' || prices[i] == null ? 0 : Number(prices[i]);
     return s + pr * (it.quantity || 0);
   }, 0);
+  // คงส่วนลดเดิมของใบขายไว้เมื่อแก้ราคา
+  const salePct = Number(sale.discountPercent || 0);
+  const newDiscount = salePct > 0 ? Math.round(newSubTotal * salePct) / 100 : 0;
+  const newTotal = newSubTotal - newDiscount;
 
   const handleSave = () => {
     const newItems = items.map((it, i) => {
       const pr = prices[i] === '' || prices[i] == null ? 0 : Number(prices[i]);
       return { ...it, price: pr, totalPrice: pr * (it.quantity || 0) };
     });
-    onSave(sale.id, { buyerName: buyerName.trim(), items: newItems, totalAmount: newTotal });
+    onSave(sale.id, { buyerName: buyerName.trim(), items: newItems, totalAmount: newTotal, subTotal: newSubTotal, discountPercent: salePct, discountAmount: newDiscount });
   };
 
   return (
