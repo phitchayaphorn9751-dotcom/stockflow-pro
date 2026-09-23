@@ -813,6 +813,14 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   const totalSpent  = deptBudgets.reduce((s,d)=>s+d.spent, 0);
   const selDeptColor = COLORS[Object.keys(departments).indexOf(filterDept) % COLORS.length];
 
+  // ── ยอดขายรวมของปีงบปัจจุบัน (การขายไม่ตัดงบแผนก เก็บเป็นยอดเงินแยก) ──
+  const saleSummary = React.useMemo(() => {
+    const rows = (sales || []).filter(s => isInFiscalYear(s.timestamp, currentYearKey, fsm));
+    const amount = rows.reduce((sum, s) => sum + (s.totalAmount || 0), 0);
+    const qty = rows.reduce((sum, s) => sum + (s.totalQty ?? (s.items || []).reduce((q, i) => q + (i.quantity || 0), 0)), 0);
+    return { amount, qty, count: rows.length };
+  }, [sales, currentYearKey, fsm]);
+
   // ── งบคงเหลือรวมทุกแผนก ──
   const budgetRemaining = totalBudget - totalSpent;
   const spentPct = totalBudget > 0 ? Math.min(100, (totalSpent / totalBudget) * 100) : 0;
@@ -946,7 +954,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-4 animate-in fade-in duration-500 pb-16">
+    <div className="max-w-6xl mx-auto space-y-5 animate-in fade-in duration-500 pb-20">
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between sm:items-end gap-3">
@@ -958,176 +966,185 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </div>
       </div>
 
-      {/* Row 1 — ซ้าย: กราฟงบ + งบคงเหลือ + งบสินค้า + ใบรออนุมัติ · ขวา: การใช้งบประมาณรายแผนก + สินค้าคงคลัง */}
+      {/* ── Stat cards: รออนุมัติ · งบรวม · งบคงเหลือ · มูลค่าสต็อก · ยอดขาย ── */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+
+        {/* 1. ใบเบิกรออนุมัติ */}
+        <div onClick={goToPending}
+          className="relative bg-gradient-to-br from-[#f56522] to-orange-500 rounded-[20px] p-5 cursor-pointer shadow-lg shadow-orange-200/50 hover:shadow-xl hover:scale-[1.02] transition-all overflow-hidden col-span-2 lg:col-span-1">
+          <div className="absolute -right-4 -bottom-4 w-20 h-20 rounded-full bg-white/10"/>
+          <p className="text-[10px] font-black text-white/70 uppercase tracking-widest mb-2">ใบเบิกรออนุมัติ</p>
+          <p className="text-[42px] font-black font-mono text-white leading-none">{data.pendingCount}</p>
+          <p className="text-[11px] font-semibold text-white/60 mt-2">{'→'} กดเพื่อดูรายการ</p>
+        </div>
+
+        {/* 2. งบรวมทั้งหมด */}
+        <div className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">งบรวมทั้งหมด</p>
+          <p className="text-[22px] font-black font-mono text-slate-800 leading-none truncate">
+            ฿{totalBudget >= 1000000 ? `${(totalBudget/1000000).toFixed(1)}M` : totalBudget >= 1000 ? `${(totalBudget/1000).toFixed(0)}K` : totalBudget.toLocaleString()}
+          </p>
+          <p className="text-[10px] font-bold text-slate-400 mt-2">ปีงบ {currentYearKey}</p>
+        </div>
+
+        {/* 3. งบคงเหลือ (มีแถบใช้ไปแล้ว) */}
+        <div className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">งบคงเหลือ</p>
+          <p className={`text-[22px] font-black font-mono leading-none truncate ${budgetRemaining < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+            ฿{Math.abs(budgetRemaining) >= 1000000 ? `${budgetRemaining < 0 ? '-' : ''}${(Math.abs(budgetRemaining)/1000000).toFixed(1)}M` : Math.abs(budgetRemaining) >= 1000 ? `${budgetRemaining < 0 ? '-' : ''}${(Math.abs(budgetRemaining)/1000).toFixed(0)}K` : budgetRemaining.toLocaleString()}
+          </p>
+          <div className="mt-2 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+            <div className={`h-full rounded-full transition-all ${spentPct >= 90 ? 'bg-rose-500' : 'bg-[#f56522]'}`} style={{width:`${spentPct}%`}}/>
+          </div>
+          <p className="text-[10px] font-bold text-slate-400 mt-1">ใช้ไป ฿{totalSpent.toLocaleString()} · {Math.round(spentPct)}%</p>
+        </div>
+
+        {/* 4. มูลค่าสินค้าในสต็อก */}
+        <div onClick={() => goTo('inventory')}
+          className="bg-white border border-slate-100 rounded-[20px] p-5 shadow-sm cursor-pointer hover:border-slate-200 hover:shadow-md transition-all">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">มูลค่าสินค้าในสต็อก</p>
+          <p className="text-[22px] font-black font-mono text-slate-800 leading-none truncate">฿{(data.totalInvValue||0).toLocaleString()}</p>
+          <p className="text-[10px] font-bold text-slate-400 mt-2">ราคาเบิก × จำนวนคงเหลือ · ดูทั้งหมด {'→'}</p>
+        </div>
+        {/* 5. ยอดขาย */}
+        <div onClick={() => goTo('requests', 'sale')}
+          className="bg-white border border-indigo-100 rounded-[20px] p-5 shadow-sm cursor-pointer hover:border-indigo-300 hover:shadow-md transition-all">
+          <p className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">ยอดขายรวม</p>
+          <p className="text-[22px] font-black font-mono text-indigo-600 leading-none truncate">฿{saleSummary.amount.toLocaleString()}</p>
+          <p className="text-[10px] font-bold text-slate-400 mt-2">
+            {saleSummary.count} ใบ · {saleSummary.qty.toLocaleString()} ชิ้น · ดูรายการ {'→'}
+          </p>
+        </div>
+
+      </div>
+
+      {/* ── Main 2-column: Pie (7) + Budget bars (5) ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
-        {/* ── คอลัมน์ซ้าย (Chart + ข้อมูลงบคงเหลือ / งบสินค้า / ใบรออนุมัติ ด้านล่าง Pie Chart) ── */}
-        <div className="lg:col-span-6 flex flex-col gap-4">
-          <div className="bg-white border border-slate-100 rounded-[22px] p-4 sm:p-5 shadow-sm overflow-hidden">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">📊 ภาพรวมงบประมาณทุกแผนก</p>
-            {totalBudget===0
-              ? <p className="text-[12px] text-slate-300 text-center py-8">ยังไม่มีการตั้งงบประมาณ</p>
+        {/* คอลัมน์ซ้าย: Pie + Stock card + Recent orders */}
+        <div className="lg:col-span-7 flex flex-col gap-4">
+
+          {/* Pie chart */}
+          <div className="bg-white border border-slate-100 rounded-[22px] p-5 sm:p-6 shadow-sm">
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-5">ภาพรวมงบประมาณทุกแผนก</p>
+            {totalBudget === 0
+              ? <p className="text-[12px] text-slate-300 text-center py-12">ยังไม่มีการตั้งงบประมาณ</p>
               : <PieSolid/>}
           </div>
 
-          {/* งบคงเหลือ & งบสินค้าในสต็อก (2 ใบ) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="bg-white border border-slate-100 rounded-[20px] p-4 shadow-sm">
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">งบคงเหลือ</p>
-              <p className={`text-[24px] font-black font-mono leading-none ${budgetRemaining < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>฿{budgetRemaining.toLocaleString()}</p>
-              <p className="text-[10px] font-bold text-slate-400 mt-2">จากทั้งหมด ฿{totalBudget.toLocaleString()}</p>
-              <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mt-2">
-                <div className={`h-full transition-all ${spentPct >= 90 ? 'bg-rose-500' : 'bg-[#f56522]'}`} style={{ width: `${spentPct}%` }}/>
-              </div>
-            </div>
-            <div className="bg-white border border-slate-100 rounded-[20px] p-4 shadow-sm">
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">งบสินค้าในสต็อก</p>
-              <p className="text-[24px] font-black font-mono leading-none text-slate-800">฿{(data.totalInvValue||0).toLocaleString()}</p>
-              <p className="text-[10px] font-bold text-slate-400 mt-2">ราคาเบิก × จำนวนคงเหลือ</p>
-            </div>
-          </div>
-
-          {/* ใบเบิกรออนุมัติ */}
-          <div onClick={goToPending} className="bg-gradient-to-br from-[#f56522] to-orange-600 rounded-[20px] p-5 cursor-pointer transition-all flex justify-between items-center shadow-lg shadow-orange-200 hover:shadow-xl hover:scale-[1.01]">
-            <div>
-              <p className="text-[10px] font-bold text-white/70 uppercase tracking-widest mb-1">ใบเบิกรออนุมัติ</p>
-              <p className="text-[52px] font-black font-mono text-white leading-none">{data.pendingCount}</p>
-              <p className="text-[11px] font-semibold text-white/60 mt-2">→ กดเพื่อดูรายการ</p>
-            </div>
-            <div className="w-14 h-14 rounded-full bg-white/15 flex items-center justify-center">
-              <ClipboardList size={26} className="text-white"/>
-            </div>
-          </div>
-
           {/* รายการล่าสุด */}
-          <div className="bg-white border border-slate-100 rounded-[20px] p-4 shadow-sm overflow-hidden">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">รายการล่าสุด</p>
-            <div className="space-y-2 overflow-y-auto custom-scrollbar max-h-48">
-              {data.pendingRequests.length===0
-                ? <p className="text-[11px] text-slate-300 text-center py-4">{t.noNoPending}</p>
-                : data.pendingRequests.slice(0,5).map(o=>(
-                <div key={o.id} onClick={e=>{e.stopPropagation();goToPending();if(setPendingOrderToOpen)setPendingOrderToOpen(o);}}
-                  className="flex items-center gap-2 px-3 py-2 rounded-[10px] bg-slate-50 hover:bg-orange-50 cursor-pointer transition-all border-l-2 border-[#f56522]">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[12px] font-bold text-slate-800 truncate">{o.requesterName}</p>
-                    <p className="text-[10px] text-slate-400 truncate">{departments[o.dept]?.name} · {(o.items||[]).slice(0,1).map(i=>`${i.productName} ×${i.quantity}`).join('')}</p>
-                  </div>
-                  <span className="text-[9px] font-black text-[#f56522] shrink-0">รออนุมัติ</span>
+          <div className="bg-white border border-slate-100 rounded-[22px] p-5 shadow-sm">
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">รายการล่าสุด</p>
+            {data.pendingRequests.length===0
+              ? <p className="text-[12px] text-slate-300 text-center py-6">{t.noNoPending}</p>
+              : <div className="space-y-2">
+                  {data.pendingRequests.slice(0,5).map(o=>(
+                    <div key={o.id}
+                      onClick={e=>{e.stopPropagation();goToPending();if(setPendingOrderToOpen)setPendingOrderToOpen(o);}}
+                      className="flex items-center gap-3 px-4 py-3 rounded-[14px] bg-slate-50 hover:bg-orange-50 cursor-pointer transition-all border-l-[3px] border-[#f56522]">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[12px] font-bold text-slate-800 truncate">{o.requesterName}</p>
+                        <p className="text-[10px] text-slate-400 truncate">{departments[o.dept]?.name} · {(o.items||[]).slice(0,1).map(i=>`${i.productName} x${i.quantity}`).join('')}</p>
+                      </div>
+                      <span className="text-[9px] font-black text-[#f56522] bg-orange-100 px-2 py-1 rounded-full shrink-0">รออนุมัติ</span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+            }
           </div>
         </div>
 
-        {/* ── คอลัมน์ขวา (กรอบด้านขวา Chart แสดงการใช้งบแต่ละแผนก + สินค้าคงคลัง) ── */}
-        <div className="lg:col-span-6 flex flex-col gap-4">
-
-          {/* กรอบด้านขวา Chart: การใช้งบประมาณรายแผนกตามในรูป */}
-          <div className="bg-white border border-slate-100 rounded-[22px] p-4 sm:p-5 shadow-sm">
-            <div className="flex justify-between items-center mb-4">
-              <div>
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">📊 การใช้งบประมาณรายแผนก</p>
-                <p className="text-[11px] font-bold text-slate-500 mt-0.5">ปีงบประมาณ {currentYearKey}</p>
-              </div>
-              <div className="text-right">
-                <span className="text-[12px] font-black font-mono text-[#f56522]">฿{totalSpent.toLocaleString()}</span>
-                <span className="text-[11px] font-bold text-slate-400 font-mono"> / ฿{totalBudget.toLocaleString()}</span>
-                <p className={`text-[11px] font-bold font-mono mt-0.5 ${totalBudget - totalSpent < 0 ? 'text-rose-500' : 'text-emerald-600'}`}>
-                  คงเหลือ ฿{(totalBudget - totalSpent).toLocaleString()}
-                </p>
+        {/* คอลัมน์ขวา: Budget bars scrollable */}
+        <div className="lg:col-span-5">
+          <div className="bg-white border border-slate-100 rounded-[22px] shadow-sm overflow-hidden">
+            <div className="px-5 pt-5 pb-3 border-b border-slate-50">
+              <div className="flex justify-between items-start gap-3">
+                <div>
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">การใช้งบประมาณรายแผนก</p>
+                  <p className="text-[11px] font-bold text-slate-500 mt-0.5">ปีงบประมาณ {currentYearKey}</p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-[12px] font-black font-mono text-[#f56522]">
+                    ฿{totalSpent>=1000000?`${(totalSpent/1000000).toFixed(1)}M`:totalSpent.toLocaleString()}
+                    <span className="text-[10px] font-bold text-slate-400"> / ฿{totalBudget>=1000000?`${(totalBudget/1000000).toFixed(1)}M`:totalBudget.toLocaleString()}</span>
+                  </p>
+                  <p className={`text-[11px] font-bold font-mono ${totalBudget-totalSpent<0?'text-rose-500':'text-emerald-600'}`}>
+                    คงเหลือ ฿{(totalBudget-totalSpent)>=1000000?`${((totalBudget-totalSpent)/1000000).toFixed(1)}M`:(totalBudget-totalSpent).toLocaleString()}
+                  </p>
+                </div>
               </div>
             </div>
 
-            <div className="divide-y divide-slate-100">
+            <div className="overflow-y-auto max-h-[560px] divide-y divide-slate-50">
               {deptBudgets.length === 0 ? (
-                <p className="text-[12px] text-slate-300 text-center py-6">ไม่มีข้อมูลแผนก</p>
-              ) : (
-                deptBudgets.map(d => {
-                  const isOpen = openDept === d.id;
-                  const pctOfQuota = d.quota > 0 ? Math.round((d.spent / d.quota) * 100) : 0;
-                  const barWidth = d.quota > 0 ? Math.min(100, Math.max(d.spent > 0 ? 3 : 0, pctOfQuota)) : 0;
-
-                  return (
-                    <div key={d.id} className="py-3">
-                      <div 
-                        onClick={() => setOpenDept(isOpen ? null : d.id)}
-                        className="flex items-center gap-3 cursor-pointer hover:bg-slate-50/80 px-2 py-1 rounded-[12px] transition-colors"
-                      >
-                        <span className={`text-[10px] text-slate-400 transition-transform shrink-0 ${isOpen ? 'rotate-90' : ''}`}>
-                          ▶
-                        </span>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-[13px] font-bold text-slate-800 truncate">{d.name}</p>
-                            <span className={`text-[11px] font-black font-mono shrink-0 ${pctOfQuota >= 100 ? 'text-rose-500' : pctOfQuota >= 80 ? 'text-amber-600' : 'text-slate-400'}`}>{pctOfQuota}%</span>
-                          </div>
-                          <div className="h-2 bg-slate-100 rounded-full overflow-hidden mt-1.5">
-                            <div
-                              className={`h-full rounded-full transition-all duration-300 ${pctOfQuota >= 100 ? 'bg-rose-500' : pctOfQuota >= 80 ? 'bg-amber-500' : 'bg-gradient-to-r from-orange-400 to-[#f56522]'}`}
-                              style={{ width: `${barWidth}%` }}
-                            />
-                          </div>
-                          {/* ใช้ไป · คงเหลือ · งบ */}
-                          <div className="grid grid-cols-3 gap-2 mt-2">
-                            <div>
-                              <p className="text-[10px] font-bold text-slate-400">ใช้ไป</p>
-                              <p className="text-[14px] font-black font-mono text-[#f56522] leading-tight">฿{d.spent.toLocaleString()}</p>
-                            </div>
-                            <div>
-                              <p className="text-[10px] font-bold text-slate-400">คงเหลือ</p>
-                              <p className={`text-[14px] font-black font-mono leading-tight ${d.quota - d.spent < 0 ? 'text-rose-500' : 'text-emerald-600'}`}>฿{(d.quota - d.spent).toLocaleString()}</p>
-                            </div>
-                            <div className="text-right">
-                              <p className="text-[10px] font-bold text-slate-400">งบ</p>
-                              <p className="text-[14px] font-black font-mono text-slate-700 leading-tight">฿{d.quota.toLocaleString()}</p>
-                            </div>
-                          </div>
-                          <p className="text-[10px] text-slate-400 mt-1 font-medium">
-                            {d.kindsCount} ชนิด{d.totalPieces > 0 ? ` · ${d.totalPieces.toLocaleString()} ชิ้น` : ''}
-                          </p>
+                <p className="text-[12px] text-slate-300 text-center py-8">ไม่มีข้อมูลแผนก</p>
+              ) : deptBudgets.map(d => {
+                const isOpen = openDept === d.id;
+                const pctOfQuota = d.quota > 0 ? Math.round((d.spent / d.quota) * 100) : 0;
+                const barWidth = d.quota > 0 ? Math.min(100, Math.max(d.spent > 0 ? 3 : 0, pctOfQuota)) : 0;
+                return (
+                  <div key={d.id}>
+                    <div onClick={() => setOpenDept(isOpen ? null : d.id)}
+                      className="flex items-center gap-3 px-5 py-3.5 cursor-pointer hover:bg-slate-50/80 transition-colors">
+                      <span className={`text-[9px] text-slate-300 transition-transform shrink-0 ${isOpen?'rotate-90':''}`}>&#9658;</span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <p className="text-[13px] font-bold text-slate-800 truncate">{d.name}</p>
+                          <span className={`text-[11px] font-black font-mono shrink-0 ${pctOfQuota>=100?'text-rose-500':pctOfQuota>=80?'text-amber-600':'text-slate-400'}`}>{pctOfQuota}%</span>
                         </div>
+                        <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div className={`h-full rounded-full transition-all duration-500 ${pctOfQuota>=100?'bg-rose-500':pctOfQuota>=80?'bg-amber-500':'bg-gradient-to-r from-orange-400 to-[#f56522]'}`} style={{width:`${barWidth}%`}}/>
+                        </div>
+                        <div className="flex justify-between mt-2 gap-1">
+                          <div>
+                            <p className="text-[9px] font-bold text-slate-400 leading-none mb-0.5">ใช้ไป</p>
+                            <p className="text-[12px] font-black font-mono text-[#f56522] leading-none">{d.spent>=1000000?`฿${(d.spent/1000000).toFixed(1)}M`:d.spent>=1000?`฿${(d.spent/1000).toFixed(0)}K`:`฿${d.spent.toLocaleString()}`}</p>
+                          </div>
+                          <div className="text-center">
+                            <p className="text-[9px] font-bold text-slate-400 leading-none mb-0.5">คงเหลือ</p>
+                            <p className={`text-[12px] font-black font-mono leading-none ${d.quota-d.spent<0?'text-rose-500':'text-emerald-600'}`}>{Math.abs(d.quota-d.spent)>=1000000?`${d.quota-d.spent<0?'-':''}฿${(Math.abs(d.quota-d.spent)/1000000).toFixed(1)}M`:Math.abs(d.quota-d.spent)>=1000?`${d.quota-d.spent<0?'-':''}฿${(Math.abs(d.quota-d.spent)/1000).toFixed(0)}K`:`฿${(d.quota-d.spent).toLocaleString()}`}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-[9px] font-bold text-slate-400 leading-none mb-0.5">งบ</p>
+                            <p className="text-[12px] font-black font-mono text-slate-600 leading-none">{d.quota>=1000000?`฿${(d.quota/1000000).toFixed(1)}M`:d.quota>=1000?`฿${(d.quota/1000).toFixed(0)}K`:`฿${d.quota.toLocaleString()}`}</p>
+                          </div>
+                        </div>
+                        <p className="text-[9px] text-slate-400 mt-1.5 font-medium">{d.kindsCount} ชนิด{d.totalPieces > 0 ? ` · ${d.totalPieces.toLocaleString()} ชิ้น` : ''}</p>
                       </div>
-
-                      {/* เมื่อกดเปิด แสดงรายการสินค้าที่เบิก */}
-                      {isOpen && (
-                        <div className="bg-slate-50/80 rounded-[12px] p-3 mt-2 border border-slate-100 divide-y divide-slate-100 ml-5 mr-1 animate-in fade-in duration-200">
-                          {d.itemsList.length === 0 ? (
-                            <p className="text-[11px] text-slate-400 py-2 text-center">ยังไม่มีรายการเบิกจ่ายในปีงบประมาณนี้</p>
-                          ) : (
-                            d.itemsList.map(it => (
-                              <div key={it.name} className="flex items-center justify-between gap-2 py-1.5 text-[11px]">
-                                <span className="font-semibold text-slate-600 truncate flex-1">{it.name}</span>
-                                <span className="font-mono text-slate-400 shrink-0">฿{Math.round(it.val).toLocaleString()}</span>
-                                <span className="font-black font-mono text-slate-700 shrink-0 min-w-[55px] text-right">{it.qty.toLocaleString()} ชิ้น</span>
-                              </div>
-                            ))
-                          )}
-                        </div>
-                      )}
                     </div>
-                  );
-                })
-              )}
+                    {isOpen && (
+                      <div className="bg-slate-50/80 mx-4 mb-3 rounded-[12px] p-3 border border-slate-100 divide-y divide-slate-100 animate-in fade-in duration-200">
+                        {d.itemsList.length === 0
+                          ? <p className="text-[11px] text-slate-400 py-2 text-center">ยังไม่มีรายการเบิกจ่ายในปีงบประมาณนี้</p>
+                          : d.itemsList.map(it => (
+                            <div key={it.name} className="flex items-center justify-between gap-2 py-1.5 text-[11px]">
+                              <span className="font-semibold text-slate-600 truncate flex-1">{it.name}</span>
+                              <span className="font-mono text-slate-400 shrink-0">฿{Math.round(it.val).toLocaleString()}</span>
+                              <span className="font-black font-mono text-slate-700 shrink-0 min-w-[55px] text-right">{it.qty.toLocaleString()} ชิ้น</span>
+                            </div>
+                          ))
+                        }
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
-
         </div>
       </div>
 
-      {/* ── สินค้าคงคลัง — เต็มความกว้าง ── */}
+      {/* สินค้าคงคลัง เต็มความกว้าง */}
       <InventoryOverview products={products} onViewAll={() => goTo('inventory')} />
 
-      {/* Section: ข้อมูลรายแผนก */}
-      <div className="border-t-2 border-slate-100 pt-4">
+      {/* Section ข้อมูลรายแผนก */}
+      <div className="border-t-2 border-slate-100 pt-5">
         <div className="mb-5">
-          {/* Header row */}
           <div className="flex items-center gap-3 mb-3">
             <div className="w-1 h-6 bg-[#f56522] rounded-full shrink-0"/>
             <span className="text-[13px] font-black text-slate-800 uppercase tracking-widest">ข้อมูลรายแผนก</span>
           </div>
-          {/* Filter row — แยกบรรทัดเพื่อให้ select พอดี */}
           <div className="flex gap-2 flex-wrap">
-            {/* ปีเลือก */}
             <div className="relative shrink-0">
               <select value={filterYear} onChange={e=>setFilterYear(e.target.value)}
                 className="text-[11px] font-bold border border-slate-200 rounded-[10px] px-3 py-2 bg-white outline-none focus:border-[#f56522] cursor-pointer appearance-none pr-7">
@@ -1135,7 +1152,6 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
               </select>
               <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"/>
             </div>
-            {/* แผนกเลือก — ขยายเต็มความกว้างที่เหลือ */}
             <div className="relative flex-1 min-w-0">
               <select value={filterDept} onChange={e=>setFilterDept(e.target.value)}
                 className="w-full text-[11px] font-bold border border-slate-200 rounded-[10px] px-3 py-2 bg-white outline-none focus:border-[#f56522] cursor-pointer appearance-none pr-7 truncate">
@@ -1145,8 +1161,6 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
             </div>
           </div>
         </div>
-
-        {/* UserDashboard เต็มรูปแบบของแผนกที่เลือก */}
         <DeptUserDashboard
           deptId={filterDept}
           filterYear={parseInt(filterYear)}
@@ -1166,6 +1180,8 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
     </div>
   );
 };
+
+
 
 // ============================================
 // UserDashboard
