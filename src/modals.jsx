@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { compressImageFile, dataUrlKB, itemImage, productImage } from './utils';
 import { PERMISSIONS, ROLES } from './permissions';
+import { getPaymentMethods, hasPaymentImage } from './config';
 
 const CATEGORIES = [
   { id: 'training', th: 'อบรม',     en: 'Training' },
@@ -575,7 +576,7 @@ export const CartSummaryModal = ({
   onClose, onSubmit, t, lang,
   isProxy, proxyUser, proxyNote,
   isSale, isAdmin, customSalePrices,
-  projectSuggestions, allUsers,
+  projectSuggestions, allUsers, appSettings,
 }) => {
   const [category, setCategory] = React.useState('');
   const [projectName, setProjectName] = React.useState('');
@@ -612,6 +613,7 @@ export const CartSummaryModal = ({
     [...new Set((allUsers || []).map(u => u.name).filter(Boolean))].sort(),
     [allUsers]
   );
+  const payMethods = React.useMemo(() => getPaymentMethods(appSettings), [appSettings]);
   const filteredSuggestions = React.useMemo(() => [...new Set(projectSuggestions || [])].sort(), [projectSuggestions]);
 
   // reset เฉพาะตอน submit สำเร็จ ไม่ reset ตอนปิด modal
@@ -773,7 +775,7 @@ export const CartSummaryModal = ({
 
           {/* ส่วนลดใบขาย */}
           {isSale && (
-            <div>
+            <div className="sm:w-1/2 sm:pr-1.5">
               <label className={labelCls}>{lang === 'th' ? 'ส่วนลด' : 'Discount'}</label>
               <div className="relative">
                 <select value={discountPercent} onChange={e => setDiscountPercent(Number(e.target.value))}
@@ -848,6 +850,21 @@ export const CartSummaryModal = ({
               })}
             </div>
           </div>
+
+          {/* รูปช่องทางการชำระเงิน (QR + เลขบัญชีอยู่ในรูป) — ไว้ล่างสุดให้ลูกค้าสแกน */}
+          {isSale && payMethods.some(hasPaymentImage) && (
+            <div>
+              <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">{lang === 'th' ? 'สแกนเพื่อชำระเงิน' : 'Scan to pay'}</p>
+              <div className={`grid gap-3 ${payMethods.filter(hasPaymentImage).length > 1 ? 'sm:grid-cols-2' : ''}`}>
+                {payMethods.filter(hasPaymentImage).map(m => (
+                  <div key={m.id} className="rounded-[16px] border border-slate-200 bg-white p-3">
+                    <p className="text-[12px] font-black text-slate-700 mb-2">{m.icon} {m.label}</p>
+                    <img src={m.image} alt={m.label} className="w-full max-h-72 object-contain rounded-[12px] bg-white" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Footer */}

@@ -3,10 +3,11 @@ import {
   Settings, Wallet, User2, Layers, Save, Trash2, UserPlus,
   KeyRound, PlusCircle, Calendar, Plus, X, ChevronDown, Pencil,
   Workflow, Lock, Unlock, PlayCircle, FolderPlus, ClipboardCheck, Coins, CheckCircle2,
-  RotateCcw, Pin, AlertCircle, Check, Mail
+  RotateCcw, Pin, AlertCircle, Check, Mail, Loader2
 } from 'lucide-react';
-import { sumRequests, getFiscalStartMonth } from './utils';
+import { sumRequests, getFiscalStartMonth, compressImageFile } from './utils';
 import { isAnyAdmin, roleLabel, ROLES } from './permissions';
+import { getPaymentMethods } from './config';
 
 // สถานะ phase ณ วันนี้: ดู override ก่อน ถ้าไม่มีดูวันที่ (true=เปิด)
 const isPhaseOpen = (phaseObj) => {
@@ -1284,6 +1285,44 @@ const SettingsPage = ({
   const [openDepts, setOpenDepts] = useState(() => new Set(Object.keys(departments)));
   const [sharedEmail, setSharedEmail] = useState(appSettings?.sharedAdminEmail || '');
 
+  // ── ช่องทางการชำระเงิน (ใบขาย) ──
+  const [payMethods, setPayMethods] = useState(() => getPaymentMethods(appSettings));
+  const [newPayLabel, setNewPayLabel] = useState('');
+  const [newPayIcon, setNewPayIcon] = useState('💳');
+
+  React.useEffect(() => {
+    setPayMethods(getPaymentMethods(appSettings));
+  }, [appSettings]);
+
+  const payDirty = JSON.stringify(payMethods) !== JSON.stringify(getPaymentMethods(appSettings));
+
+  const [payUploading, setPayUploading] = useState(null);
+  const [payError, setPayError] = useState('');
+
+  const addPayMethod = () => {
+    const label = newPayLabel.trim();
+    if (!label) return;
+    const id = 'pm_' + Date.now().toString(36);
+    setPayMethods(prev => [...prev, { id, label, icon: newPayIcon.trim() || '💳', image: '' }]);
+    setNewPayLabel(''); setNewPayIcon('💳');
+  };
+
+  const setPayField = (idx, field, value) =>
+    setPayMethods(prev => prev.map((x, i) => i === idx ? { ...x, [field]: value } : x));
+
+  // รูปช่องทางเก็บเป็น base64 ในเอกสารตั้งค่า (จำกัด 1MB ทั้งเอกสาร) จึงบีบอัดให้เล็กก่อนเสมอ
+  const uploadQr = async (idx, file) => {
+    if (!file) return;
+    setPayError(''); setPayUploading(idx);
+    try {
+      const { dataUrl, kb } = await compressImageFile(file, { maxPx: 900, targetKB: 150 });
+      if (kb > 280) throw new Error(lang === 'th' ? 'รูปใหญ่เกินไป กรุณาใช้รูปที่เล็กลง' : 'Image is too large');
+      setPayField(idx, 'image', dataUrl);
+    } catch (e) {
+      setPayError(e.message);
+    } finally { setPayUploading(null); }
+  };
+
   React.useEffect(() => {
     setSharedEmail(appSettings?.sharedAdminEmail || '');
   }, [appSettings]);
@@ -1554,6 +1593,98 @@ const SettingsPage = ({
                 </button>
               </div>
             </div>
+          </div>
+
+          {/* ── ช่องทางการชำระเงิน (ใช้ในใบขาย) ── */}
+          <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
+            <h3 className="text-[14px] font-bold text-slate-800 flex items-center gap-3 mb-1">
+              <Settings size={18} className="text-[#f56522]" />
+              {lang === 'th' ? 'ช่องทางการชำระเงิน' : 'Payment Methods'}
+            </h3>
+            <p className="text-[11px] text-slate-400 mb-5">
+              {lang === 'th'
+                ? 'ช่องทางที่ให้เลือกตอนปิดการขาย · อัปโหลดรูปที่มี QR และเลขบัญชีในรูปเดียว จะแสดงท้าย popup สรุปใบขาย'
+                : 'Options shown when closing a sale. Upload one image containing the QR and account number; it appears at the end of the sale summary.'}
+            </p>
+
+            <div className="space-y-2 mb-4">
+              {payMethods.length === 0 && (
+                <p className="text-[12px] text-amber-600 font-semibold bg-amber-50 border border-amber-100 rounded-[12px] px-4 py-3">
+                  {lang === 'th' ? 'ยังไม่มีช่องทาง — ต้องมีอย่างน้อย 1 ช่องทางจึงจะบันทึกการขายได้' : 'No methods yet — at least one is required to record a sale.'}
+                </p>
+              )}
+              {payMethods.map((m, idx) => (
+                <div key={m.id} className="bg-slate-50 border border-slate-100 rounded-[14px] p-3 flex items-start gap-3">
+                  {/* รูปช่องทาง (QR + เลขบัญชีอยู่ในรูป) */}
+                  {m.image ? (
+                    <div className="shrink-0 w-24">
+                      <img src={m.image} alt={m.label} className="w-24 h-24 object-contain bg-white border border-slate-200 rounded-[12px] p-1" />
+                      <button onClick={() => setPayField(idx, 'image', '')}
+                        className="w-full mt-1 py-1.5 rounded-[8px] text-rose-500 bg-rose-50 hover:bg-rose-100 text-[11px] font-bold transition-all">
+                        {lang === 'th' ? 'ลบรูป' : 'Remove'}
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="shrink-0 w-24 h-24 flex flex-col items-center justify-center gap-1 border-2 border-dashed border-slate-200 rounded-[12px] cursor-pointer hover:border-[#f56522] hover:bg-orange-50/40 transition-all">
+                      <input type="file" accept="image/*" className="hidden"
+                        onChange={e => { uploadQr(idx, e.target.files?.[0]); e.target.value = ''; }} />
+                      {payUploading === idx
+                        ? <Loader2 size={18} className="animate-spin text-[#f56522]" />
+                        : <>
+                            <span className="text-[18px]">🖼</span>
+                            <span className="text-[10px] font-bold text-slate-400 text-center px-1">{lang === 'th' ? 'อัปโหลดรูป' : 'Upload'}</span>
+                          </>}
+                    </label>
+                  )}
+
+                  <div className="flex-1 min-w-0 flex items-center gap-2">
+                    <input value={m.icon} maxLength={4} onChange={e => setPayField(idx, 'icon', e.target.value)}
+                      className="w-11 text-center bg-white border border-slate-200 rounded-[10px] py-2 text-[16px] outline-none focus:border-[#f56522]" />
+                    <input value={m.label} onChange={e => setPayField(idx, 'label', e.target.value)}
+                      placeholder={lang === 'th' ? 'ชื่อช่องทาง' : 'Method name'}
+                      className="flex-1 min-w-0 bg-white border border-slate-200 rounded-[10px] px-3 py-2 text-[13px] font-bold outline-none focus:border-[#f56522]" />
+                    <button onClick={() => setPayMethods(prev => prev.filter((_, i) => i !== idx))}
+                      className="p-2 rounded-[10px] text-slate-300 hover:text-rose-500 hover:bg-rose-50 transition-all shrink-0">
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {payError && <p className="text-[11px] text-rose-500 font-semibold">{payError}</p>}
+            </div>
+
+            {/* เพิ่มช่องทางใหม่ */}
+            <div className="flex items-center gap-2">
+              <input value={newPayIcon} maxLength={4} onChange={e => setNewPayIcon(e.target.value)}
+                className="w-11 text-center bg-slate-50 border border-slate-200 rounded-[10px] py-2 text-[16px] outline-none focus:border-[#f56522]" />
+              <input value={newPayLabel} onChange={e => setNewPayLabel(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addPayMethod(); } }}
+                placeholder={lang === 'th' ? 'ชื่อช่องทาง เช่น บัตรเครดิต' : 'e.g. Credit card'}
+                className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-[10px] px-3 py-2 text-[13px] font-semibold outline-none focus:border-[#f56522]" />
+              <button onClick={addPayMethod} disabled={!newPayLabel.trim()}
+                className="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-slate-900 disabled:opacity-40 text-white text-[12px] font-bold active:scale-95 transition-all">
+                <UserPlus size={14} /> {lang === 'th' ? 'เพิ่ม' : 'Add'}
+              </button>
+            </div>
+
+            {payDirty && (
+              <div className="flex gap-3 pt-4">
+                <button onClick={() => setPayMethods(getPaymentMethods(appSettings))}
+                  className="px-4 py-3 rounded-[12px] text-slate-500 bg-slate-100 hover:bg-slate-200 text-[13px] font-semibold transition-all">
+                  {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
+                </button>
+                <button
+                  onClick={() => onSaveSettings({ paymentMethods: payMethods.filter(m => m.label.trim()).map(m => ({
+                    id: m.id,
+                    label: m.label.trim(),
+                    icon: (m.icon || '').trim() || '💳',
+                    image: m.image || '',
+                  })) })}
+                  className="flex items-center gap-2 px-5 py-3 rounded-[12px] bg-[#f56522] text-white text-[13px] font-bold transition-all active:scale-95 shadow-md">
+                  <Save size={14} /> {lang === 'th' ? 'บันทึกช่องทาง' : 'Save methods'}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

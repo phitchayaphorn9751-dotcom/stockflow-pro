@@ -1862,7 +1862,14 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
                     <p className="text-[15px] font-black text-slate-800 leading-snug">{s.buyerName || '—'}</p>
                     {s.note && <p className="text-[11px] font-semibold text-slate-500 mt-0.5">📋 {s.note}</p>}
                   </div>
-                  {s.soldBy && <p className="text-[11px] font-semibold mb-3 text-indigo-500">🛒 {lang === 'th' ? 'ขายโดย ' : 'by '}{s.soldBy}</p>}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3">
+                    {s.soldBy && <p className="text-[11px] font-semibold text-indigo-500">🛒 {lang === 'th' ? 'ขายโดย ' : 'by '}{s.soldBy}</p>}
+                    {s.discountPercent > 0 && (
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600">
+                        {lang === 'th' ? `ส่วนลด ${s.discountPercent}%` : `${s.discountPercent}% off`} -฿{(s.discountAmount || 0).toLocaleString()}
+                      </span>
+                    )}
+                  </div>
                   <div className="border-t border-slate-100 mb-3"/>
                   <div className="space-y-2 mb-3">{items.map((item, idx) => (<div key={idx} className="flex items-center gap-2.5"><div className="w-6 h-6 rounded-md overflow-hidden flex items-center justify-center shrink-0 border bg-slate-50 border-slate-100">{itemImage(item, products) ? <img src={itemImage(item, products)} className="w-full h-full object-cover"/> : <Package size={10} className="text-slate-300"/>}</div><span className="flex-1 text-[13px] font-semibold truncate text-slate-700">{item.productName}</span><span className="shrink-0 font-black text-[12px] font-mono min-w-[36px] text-right text-indigo-600">×{item.quantity}</span></div>))}</div>
                   <div className="flex justify-between items-center pt-2.5 border-t border-slate-100"><p className="text-[12px] font-semibold font-mono text-indigo-600">฿{(s.totalAmount || 0).toLocaleString()}</p><div className="flex items-baseline gap-1"><span className="text-[10px] font-black uppercase tracking-widest text-slate-400">{lang === 'th' ? 'รวม' : 'Total'}</span><span className="text-[28px] font-black font-mono leading-none text-indigo-600">{totalQty}</span><span className="text-[12px] font-bold text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span></div></div>

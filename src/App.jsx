@@ -979,11 +979,14 @@ const App = () => {
     }
   };
 
-  const handleSaveSettings = async ({ sharedAdminEmail }) => {
+  const handleSaveSettings = async ({ sharedAdminEmail, paymentMethods }) => {
     try {
+      const payload = {};
+      if (sharedAdminEmail !== undefined) payload.sharedAdminEmail = sharedAdminEmail || '';
+      if (paymentMethods !== undefined) payload.paymentMethods = paymentMethods;
       await setDoc(
         firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'app'),
-        { sharedAdminEmail: sharedAdminEmail || '' },
+        payload,
         { merge: true }
       );
       showToast(lang === 'th' ? 'บันทึกการตั้งค่าสำเร็จ' : 'Settings saved!', 'success');
@@ -1836,6 +1839,7 @@ const App = () => {
         proxyUser={proxyUser}
         isSale={requestMode === 'sale'}
         isAdmin={canPosModes}
+        appSettings={appSettings}
         customSalePrices={customSalePrices}
         onSubmit={handleSummarySubmit}
         allUsers={allUsers}

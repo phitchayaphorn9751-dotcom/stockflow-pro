@@ -169,3 +169,36 @@ export const translations = {
     noNoPending: "ไม่มีรายการรออนุมัติ",
   }
 };
+// ============================================
+// ช่องทางการชำระเงิน (ใบขาย)
+// ============================================
+export const PAYMENT_METHODS = [
+  { id: 'cash',     th: 'เงินสด',  en: 'Cash',     icon: '💵' },
+  { id: 'transfer', th: 'โอนเงิน', en: 'Transfer', icon: '📱' },
+];
+
+export const paymentMethodLabel = (id, lang = 'th') => {
+  const m = PAYMENT_METHODS.find(x => x.id === id);
+  if (!m) return '';
+  return lang === 'th' ? m.th : m.en;
+};
+
+// ช่องทางที่ใช้งานจริง — แอดมินแก้ได้ในหน้าตั้งค่า (เก็บใน settings/app)
+// ถ้ายังไม่เคยตั้งค่า จะใช้ค่าเริ่มต้นด้านบน
+// ช่องทางที่มีรูป (ในรูปมี QR / เลขบัญชี ครบอยู่แล้ว)
+export const hasPaymentImage = (m) => !!(m && m.image);
+
+export const getPaymentMethods = (appSettings) => {
+  const list = appSettings?.paymentMethods;
+  if (!Array.isArray(list) || list.length === 0) {
+    return PAYMENT_METHODS.map(m => ({ id: m.id, label: m.th, icon: m.icon }));
+  }
+  return list
+    .filter(m => m && m.id && m.label)
+    .map(m => ({
+      id: m.id,
+      label: m.label,
+      icon: m.icon || '💳',
+      image: m.image || m.qrImage || '', // qrImage = ชื่อฟิลด์เดิม ยังอ่านของเก่าได้
+    }));
+};
