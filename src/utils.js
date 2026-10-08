@@ -132,15 +132,15 @@ export const printReport = (reqs, departments, title = 'รายงานกา
       <td style="padding:8px 12px;font-size:12px;font-weight:600;color:#1e293b">${r.requesterName||'-'}</td>
       <td style="padding:8px 12px;font-size:12px;color:#475569">${dept}</td>
       <td style="padding:8px 12px;font-size:12px;color:#475569;max-width:200px">${items}</td>
-      <td style="padding:8px 12px;font-size:13px;text-align:right;font-family:monospace;font-weight:700;color:#f56522">฿${(r.totalPrice||0).toLocaleString()}</td>
+      <td style="padding:8px 12px;font-size:13px;text-align:right;font-family:monospace;font-weight:700;color:#f56522">฿${netTotal(r).toLocaleString()}</td>
       <td style="padding:8px 12px;text-align:center"><span style="background:${statusColor}22;color:${statusColor};padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700">${statusLabel}</span></td>
     </tr>`;
   }).join('');
 
   // ยอดที่ใช้งบจริง = จ่ายของแล้ว (DISPATCHED) — เดิมนับแค่ APPROVED ทำให้ยอดในรายงานเป็น 0
   const dispatchedReqs = reqs.filter(r => SPENT_STATUSES.includes(r.status));
-  const totalApproved = dispatchedReqs.reduce((s, r) => s+(r.totalPrice||0), 0);
-  const totalAll = reqs.reduce((s, r) => s+(r.totalPrice||0), 0);
+  const totalApproved = dispatchedReqs.reduce((s, r) => s+netTotal(r), 0);
+  const totalAll = reqs.reduce((s, r) => s+netTotal(r), 0);
 
   const html = `<!DOCTYPE html><html><head>
     <meta charset="UTF-8"><title>${title}</title>
@@ -241,6 +241,71 @@ export const isInFiscalYear = (timestamp, yearKey, fsm) => {
 // ต่อไปทุกไฟล์ต้องใช้ sumRequests() เท่านั้น
 // ============================================
 
+// ============================================
+// คืน/เปลี่ยนสินค้า (หลังจ่ายของแล้ว)
+// --------------------------------------------
+// ใบเบิกเดิมไม่ถูกแก้ — เก็บผลการคืน/เปลี่ยนไว้ในใบเดียวกันเป็น
+//   returnedQty       {productId: จำนวนที่คืนมาแล้ว (ทุกสภาพ)}
+//   returnedStockQty  {productId: จำนวนที่คืนแล้ว "กลับเข้าคลัง" (สภาพดี)}
+//   exchangeItems     [รายการสินค้าที่เปลี่ยนให้ พร้อมราคา ณ วันที่เปลี่ยน]
+//   exchangeOutQty    {productId: จำนวนที่เปลี่ยนให้}
+//   returnAdjustment  ส่วนต่างเงินสุทธิสะสม (ลบ = เครดิตคืนงบ, บวก = เบิกเพิ่ม)
+//   returnLog         ประวัติทุกครั้ง
+// ปีงบของส่วนปรับยึดตามวันที่ของใบเดิมเสมอ (เครดิตคืนปีที่ถูกหักงบ)
+// ============================================
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+export const roundMoney = round2;
+
+// ยอดสุทธิของใบเบิก = ยอดตอนจ่ายของ + ส่วนปรับจากการคืน/เปลี่ยน
+export const netTotal = (r) => (r?.totalPrice || 0) + (r?.returnAdjustment || 0);
+
+// รายการสินค้าที่อยู่กับผู้เบิกจริงตอนนี้ (สุทธิหลังคืน + รวมที่เปลี่ยนให้)
+export const getEffectiveItems = (r) => {
+  // ใบที่ไม่เคยคืน/เปลี่ยน → ใช้รายการเดิมตรง ๆ (ไม่คำนวณใหม่ ตัวเลขเดิมไม่ขยับ)
+  if (!r?.returnedQty && !(r?.exchangeItems || []).length) return r?.items || [];
+  const left = { ...(r?.returnedQty || {}) };
+  const base = (r?.items || []).map(it => {
+    const deduct = Math.min(left[it.productId] || 0, it.quantity || 0);
+    left[it.productId] = (left[it.productId] || 0) - deduct;
+    const qty = (it.quantity || 0) - deduct;
+    const price = it.price ?? (it.quantity ? (it.totalPrice || 0) / it.quantity : 0);
+    return { ...it, quantity: qty, totalPrice: round2(price * qty) };
+  }).filter(it => it.quantity > 0);
+  const extra = (r?.exchangeItems || []).map(it => {
+    const deduct = Math.min(left[it.productId] || 0, it.quantity || 0);
+    left[it.productId] = (left[it.productId] || 0) - deduct;
+    const qty = (it.quantity || 0) - deduct;
+    return { ...it, quantity: qty, totalPrice: round2((it.price || 0) * qty) };
+  }).filter(it => it.quantity > 0);
+  return [...base, ...extra];
+};
+
+// รายการที่ "คืนได้" ต่อสินค้า — ราคาต่อหน่วยเป็นค่าเฉลี่ยของยอดที่ถูกหักงบจริง
+export const getReturnableLines = (r) => {
+  const byPid = {};
+  [...(r?.items || []), ...(r?.exchangeItems || [])].forEach(it => {
+    const q = it.quantity || 0;
+    const price = it.price ?? (q ? (it.totalPrice || 0) / q : 0);
+    const e = byPid[it.productId] || (byPid[it.productId] = {
+      productId: it.productId, productName: it.productName, unit: it.unit || '', qty: 0, value: 0,
+    });
+    e.qty += q; e.value += price * q;
+  });
+  return Object.values(byPid).map(e => ({
+    productId: e.productId, productName: e.productName, unit: e.unit,
+    totalQty: e.qty,
+    returnedQty: (r?.returnedQty || {})[e.productId] || 0,
+    maxQty: Math.max(0, e.qty - ((r?.returnedQty || {})[e.productId] || 0)),
+    unitPrice: e.qty ? round2(e.value / e.qty) : 0,
+  }));
+};
+
+// จำนวนที่ออกจากคลังจริงของสินค้าหนึ่งในใบเบิก (สุทธิ: ลบที่คืนเข้าคลัง บวกที่เปลี่ยนให้)
+export const netOutQty = (r, pid) => {
+  const base = (r?.items || []).reduce((s, i) => (i.productId === pid ? s + (i.quantity || 0) : s), 0);
+  return base - ((r?.returnedStockQty || {})[pid] || 0) + ((r?.exchangeOutQty || {})[pid] || 0);
+};
+
 // "ใช้งบไปแล้วจริง" = จ่ายของออกไปแล้วเท่านั้น
 export const SPENT_STATUSES = ['DISPATCHED'];
 
@@ -255,7 +320,7 @@ export const sumRequests = (requests, { dept, yearKey, fsm, statuses = SPENT_STA
     if (!statuses.includes(r.status)) return sum;
     if (dept && r.dept !== dept) return sum;
     if (yearKey !== undefined && yearKey !== null && !isInFiscalYear(r.timestamp, yearKey, fsm)) return sum;
-    return sum + (r.totalPrice || 0);
+    return sum + netTotal(r);
   }, 0);
 
 // ============================================
@@ -366,9 +431,10 @@ export const getStockLedger = (product, requests = [], sales = []) => {
   const qtyOf = (items) =>
     (items || []).reduce((s, i) => (i.productId === pid ? s + (i.quantity || 0) : s), 0);
 
+  // ใบที่คืน/เปลี่ยนแล้วนับสุทธิ (ลบที่คืนเข้าคลัง บวกที่เปลี่ยนให้)
   const fromRequests = (requests || []).reduce((sum, r) => {
     const leftWarehouse = COMMITTED_STATUSES.includes(r.status) || !!r.dispatchedAt;
-    return leftWarehouse ? sum + qtyOf(r.items) : sum;
+    return leftWarehouse ? sum + netOutQty(r, pid) : sum;
   }, 0);
   const fromSales = (sales || []).reduce((sum, s) => sum + qtyOf(s.items), 0);
 

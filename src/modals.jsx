@@ -4,7 +4,7 @@ import {
   Download, Layers, Save, User2, UserPlus, ShoppingCart, Upload,
   Pencil, Minus, Plus, Truck, Search, ChevronDown, RefreshCw, PlusCircle, Mail
 } from 'lucide-react';
-import { compressImageFile, dataUrlKB, itemImage, productImage } from './utils';
+import { compressImageFile, dataUrlKB, itemImage, productImage, getReturnableLines, roundMoney } from './utils';
 import { PERMISSIONS, ROLES } from './permissions';
 import { getPaymentMethods, hasPaymentImage } from './config';
 
@@ -55,6 +55,7 @@ export const OrderDetailModal = ({
   onApprove, onReject, onCancel, onDispatch,
   onResubmit,   // (orderId, editedItems) → resubmit rejected order
   onDelete,     // (order) → ลบใบเบิกถาวรทุกสถานะ + คืนสต๊อก
+  onReturn,     // (order) → เปิดหน้าคืน/เปลี่ยนสินค้า (ใบที่จ่ายของแล้ว)
   isAdmin, user, departments, products = [], lang
 }) => {
 const [dispatchItems, setDispatchItems] = useState(null);
@@ -455,6 +456,38 @@ const confirmResubmit = () => {
               </div>
             )}
 
+            {/* ประวัติการคืน/เปลี่ยนสินค้า */}
+            {isDispatched && (order.returnLog || []).length > 0 && (
+              <div className="bg-amber-50 border border-amber-200 rounded-[14px] px-4 py-3 space-y-2.5">
+                <p className="text-[11px] font-black text-amber-700 uppercase tracking-widest flex items-center gap-1.5">
+                  <RefreshCw size={12} /> {lang === 'th' ? 'ประวัติการคืน/เปลี่ยนสินค้า' : 'Returns & exchanges'}
+                </p>
+                {(order.returnLog || []).map((e, i) => (
+                  <div key={i} className="bg-white/70 rounded-[10px] px-3 py-2 text-[12px] space-y-0.5">
+                    <p className="font-black text-slate-700">
+                      {e.type === 'exchange' ? (lang === 'th' ? 'เปลี่ยนสินค้า' : 'Exchange') : (lang === 'th' ? 'คืนสินค้า' : 'Return')}
+                      <span className="font-semibold text-slate-400"> · {new Date(e.atMs).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' })} · {e.by}</span>
+                    </p>
+                    <p className="text-slate-600">↩ {(e.returned || []).map(x => `${x.productName} ×${x.quantity}`).join(', ')}
+                      {e.condition === 'damaged' && <span className="text-rose-500 font-bold"> ({lang === 'th' ? 'ชำรุด/เสีย' : 'damaged'})</span>}
+                    </p>
+                    {(e.taken || []).length > 0 && (
+                      <p className="text-slate-600">➜ {(e.taken || []).map(x => `${x.productName} ×${x.quantity}`).join(', ')}</p>
+                    )}
+                    {e.reason && <p className="text-slate-400">“{e.reason}”</p>}
+                    <p className={`font-black font-mono ${e.adjustment > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                      {e.adjustment > 0 ? '+' : e.adjustment < 0 ? '−' : ''}฿{Math.abs(e.adjustment || 0).toLocaleString()}
+                      <span className="font-semibold text-slate-400"> {e.adjustment > 0 ? (lang === 'th' ? 'ใช้งบเพิ่ม' : 'extra budget') : e.adjustment < 0 ? (lang === 'th' ? 'คืนงบ' : 'budget credit') : ''}</span>
+                    </p>
+                  </div>
+                ))}
+                <p className="text-[12px] font-black text-slate-700 pt-1 border-t border-amber-200">
+                  {lang === 'th' ? 'ยอดสุทธิหลังคืน/เปลี่ยน' : 'Net total'}: ฿{((order.totalPrice || 0) + (order.returnAdjustment || 0)).toLocaleString()}
+                  <span className="font-semibold text-slate-400"> ({lang === 'th' ? 'เดิม' : 'was'} ฿{(order.totalPrice || 0).toLocaleString()})</span>
+                </p>
+              </div>
+            )}
+
             {order.approvedBy && (
               <div className="flex items-start gap-2 bg-emerald-50 rounded-[12px] px-4 py-3">
                 <CheckCircle2 size={16} className="text-emerald-500 shrink-0 mt-0.5" />
@@ -523,6 +556,13 @@ const confirmResubmit = () => {
               <RefreshCw size={17} /> {lang === 'th' ? 'แก้ไขและส่งใหม่' : 'Edit & Resubmit'}
             </button>
           )}
+          {/* Admin: คืน/เปลี่ยนสินค้า — เฉพาะใบที่จ่ายของแล้ว */}
+          {isDispatched && isAdmin && onReturn && (
+            <button onClick={() => onReturn(order)}
+              className="w-full py-3.5 rounded-[14px] font-black text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
+              <RefreshCw size={17} /> {lang === 'th' ? 'คืน / เปลี่ยนสินค้า' : 'Return / Exchange'}
+            </button>
+          )}
           {/* Admin: ลบใบเบิกถาวร — ทุกสถานะรวม DISPATCHED · คืนสต๊อกอัตโนมัติ */}
           {isAdmin && onDelete && (
             <button onClick={() => onDelete(order)}
@@ -530,6 +570,243 @@ const confirmResubmit = () => {
               <XCircle size={15} /> {lang === 'th' ? 'ลบใบเบิกถาวร (คืนสต๊อก)' : 'Delete permanently (return stock)'}
             </button>
           )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ============================================
+// ReturnExchangeModal — คืน / เปลี่ยนสินค้าหลังจ่ายของแล้ว
+// เครดิต/ส่วนต่างลงปีงบของใบเดิม · สภาพดี → กลับเข้าคลัง · ชำรุด → ไม่เข้าคลัง (ตัดทิ้ง)
+// ============================================
+const reqPriceOf = (p) => Number(p?.priceRequisition ?? p?.price ?? 0);
+
+export const ReturnExchangeModal = ({ order, products = [], departments = {}, budgetInfo, processing, onClose, onSubmit, lang }) => {
+  const [retQty, setRetQty] = React.useState({});     // {productId: จำนวนที่คืน}
+  const [condition, setCondition] = React.useState('good');
+  const [takeQty, setTakeQty] = React.useState({});   // {productId: จำนวนที่เปลี่ยนให้}
+  const [search, setSearch] = React.useState('');
+  const [reason, setReason] = React.useState('');
+
+  React.useEffect(() => {
+    setRetQty({}); setCondition('good'); setTakeQty({}); setSearch(''); setReason('');
+  }, [order?.id]);
+
+  if (!order) return null;
+
+  const lines = getReturnableLines(order);
+  const retTotal = roundMoney(lines.reduce((s, l) => s + (retQty[l.productId] || 0) * l.unitPrice, 0));
+  const retCount = lines.reduce((s, l) => s + (retQty[l.productId] || 0), 0);
+
+  // จำนวนที่เปลี่ยนให้ได้สูงสุด = สต๊อกปัจจุบัน (+ ที่คืนเข้าคลังถ้าเป็นสินค้าเดียวกันและสภาพดี)
+  const maxTake = (p) => (p.stock || 0) + (condition === 'good' ? (retQty[p.id] || 0) : 0);
+  const takeIds = Object.keys(takeQty);
+  const takeProducts = takeIds.map(id => products.find(p => p.id === id)).filter(Boolean);
+  const takeTotal = roundMoney(takeProducts.reduce((s, p) => s + reqPriceOf(p) * (takeQty[p.id] || 0), 0));
+  const takeCount = takeProducts.reduce((s, p) => s + (takeQty[p.id] || 0), 0);
+
+  const adjustment = roundMoney(takeTotal - retTotal);
+  const remainingAfter = budgetInfo ? budgetInfo.remaining - adjustment : null;
+  const overBudget = budgetInfo && budgetInfo.quota > 0 && adjustment > 0 && remainingAfter < 0;
+  const closed = !!budgetInfo?.yearClosed;
+  const overTake = takeProducts.some(p => (takeQty[p.id] || 0) > maxTake(p));
+
+  const q = search.trim().toLowerCase();
+  const results = q
+    ? products.filter(p => p.active !== false && (p.stock || 0) > 0 && !takeQty[p.id] && (p.name || '').toLowerCase().includes(q)).slice(0, 6)
+    : [];
+
+  const setRet = (pid, v, max) => setRetQty(prev => ({ ...prev, [pid]: Math.max(0, Math.min(max, v)) }));
+  const canSubmit = !processing && !closed && retCount > 0 && !overTake;
+
+  const submit = () => {
+    onSubmit({
+      order,
+      condition,
+      reason,
+      returnLines: lines.filter(l => (retQty[l.productId] || 0) > 0).map(l => ({ productId: l.productId, quantity: retQty[l.productId] })),
+      takeLines: takeProducts.filter(p => (takeQty[p.id] || 0) > 0).map(p => ({ productId: p.id, quantity: takeQty[p.id] })),
+    });
+  };
+
+  const stepBtn = 'w-8 h-8 rounded-full bg-white border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-600 active:scale-95 disabled:opacity-30';
+
+  return (
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[130] sm:p-4 animate-in fade-in"
+      onClick={e => { if (e.target === e.currentTarget && !processing) onClose(); }}>
+      <div className="bg-white rounded-t-[28px] sm:rounded-[28px] w-full max-w-lg shadow-2xl flex flex-col max-h-[94vh]">
+
+        {/* Header */}
+        <div className="flex items-center gap-3 px-6 pt-6 pb-4 shrink-0 border-b border-slate-100">
+          <div className="w-11 h-11 rounded-[14px] bg-amber-50 text-amber-600 flex items-center justify-center shrink-0"><RefreshCw size={21} /></div>
+          <div className="flex-1 min-w-0">
+            <h3 className="text-[17px] font-black text-slate-900 leading-tight">{lang === 'th' ? 'คืน / เปลี่ยนสินค้า' : 'Return / Exchange'}</h3>
+            <p className="text-[12px] text-slate-400 font-semibold mt-0.5 truncate">
+              {order.requesterName || '—'} · {departments[order.dept]?.name || order.dept}
+            </p>
+          </div>
+          <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full text-slate-400"><X size={20} /></button>
+        </div>
+
+        <div className="overflow-y-auto custom-scrollbar flex-1 px-6 py-5 space-y-5">
+
+          {closed && (
+            <div className="bg-rose-50 border border-rose-200 rounded-[14px] px-4 py-3 text-[12px] font-bold text-rose-600">
+              🔒 {lang === 'th'
+                ? `ปีงบ ${budgetInfo.yearKey} ปิดรอบอยู่ — เปิดสวิตช์ปีนี้ที่ ตั้งค่า → วงจรปีงบ ก่อนจึงจะคืน/เปลี่ยนได้`
+                : `Fiscal year ${budgetInfo.yearKey} is closed. Reopen it in settings first.`}
+            </div>
+          )}
+
+          {/* 1. สินค้าที่คืน */}
+          <div>
+            <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">1 · {lang === 'th' ? 'สินค้าที่คืน' : 'Items to return'}</p>
+            <div className="border border-slate-100 rounded-[16px] divide-y divide-slate-100 overflow-hidden">
+              {lines.map(l => {
+                const v = retQty[l.productId] || 0;
+                const done = l.maxQty === 0;
+                return (
+                  <div key={l.productId} className={`flex items-center gap-3 px-3.5 py-3 ${done ? 'opacity-50' : ''}`}>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[14px] font-bold text-slate-800 truncate">{l.productName}</p>
+                      <p className="text-[11px] font-semibold text-slate-400 mt-0.5">
+                        {lang === 'th' ? 'เบิกไป' : 'Taken'} {l.totalQty}
+                        {l.returnedQty > 0 && ` · ${lang === 'th' ? 'คืนแล้ว' : 'returned'} ${l.returnedQty}`}
+                        {' · '}{done ? (lang === 'th' ? 'คืนครบแล้ว' : 'all returned') : `${lang === 'th' ? 'คืนได้' : 'max'} ${l.maxQty} ${l.unit}`}
+                        {' · ฿'}{l.unitPrice.toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button disabled={done || v <= 0} onClick={() => setRet(l.productId, v - 1, l.maxQty)} className={stepBtn}><Minus size={14} /></button>
+                      <input type="number" min="0" max={l.maxQty} value={v} disabled={done}
+                        onChange={e => setRet(l.productId, parseInt(e.target.value) || 0, l.maxQty)}
+                        className="w-12 text-center text-[16px] font-black font-mono bg-transparent outline-none border-b-2 border-slate-200 focus:border-[#f56522]" />
+                      <button disabled={done || v >= l.maxQty} onClick={() => setRet(l.productId, v + 1, l.maxQty)} className={stepBtn}><Plus size={14} /></button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. สภาพสินค้าที่คืน */}
+          <div>
+            <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">2 · {lang === 'th' ? 'สภาพสินค้าที่คืน' : 'Condition'}</p>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { id: 'good', th: 'สภาพดี', hint: 'กลับเข้าคลัง', en: 'Good', hintEn: 'Back to stock' },
+                { id: 'damaged', th: 'ชำรุด/เสีย', hint: 'ไม่เข้าคลัง (ตัดทิ้ง)', en: 'Damaged', hintEn: 'Written off' },
+              ].map(c => (
+                <button key={c.id} type="button" onClick={() => setCondition(c.id)}
+                  className={`text-left px-3.5 py-2.5 rounded-[12px] border transition-all ${condition === c.id
+                    ? (c.id === 'good' ? 'bg-emerald-50 border-emerald-400 ring-2 ring-emerald-100' : 'bg-rose-50 border-rose-400 ring-2 ring-rose-100')
+                    : 'bg-white border-slate-200 hover:border-slate-300'}`}>
+                  <p className="text-[13px] font-black text-slate-800">{lang === 'th' ? c.th : c.en}</p>
+                  <p className="text-[11px] font-semibold text-slate-400">{lang === 'th' ? c.hint : c.hintEn}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 3. เปลี่ยนเป็นสินค้า */}
+          <div>
+            <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">
+              3 · {lang === 'th' ? 'เปลี่ยนเป็นสินค้า' : 'Exchange for'} <span className="normal-case font-semibold text-slate-300">({lang === 'th' ? 'ไม่เปลี่ยนก็ข้ามได้' : 'optional'})</span>
+            </p>
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <input value={search} onChange={e => setSearch(e.target.value)}
+                placeholder={lang === 'th' ? 'ค้นหาสินค้าที่จะเปลี่ยนให้...' : 'Search products...'}
+                className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-[12px] text-[13px] outline-none focus:border-[#f56522]" />
+            </div>
+            {results.length > 0 && (
+              <div className="mt-2 bg-white border border-slate-200 rounded-[14px] shadow-md overflow-hidden">
+                {results.map(p => (
+                  <button key={p.id} onClick={() => { setTakeQty(prev => ({ ...prev, [p.id]: 1 })); setSearch(''); }}
+                    className="w-full flex items-center gap-3 px-3.5 py-2.5 hover:bg-orange-50 transition-all text-left border-b border-slate-50 last:border-0">
+                    <div className="w-9 h-9 rounded-lg bg-slate-100 overflow-hidden flex items-center justify-center shrink-0">
+                      {productImage(p) ? <img src={productImage(p)} alt={p.name} className="w-full h-full object-cover" /> : <Package size={13} className="text-slate-400" />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[13px] font-semibold text-slate-800 truncate">{p.name}</p>
+                      <p className="text-[11px] text-slate-400">฿{reqPriceOf(p).toLocaleString()} · {lang === 'th' ? 'เหลือ' : 'left'} {p.stock} {p.unit}</p>
+                    </div>
+                    <Plus size={16} className="text-[#f56522] shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )}
+            {takeProducts.length > 0 && (
+              <div className="mt-2 border border-slate-100 rounded-[16px] divide-y divide-slate-100 overflow-hidden">
+                {takeProducts.map(p => {
+                  const v = takeQty[p.id] || 0; const mx = maxTake(p);
+                  return (
+                    <div key={p.id} className="flex items-center gap-3 px-3.5 py-3">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[14px] font-bold text-slate-800 truncate">{p.name}</p>
+                        <p className={`text-[11px] font-semibold mt-0.5 ${v > mx ? 'text-rose-500' : 'text-slate-400'}`}>
+                          ฿{reqPriceOf(p).toLocaleString()} × {v} · {lang === 'th' ? 'เหลือ' : 'left'} {mx} {p.unit}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button disabled={v <= 1} onClick={() => setTakeQty(prev => ({ ...prev, [p.id]: v - 1 }))} className={stepBtn}><Minus size={14} /></button>
+                        <input type="number" min="1" value={v}
+                          onChange={e => setTakeQty(prev => ({ ...prev, [p.id]: Math.max(1, parseInt(e.target.value) || 1) }))}
+                          className="w-12 text-center text-[16px] font-black font-mono bg-transparent outline-none border-b-2 border-slate-200 focus:border-[#f56522]" />
+                        <button disabled={v >= mx} onClick={() => setTakeQty(prev => ({ ...prev, [p.id]: v + 1 }))} className={stepBtn}><Plus size={14} /></button>
+                        <button onClick={() => setTakeQty(prev => { const n = { ...prev }; delete n[p.id]; return n; })}
+                          className="p-1.5 rounded-lg text-slate-300 hover:text-rose-500 hover:bg-rose-50 ml-1"><X size={15} /></button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* 4. เหตุผล */}
+          <div>
+            <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">4 · {lang === 'th' ? 'เหตุผล (ถ้ามี)' : 'Reason (optional)'}</p>
+            <input value={reason} onChange={e => setReason(e.target.value)}
+              placeholder={lang === 'th' ? 'เช่น สั่งผิดรุ่น / สินค้าชำรุด' : 'e.g. wrong item / defective'}
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-[12px] text-[13px] font-semibold outline-none focus:border-[#f56522]" />
+          </div>
+        </div>
+
+        {/* Footer: สรุป + ปุ่ม */}
+        <div className="px-6 pb-6 pt-4 shrink-0 border-t border-slate-100 bg-white rounded-b-[28px] space-y-3">
+          <div className="space-y-1 text-[13px]">
+            <div className="flex justify-between"><span className="font-semibold text-slate-500">{lang === 'th' ? 'เครดิตสินค้าที่คืน' : 'Return credit'} ({retCount})</span>
+              <span className="font-black font-mono text-emerald-600">−฿{retTotal.toLocaleString()}</span></div>
+            <div className="flex justify-between"><span className="font-semibold text-slate-500">{lang === 'th' ? 'สินค้าที่เปลี่ยนให้' : 'New items'} ({takeCount})</span>
+              <span className="font-black font-mono text-slate-700">+฿{takeTotal.toLocaleString()}</span></div>
+            <div className="flex justify-between items-baseline pt-1.5 border-t border-slate-100">
+              <span className="font-black text-slate-700">{adjustment > 0 ? (lang === 'th' ? 'แผนกใช้งบเพิ่ม' : 'Extra budget') : (lang === 'th' ? 'คืนงบให้แผนก' : 'Budget credit')}</span>
+              <span className={`text-[22px] font-black font-mono leading-none ${adjustment > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                {adjustment > 0 ? '+' : adjustment < 0 ? '−' : ''}฿{Math.abs(adjustment).toLocaleString()}
+              </span>
+            </div>
+            {budgetInfo && budgetInfo.quota > 0 && (
+              <p className={`text-[11px] font-semibold ${overBudget ? 'text-amber-600' : 'text-slate-400'}`}>
+                {lang === 'th' ? `ลงปีงบ ${budgetInfo.yearKey} · งบแผนกคงเหลือหลังทำรายการ ` : `FY ${budgetInfo.yearKey} · remaining after `}
+                <span className="font-mono font-black">฿{remainingAfter.toLocaleString()}</span>
+                {overBudget && (lang === 'th' ? ' · ⚠ เกินงบ (ยังบันทึกได้)' : ' · over budget')}
+              </p>
+            )}
+            {overTake && <p className="text-[11px] font-bold text-rose-500">{lang === 'th' ? 'จำนวนที่เปลี่ยนให้เกินสต๊อก' : 'Exchange quantity exceeds stock'}</p>}
+          </div>
+          <div className="flex gap-3">
+            <button onClick={onClose} disabled={processing}
+              className="flex-1 py-3.5 rounded-[14px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 text-[14px] transition-all">
+              {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
+            </button>
+            <button onClick={submit} disabled={!canSubmit}
+              className="flex-[2] py-3.5 rounded-[14px] font-black text-white bg-[#f56522] hover:bg-orange-600 disabled:opacity-40 text-[14px] shadow-lg shadow-orange-200 active:scale-95 transition-all flex items-center justify-center gap-2">
+              {processing ? <Loader2 className="animate-spin" size={18} /> : <RefreshCw size={17} />}
+              {takeCount > 0 ? (lang === 'th' ? 'ยืนยันคืน + เปลี่ยน' : 'Confirm exchange') : (lang === 'th' ? 'ยืนยันการคืน' : 'Confirm return')}
+            </button>
+          </div>
         </div>
       </div>
     </div>

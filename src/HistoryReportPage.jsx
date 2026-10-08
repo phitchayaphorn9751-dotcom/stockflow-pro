@@ -1,5 +1,6 @@
 import React from 'react';
 import { ClipboardList, CheckCircle2, Search, X, ShoppingBag, User2, FileText } from 'lucide-react';
+import { netTotal } from './utils';
 
 // ============================================
 // สรุปการเบิกรายแผนก — แผนกไหนเบิกอะไรไปกี่ชิ้น
@@ -548,8 +549,13 @@ const HistoryReportPage = ({
                     {/* Amount */}
                     <td className="px-4 py-3.5 text-right">
                       <p className={`font-black font-mono text-[13px] ${isSale ? 'text-blue-600' : 'text-[#f56522]'}`}>
-                        ฿{(rec.totalPrice || rec.totalAmount || 0).toLocaleString()}
+                        ฿{(isSale ? (rec.totalPrice || rec.totalAmount || 0) : netTotal(rec)).toLocaleString()}
                       </p>
+                      {!isSale && rec.hasReturn && (
+                        <p className="text-[10px] font-bold text-amber-600 mt-0.5">
+                          🔄 คืน/เปลี่ยน · เดิม ฿{(rec.totalPrice || 0).toLocaleString()}
+                        </p>
+                      )}
                     </td>
                   </tr>
                 );

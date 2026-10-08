@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 
 // Config & utils
 import { translations, APP_ID, EMAILJS_TEMPLATE_ADMIN, EMAILJS_TEMPLATE_USER, sendEmail } from './config';
-import { buildCSV, printOrder, printReport, DEFAULT_FISCAL_START_MONTH, getFiscalStartMonth, getFiscalYear, sumRequests, COMMITTED_STATUSES, findProductBatch, getBatchRemainingValue, getAdminBudgetByYear, getAdminInitialByYear, getStockLedger, estimateDocKB, FIRESTORE_DOC_LIMIT_KB } from './utils';
+import { buildCSV, printOrder, printReport, DEFAULT_FISCAL_START_MONTH, getFiscalStartMonth, getFiscalYear, sumRequests, COMMITTED_STATUSES, findProductBatch, getBatchRemainingValue, getAdminBudgetByYear, getAdminInitialByYear, getStockLedger, estimateDocKB, FIRESTORE_DOC_LIMIT_KB, netTotal, getEffectiveItems, getReturnableLines, roundMoney } from './utils';
 
 // Hooks
 import { useUI, useFirebase, useAppData } from './hooks';
@@ -18,7 +18,8 @@ import { Sidebar, Header, MobileBottomNav, CartSidebar } from './layout';
 // Modals
 import {
   OrderDetailModal, RejectModal, CartSummaryModal, PosItemModal,
-  AddProductModal, CreateUserModal, DeptModal, EditUserModal, AddStockModal, EditSaleModal, AddGmailModal
+  AddProductModal, CreateUserModal, DeptModal, EditUserModal, AddStockModal, EditSaleModal, AddGmailModal,
+  ReturnExchangeModal
 } from './modals';
 
 // Pages
@@ -153,6 +154,7 @@ const App = () => {
   const [addStockProduct, setAddStockProduct] = useState(null);
   const [viewOrderDetails, setViewOrderDetails] = useState(null);
   const [pendingOrderToOpen, setPendingOrderToOpen] = useState(null);
+  const [returnOrder, setReturnOrder] = useState(null); // ใบเบิกที่กำลังคืน/เปลี่ยนสินค้า
 
   useEffect(() => {
     if (pendingOrderToOpen && activeTab === 'requests') {
@@ -434,7 +436,7 @@ const App = () => {
     const itemCounts = {};
     requests.forEach(r => {
       if (r.status === 'DISPATCHED') {
-        const rItems = r.items || (r.productId ? [r] : []);
+        const rItems = r.returnLog?.length ? getEffectiveItems(r) : (r.items || (r.productId ? [r] : []));
         rItems.forEach(i => { itemCounts[i.productName] = (itemCounts[i.productName] || 0) + (i.quantity || 0); });
       }
     });
@@ -454,7 +456,7 @@ const App = () => {
         const rd = new Date(r.timestamp.seconds * 1000);
         return rd.getFullYear() === yr && rd.getMonth() === mo && r.status === 'DISPATCHED';
       });
-      return { label, total: monthReqs.reduce((s, r) => s + (r.totalPrice || 0), 0) };
+      return { label, total: monthReqs.reduce((s, r) => s + netTotal(r), 0) };
     });
     const monthlyMax = Math.max(...monthlyData.map(d => d.total), 1);
     const totalSpentMonth = deptSpending.reduce((acc, d) => acc + d.spent, 0);
@@ -853,12 +855,15 @@ const App = () => {
         await applyStockChange(items, [], { release: true });
       } else if (order.status === 'DISPATCHED') {
         // ของออกจากคลังไปแล้วจริง (reserved ถูกปล่อยไปตอนจ่ายของแล้ว) → ต้องบวก stock กลับเข้าไปตรงๆ
-        for (const item of items) {
-          const product = products.find(p => p.id === item.productId);
-          if (!product) continue; // สินค้าถูกลบ/archive ไปแล้ว ข้าม
+        // ใบที่เคยคืน/เปลี่ยน: คืนเฉพาะของที่ผู้เบิกยังถืออยู่จริง (ที่คืนเข้าคลังไปแล้วไม่บวกซ้ำ ของเสียที่ตัดทิ้งไม่ฟื้น)
+        const stillHeld = {};
+        getEffectiveItems(order).forEach(it => { stillHeld[it.productId] = (stillHeld[it.productId] || 0) + (it.quantity || 0); });
+        for (const [pid, qty] of Object.entries(stillHeld)) {
+          const product = products.find(p => p.id === pid);
+          if (!product || qty <= 0) continue; // สินค้าถูกลบ/archive ไปแล้ว ข้าม
           await updateDoc(
-            firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', item.productId),
-            { stock: (product.stock || 0) + (item.quantity || 0) }
+            firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'products', pid),
+            { stock: (product.stock || 0) + qty }
           );
         }
       }
@@ -879,6 +884,150 @@ const App = () => {
       setViewOrderDetails(null);
       showToast(lang === 'th' ? 'ลบใบเบิกและคืนสต๊อกเรียบร้อย' : 'Requisition deleted & stock returned', 'success');
     } catch (e) { showToast(e.message, 'error'); }
+    finally { setProcessing(false); }
+  };
+
+  // ============================================
+  // คืน / เปลี่ยนสินค้า หลังจ่ายของแล้ว
+  // --------------------------------------------
+  // ใบเดิมไม่ถูกแก้ — บันทึกผลลงในใบเดียวกัน (returnedQty / exchangeItems / returnAdjustment / returnLog)
+  // สต๊อก + ใบเบิก เขียนใน transaction เดียว: สำเร็จครบหรือไม่สำเร็จเลย (กันสต๊อกเพี้ยนครึ่งทาง)
+  // เครดิต/ส่วนต่างลงปีงบของ "ใบเดิม" และทำได้เฉพาะปีที่ยังไม่ปิดรอบ
+  // ============================================
+  const getOrderFiscalYear = (order) => {
+    const d = order?.timestamp?.seconds ? new Date(order.timestamp.seconds * 1000) : new Date();
+    return String(getFiscalYear(d, getFiscalStartMonth(procurementSettings, currentYearKey)));
+  };
+
+  // งบของแผนกในปีงบของใบนั้น — ไว้เตือนตอนเปลี่ยนเป็นของที่แพงกว่า
+  const getReturnBudgetInfo = (order) => {
+    if (!order) return null;
+    const yearKey = getOrderFiscalYear(order);
+    const fsm = getFiscalStartMonth(procurementSettings, yearKey);
+    const yq = yearlyQuotas[`${order.dept}_${yearKey}`]?.quota;
+    const quota = yq !== undefined ? yq : (departments[order.dept]?.quota || 0);
+    const spent = sumRequests(requests, { dept: order.dept, yearKey, fsm, statuses: COMMITTED_STATUSES });
+    return { yearKey, quota, spent, remaining: quota - spent, yearClosed: !!procurementSettings?.[yearKey]?.yearClosed };
+  };
+
+  const handleReturnExchange = async ({ order, returnLines, takeLines, condition, reason }) => {
+    if (!canOrders) { showToast(lang === 'th' ? 'คุณไม่มีสิทธิ์จัดการใบเบิก' : 'No permission', 'error'); return false; }
+    const retLines = (returnLines || []).filter(l => l.quantity > 0);
+    const newLines = (takeLines || []).filter(l => l.quantity > 0);
+    if (retLines.length === 0) { showToast(lang === 'th' ? 'กรุณาระบุสินค้าที่ต้องการคืน' : 'Select items to return', 'error'); return false; }
+
+    const info = getReturnBudgetInfo(order);
+    if (info.yearClosed) {
+      showToast(lang === 'th'
+        ? `ปีงบ ${info.yearKey} ปิดรอบอยู่ — เปิดสวิตช์ปีนี้ที่หน้าตั้งค่าก่อนจึงจะคืน/เปลี่ยนได้`
+        : `Fiscal year ${info.yearKey} is closed. Reopen it in settings first.`, 'error');
+      return false;
+    }
+
+    setProcessing(true);
+    try {
+      const { runTransaction } = await import('firebase/firestore');
+      const base = ['artifacts', APP_ID, 'public', 'data'];
+      const reqRef = firestoreDoc(db, ...base, 'requests', order.id);
+      const prodRef = (pid) => firestoreDoc(db, ...base, 'products', pid);
+
+      await runTransaction(db, async (tx) => {
+        // ── อ่านทั้งหมดก่อนเขียน ──
+        const reqSnap = await tx.get(reqRef);
+        if (!reqSnap.exists()) throw new Error(lang === 'th' ? 'ไม่พบใบเบิก' : 'Order not found');
+        const r = reqSnap.data();
+        if (r.status !== 'DISPATCHED') throw new Error(lang === 'th' ? 'คืน/เปลี่ยนได้เฉพาะใบที่จ่ายของแล้ว' : 'Only dispatched orders');
+
+        const lines = getReturnableLines(r);
+        const retDetail = retLines.map(l => {
+          const line = lines.find(x => x.productId === l.productId);
+          if (!line || l.quantity > line.maxQty) {
+            throw new Error(lang === 'th'
+              ? `คืน ${line?.productName || 'สินค้า'} ได้ไม่เกิน ${line?.maxQty || 0} (อาจมีการคืนไปแล้ว)`
+              : `Cannot return more than ${line?.maxQty || 0}`);
+          }
+          return {
+            productId: line.productId, productName: line.productName, unit: line.unit,
+            quantity: l.quantity, price: line.unitPrice, totalPrice: roundMoney(line.unitPrice * l.quantity),
+          };
+        });
+
+        const pids = [...new Set([...retDetail, ...newLines].map(x => x.productId))];
+        const snaps = {};
+        for (const pid of pids) snaps[pid] = await tx.get(prodRef(pid));
+
+        const restock = {}; // productId → จำนวนที่คืนเข้าคลัง
+        if (condition === 'good') retDetail.forEach(x => { restock[x.productId] = (restock[x.productId] || 0) + x.quantity; });
+
+        const takeDetail = newLines.map(l => {
+          const snap = snaps[l.productId];
+          if (!snap?.exists()) throw new Error(lang === 'th' ? 'ไม่พบสินค้าที่จะเปลี่ยนให้' : 'New product not found');
+          const p = snap.data();
+          if (p.active === false) throw new Error(lang === 'th' ? `${p.name} ปิดเบิกอยู่` : `${p.name} is inactive`);
+          const available = (p.stock || 0) + (restock[l.productId] || 0);
+          if (l.quantity > available) {
+            throw new Error(lang === 'th' ? `${p.name} มีสต๊อกไม่พอ (เหลือ ${p.stock || 0})` : `${p.name}: only ${p.stock || 0} left`);
+          }
+          const price = getReqPrice(p);
+          return {
+            productId: l.productId, productName: p.name, unit: p.unit || '',
+            quantity: l.quantity, price, totalPrice: roundMoney(price * l.quantity),
+          };
+        });
+
+        // ── คำนวณ ──
+        const credit = roundMoney(retDetail.reduce((s, x) => s + x.totalPrice, 0));
+        const taken = roundMoney(takeDetail.reduce((s, x) => s + x.totalPrice, 0));
+        const adjustment = roundMoney(taken - credit);
+
+        const delta = {};
+        Object.entries(restock).forEach(([pid, q]) => { delta[pid] = (delta[pid] || 0) + q; });
+        takeDetail.forEach(x => { delta[x.productId] = (delta[x.productId] || 0) - x.quantity; });
+        Object.entries(delta).forEach(([pid, d]) => {
+          const snap = snaps[pid];
+          if (!snap?.exists() || d === 0) return; // สินค้าถูกลบไปแล้ว ข้ามการปรับสต๊อก
+          tx.update(prodRef(pid), { stock: (snap.data().stock || 0) + d });
+        });
+
+        const returnedQty = { ...(r.returnedQty || {}) };
+        const returnedStockQty = { ...(r.returnedStockQty || {}) };
+        retDetail.forEach(x => {
+          returnedQty[x.productId] = (returnedQty[x.productId] || 0) + x.quantity;
+          if (condition === 'good') returnedStockQty[x.productId] = (returnedStockQty[x.productId] || 0) + x.quantity;
+        });
+        const exchangeOutQty = { ...(r.exchangeOutQty || {}) };
+        const exchangeItems = [...(r.exchangeItems || [])];
+        takeDetail.forEach(x => {
+          exchangeOutQty[x.productId] = (exchangeOutQty[x.productId] || 0) + x.quantity;
+          const same = exchangeItems.find(e => e.productId === x.productId && e.price === x.price);
+          if (same) { same.quantity += x.quantity; same.totalPrice = roundMoney(same.price * same.quantity); }
+          else exchangeItems.push({ ...x });
+        });
+
+        const entry = {
+          atMs: Date.now(),
+          by: userData?.name || 'Admin',
+          type: takeDetail.length > 0 ? 'exchange' : 'return',
+          condition, reason: (reason || '').trim(),
+          returned: retDetail, taken: takeDetail,
+          credit, takenTotal: taken, adjustment,
+        };
+        tx.update(reqRef, {
+          returnedQty, returnedStockQty, exchangeOutQty, exchangeItems,
+          returnAdjustment: roundMoney((r.returnAdjustment || 0) + adjustment),
+          returnLog: [...(r.returnLog || []), entry],
+          hasReturn: true,
+          lastReturnAt: serverTimestamp(),
+        });
+      });
+
+      setReturnOrder(null);
+      setViewOrderDetails(null);
+      showToast(lang === 'th'
+        ? (newLines.length > 0 ? 'บันทึกการคืน/เปลี่ยนสินค้าเรียบร้อย' : 'บันทึกการคืนสินค้าเรียบร้อย')
+        : 'Return saved', 'success');
+      return true;
+    } catch (e) { showToast(e.message, 'error'); return false; }
     finally { setProcessing(false); }
   };
 
@@ -1824,7 +1973,13 @@ const App = () => {
       </main>
 
             {/* Modals */}
-      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onResubmit={handleResubmit} onDelete={canSettings ? handleDeleteOrder : undefined} isAdmin={canOrders} user={user} departments={departments} products={products} lang={lang} />
+      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onResubmit={handleResubmit} onDelete={canSettings ? handleDeleteOrder : undefined} onReturn={canOrders ? (o) => setReturnOrder(o) : undefined} isAdmin={canOrders} user={user} departments={departments} products={products} lang={lang} />
+      {returnOrder && (
+        <ReturnExchangeModal
+          order={returnOrder} products={products} departments={departments}
+          budgetInfo={getReturnBudgetInfo(returnOrder)} processing={processing}
+          onClose={() => setReturnOrder(null)} onSubmit={handleReturnExchange} lang={lang} />
+      )}
       {/* CartSummaryModal — props ใหม่ */}
       <CartSummaryModal
         show={showSummaryModal}

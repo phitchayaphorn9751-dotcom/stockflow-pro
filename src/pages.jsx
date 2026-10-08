@@ -6,7 +6,7 @@ import {
   User2, KeyRound, UserPlus, Settings, AlertCircle, Calendar, X, BookOpen, Search,
   ShoppingBag, ChevronRight, ChevronDown, Eye, EyeOff, Pencil
 } from 'lucide-react';
-import { getFiscalStartMonth, isInFiscalYear, getStockLedger, productImage, itemImage } from './utils';
+import { getFiscalStartMonth, isInFiscalYear, getStockLedger, productImage, itemImage, netTotal, getEffectiveItems } from './utils';
 import { ImageGallery } from './components.jsx';
 
 // ราคาเบิก — ของเก่ามี price เดียว จึง fallback
@@ -48,7 +48,7 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
       if (!r.timestamp?.seconds) return false;
       const d = new Date(r.timestamp.seconds*1000);
       return isInFiscalYear(r.timestamp, filterYear, fsm) && d.getMonth()===calM && (r.status==='DISPATCHED');
-    }).reduce((s,r)=>s+(r.totalPrice||0),0);
+    }).reduce((s,r)=>s+netTotal(r),0);
     return { label, actual };
   }), [deptReqs, filterYear, fsm]);
   const maxBar = Math.max(...monthlyData.map(d=>d.actual),1);
@@ -230,7 +230,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
       if(!r.timestamp?.seconds) return false;
       const d = new Date(r.timestamp.seconds*1000);
       return isInFiscalYear(r.timestamp, filterYear, fsm) && d.getMonth()===calM && (r.status==='DISPATCHED');
-    }).reduce((s,r)=>s+(r.totalPrice||0),0);
+    }).reduce((s,r)=>s+netTotal(r),0);
 
     // แผน — จาก procurementPlan ถ้าส่งมา
     let planned = 0;
@@ -770,7 +770,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
       if (!map[deptId]) {
         map[deptId] = { itemsMap: {}, totalPieces: 0 };
       }
-      (r.items || []).forEach(it => {
+      getEffectiveItems(r).forEach(it => {
         const pName = it.productName || it.name || 'สินค้า';
         const qty = Number(it.quantity || it.qty || 0);
         const price = Number(it.price ?? it.unitPrice ?? 0);
@@ -1279,7 +1279,7 @@ export const UserDashboard = ({
         title: isProxy
           ? `${lang === 'th' ? 'เบิกแทน' : 'Proxy'}: ${r.requesterName || '—'} (${departments?.[r.dept]?.name || r.dept})`
           : (lang === 'th' ? 'เบิกตัวเอง' : 'Self requisition'),
-        amount: r.totalPrice || 0,
+        amount: netTotal(r),
         qty: r.totalItems || 0,
         status: r.status,
         ts: r.timestamp?.seconds || 0,
@@ -1309,7 +1309,7 @@ export const UserDashboard = ({
       if(!check||!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
       return isInFiscalYear(r.timestamp, filterYear, fsm) && d.getMonth()===calM && (r.status==='DISPATCHED');
-    }).reduce((s,r)=>s+(r.totalPrice||0),0);
+    }).reduce((s,r)=>s+netTotal(r),0);
 
     let planned=0;
     if(procurementPlan?.months && products) {
@@ -1900,7 +1900,7 @@ export const Requests = ({ requests, stats, isAdmin, user, departments, requestF
                 {req.approvedBy ? (<p className={`text-[11px] font-semibold mb-3 ${approvedColor}`}>{isDispatched ? '📦 ' : '✓ '}{isDispatched ? (lang === 'th' ? 'จ่ายโดย ' : 'by ') : (lang === 'th' ? 'อนุมัติโดย ' : 'by ')}{req.approvedBy}</p>) : <div className="mb-3"/>}
                 <div className="border-t border-slate-100 mb-3"/>
                 <div className="space-y-2 mb-3">{items.map((item, idx) => (<div key={idx} className="flex items-center gap-2.5"><div className="w-6 h-6 rounded-md overflow-hidden flex items-center justify-center shrink-0 border bg-slate-50 border-slate-100">{itemImage(item, products) ? <img src={itemImage(item, products)} className="w-full h-full object-cover"/> : <Package size={10} className="text-slate-300"/>}</div><span className={`flex-1 text-[13px] font-semibold truncate ${isDone ? 'text-slate-400' : 'text-slate-700'}`}>{item.productName}</span><span className={`shrink-0 font-black text-[12px] font-mono min-w-[36px] text-right ${qtyColor}`}>×{item.quantity}</span></div>))}</div>
-                <div className="flex justify-between items-center pt-2.5 border-t border-slate-100"><p className={`text-[12px] font-semibold font-mono ${isDone ? 'text-slate-300' : 'text-slate-400'}`}>฿{(req.totalPrice || 0).toLocaleString()}</p><div className={`flex items-baseline gap-1 ${isDone ? 'opacity-40' : ''}`}><span className="text-[10px] font-black uppercase tracking-widest text-slate-400">{lang === 'th' ? 'รวม' : 'Total'}</span><span className={`text-[28px] font-black font-mono leading-none ${totalColor}`}>{totalQty}</span><span className="text-[12px] font-bold text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span></div></div>
+                <div className="flex justify-between items-center pt-2.5 border-t border-slate-100"><p className={`text-[12px] font-semibold font-mono ${isDone ? 'text-slate-300' : 'text-slate-400'}`}>฿{netTotal(req).toLocaleString()}{req.hasReturn && <span className="ml-1.5 text-[10px] font-black not-italic px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-600 font-sans">🔄 คืน/เปลี่ยน</span>}</p><div className={`flex items-baseline gap-1 ${isDone ? 'opacity-40' : ''}`}><span className="text-[10px] font-black uppercase tracking-widest text-slate-400">{lang === 'th' ? 'รวม' : 'Total'}</span><span className={`text-[28px] font-black font-mono leading-none ${totalColor}`}>{totalQty}</span><span className="text-[12px] font-bold text-slate-400">{lang === 'th' ? 'ชิ้น' : 'pcs'}</span></div></div>
               </div>
             </div>
           );

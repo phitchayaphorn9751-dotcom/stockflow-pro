@@ -738,6 +738,9 @@ const MOVE_META = {
   OUT:     { label: 'จ่ายของออก',  cls: 'bg-blue-50 text-blue-700 border-blue-200',          sign: '',  tone: 'text-blue-600',    effect: 'ส่งมอบ · สต๊อกไม่ขยับ' },
   SOLD:    { label: 'ขาย',         cls: 'bg-indigo-50 text-indigo-700 border-indigo-200',    sign: '−', tone: 'text-indigo-600',  effect: 'สต๊อกลด' },
   RETURN:  { label: 'คืนสต๊อก',    cls: 'bg-teal-50 text-teal-700 border-teal-200',          sign: '+', tone: 'text-teal-600',    effect: 'สต๊อกเพิ่ม' },
+  RTN_IN:  { label: 'รับคืนสินค้า', cls: 'bg-teal-50 text-teal-700 border-teal-200',         sign: '+', tone: 'text-teal-600',    effect: 'สต๊อกเพิ่ม (คืนหลังจ่ายของ)' },
+  RTN_DMG: { label: 'รับคืน (เสีย)', cls: 'bg-rose-50 text-rose-700 border-rose-200',        sign: '',  tone: 'text-rose-500',    effect: 'ไม่เข้าสต๊อก · ตัดทิ้ง' },
+  EXCH_OUT:{ label: 'เปลี่ยนให้',   cls: 'bg-amber-50 text-amber-700 border-amber-200',      sign: '−', tone: 'text-amber-600',   effect: 'สต๊อกลด (เปลี่ยนสินค้า)' },
 };
 
 // แถวไทม์ไลน์หนึ่งการเคลื่อนไหว
@@ -974,6 +977,28 @@ const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHi
         }
       });
 
+      // คืน/เปลี่ยนสินค้าหลังจ่ายของ — ปรับยอดจ่ายออกให้เป็นสุทธิ (ใช้สูตรเดียวกับ getStockLedger)
+      // ใช้ type แยก (RTN_IN / RTN_DMG / EXCH_OUT) เพื่อไม่ไปปนกับการไล่ย้อน "ของที่กันไว้"
+      if (r.status === 'DISPATCHED' && (r.returnLog || []).length > 0) {
+        const who = r.requesterName || '-';
+        Object.entries(r.returnedStockQty || {}).forEach(([pid, q]) => { ensure(pid).dispatched -= q; });
+        Object.entries(r.exchangeOutQty || {}).forEach(([pid, q]) => { ensure(pid).dispatched += q; });
+        r.returnLog.forEach(entry => {
+          const ts = { seconds: Math.floor((entry.atMs || 0) / 1000) };
+          (entry.returned || []).forEach(x => {
+            ensure(x.productId, x.productName).moves.push({
+              type: entry.condition === 'damaged' ? 'RTN_DMG' : 'RTN_IN', ts, qty: x.quantity,
+              detail: `${who} คืนสินค้า${entry.reason ? ` (${entry.reason})` : ''} · โดย ${entry.by || '-'}`,
+            });
+          });
+          (entry.taken || []).forEach(x => {
+            ensure(x.productId, x.productName).moves.push({
+              type: 'EXCH_OUT', ts, qty: x.quantity,
+              detail: `เปลี่ยนสินค้าให้ ${who} · โดย ${entry.by || '-'}`,
+            });
+          });
+        });
+      }
     });
 
     sales.forEach(s => {
