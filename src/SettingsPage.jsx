@@ -36,6 +36,7 @@ const FiscalYearsTab = ({
   const [modal, setModal] = useState(null);       // { year, deptId, amount, editing }
   const [drafts, setDrafts] = useState({});      // ร่างเวลาเปิด-ปิดที่ยังไม่กดบันทึก { ปี: {openAt, closeAt} }
   const [startDraft, setStartDraft] = useState(null); // ร่างเดือนเริ่มปีงบ (ค่ากลาง) ที่ยังไม่กดบันทึก
+  const [namingDraft, setNamingDraft] = useState(null); // ร่างวิธีตั้งชื่อปีงบ ('start' | 'end') ที่ยังไม่กดบันทึก
   const [, setTick] = useState(0);                // รีเรนเดอร์ทุกนาที ให้ป้ายสถานะตามเวลาทัน
   React.useEffect(() => { const id = setInterval(() => setTick(t => t + 1), 60000); return () => clearInterval(id); }, []);
 
@@ -101,22 +102,26 @@ const FiscalYearsTab = ({
     }
   };
 
-  // ── เดือนเริ่มปีงบ: ค่ากลางค่าเดียวใช้ทุกปี → ปีงบต่อกันพอดี ไม่ทับซ้อน ไม่มีช่องว่าง ──
+  // ── เดือนเริ่มปีงบ + วิธีตั้งชื่อปีงบ: ค่ากลางค่าเดียวใช้ทุกปี → ปีงบต่อกันพอดี ไม่ทับซ้อน ไม่มีช่องว่าง ──
   const globalFsm = getFiscalStartMonth(procurementSettings, currentYearKey);
   const globalIsSet = procurementSettings?.global?.fiscalStartMonth !== undefined && procurementSettings?.global?.fiscalStartMonth !== null;
+  const globalNaming = procurementSettings?.global?.yearNaming === 'start' ? 'start' : 'end';
+  const namingIsSet = !!procurementSettings?.global?.yearNaming;
   const draftFsm = startDraft === null ? globalFsm : Number(startDraft);
-  const startDirty = startDraft !== null && Number(startDraft) !== globalFsm || (!globalIsSet && startDraft !== null);
+  const draftNaming = namingDraft === null ? globalNaming : namingDraft;
+  const startDirty = draftFsm !== globalFsm || draftNaming !== globalNaming || ((startDraft !== null || namingDraft !== null) && !(globalIsSet && namingIsSet));
   // ค่าเดิมรายปีที่ไม่ตรงกัน (ก่อนมีค่ากลาง) — บอกให้รู้ว่ากดบันทึกแล้วปีไหนจะเปลี่ยน
   const legacyMismatch = globalIsSet ? [] : years
     .map(y => [y, procurementSettings?.[y]?.fiscalStartMonth])
     .filter(([, v]) => v !== undefined && v !== null && Number(v) !== globalFsm);
   const saveStartMonth = () => {
+    const ex = fiscalYearRange(currentYearKey, draftFsm, draftNaming);
     const ok = window.confirm(lang === 'th'
-      ? `ตั้งปีงบเริ่มเดือน ${FY_MONTHS[draftFsm]} ให้ทุกปี?\n\nใบเบิกและใบขายจะถูกจัดเข้าปีงบตามวันที่ใหม่ทันที ตัวเลขงบของทุกปีอาจเปลี่ยน (ข้อมูลไม่หาย เปลี่ยนกลับได้)`
-      : `Set fiscal year start month to ${FY_MONTHS[draftFsm]} for all years?`);
+      ? `ตั้งค่าให้ทุกปี?\n\n• ปีงบเริ่มเดือน ${FY_MONTHS[draftFsm]}\n• ตั้งชื่อตามปีที่${draftNaming === 'start' ? 'เริ่ม' : 'สิ้นสุด'} → ปีงบ ${currentYearKey} = ${FY_MONTHS[ex.startMonth]} ${ex.startBE} – ${FY_MONTHS[ex.endMonth]} ${ex.endBE}\n\nใบเบิกและใบขายจะถูกจัดเข้าปีงบตามวันที่ใหม่ทันที ตัวเลขงบของทุกปีอาจเปลี่ยน (ข้อมูลไม่หาย เปลี่ยนกลับได้)`
+      : `Apply to all years?`);
     if (!ok) return;
-    onSaveProcurementSettings({ fiscalStartMonth: draftFsm, yearKey: 'global' });
-    setStartDraft(null);
+    onSaveProcurementSettings({ fiscalStartMonth: draftFsm, yearNaming: draftNaming, yearKey: 'global' });
+    setStartDraft(null); setNamingDraft(null);
   };
 
   const fmtDate = (d) => d ? new Date(d).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { day: 'numeric', month: 'short' }) : '—';
@@ -146,10 +151,10 @@ const FiscalYearsTab = ({
         </button>
       </div>
 
-      {/* ค่ากลาง: เดือนเริ่ม-สิ้นสุดของปีงบ (ใช้ทุกปี) */}
+      {/* ค่ากลาง: เดือนเริ่มของปีงบ + วิธีตั้งชื่อปีงบ (ใช้ทุกปี) */}
       {(() => {
-        const r = fiscalYearRange(currentYearKey, draftFsm);
-        const rPrev = fiscalYearRange(String(Number(currentYearKey) - 1), draftFsm);
+        const r = fiscalYearRange(currentYearKey, draftFsm, draftNaming);
+        const rPrev = fiscalYearRange(String(Number(currentYearKey) - 1), draftFsm, draftNaming);
         return (
           <div className="mb-4 bg-slate-50 border border-slate-200 rounded-[18px] p-4 space-y-3">
             <div className="flex items-center gap-3 flex-wrap">
@@ -158,28 +163,38 @@ const FiscalYearsTab = ({
                 className="text-[12px] font-black border border-slate-300 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] bg-white cursor-pointer">
                 {FY_MONTHS.map((m, i) => <option key={i} value={i}>{m}</option>)}
               </select>
-              <span className="text-[11px] font-semibold text-slate-500 bg-white border border-slate-200 rounded-[8px] px-2.5 py-1">
-                {lang === 'th' ? 'ปีงบ' : 'FY'} {currentYearKey} = {FY_MONTHS[r.startMonth]} {r.startBE} – {FY_MONTHS[r.endMonth]} {r.endBE}
-              </span>
+              <span className="text-[12px] font-black text-slate-700">{lang === 'th' ? 'ตั้งชื่อปีงบตาม' : 'named by'}</span>
+              <select value={draftNaming} onChange={e => setNamingDraft(e.target.value)}
+                className="text-[12px] font-black border border-slate-300 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] bg-white cursor-pointer">
+                <option value="start">{lang === 'th' ? 'ปีที่เริ่ม' : 'start year'}</option>
+                <option value="end">{lang === 'th' ? 'ปีที่สิ้นสุด (ปีงบราชการ)' : 'end year'}</option>
+              </select>
               {startDirty && (
                 <>
                   <button onClick={saveStartMonth}
                     className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-[10px] bg-[#f56522] text-white text-[12px] font-black active:scale-95 transition-all shadow-sm">
                     <Save size={13} /> {lang === 'th' ? 'บันทึก' : 'Save'}
                   </button>
-                  <button onClick={() => setStartDraft(null)} className="px-3 py-1.5 rounded-[10px] bg-white border border-slate-200 text-slate-500 text-[12px] font-bold">
+                  <button onClick={() => { setStartDraft(null); setNamingDraft(null); }} className="px-3 py-1.5 rounded-[10px] bg-white border border-slate-200 text-slate-500 text-[12px] font-bold">
                     {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
                   </button>
                 </>
               )}
             </div>
+            <p className="text-[12px] font-black text-slate-700">
+              {lang === 'th' ? 'ปีงบ' : 'FY'} {currentYearKey} = <span className="text-[#f56522]">{FY_MONTHS[r.startMonth]} {r.startBE} – {FY_MONTHS[r.endMonth]} {r.endBE}</span>
+            </p>
             <p className="text-[11px] text-slate-400 leading-relaxed">
               {lang === 'th'
-                ? `ใช้ค่าเดียวกับทุกปี เพื่อให้ปีงบต่อกันพอดีไม่ทับซ้อน (ปี ${Number(currentYearKey) - 1} จบ ${FY_MONTHS[rPrev.endMonth]} ${rPrev.endBE} → ปี ${currentYearKey} เริ่ม ${FY_MONTHS[r.startMonth]} ${r.startBE}) · ใบเบิกนับเข้าปีงบตามวันที่ของใบ`
-                : 'One start month for every year so fiscal years chain without overlap.'}
+                ? `ใช้ค่าเดียวกับทุกปี เพื่อให้ปีงบต่อกันพอดีไม่ทับซ้อน (ปี ${Number(currentYearKey) - 1} จบ ${FY_MONTHS[rPrev.endMonth]} ${rPrev.endBE} → ปี ${currentYearKey} เริ่ม ${FY_MONTHS[r.startMonth]} ${r.startBE}) · ใบเบิกและใบขายนับเข้าปีงบตามวันที่ของใบ · ปีงบจบสิ้นเดือน ${FY_MONTHS[r.endMonth]}`
+                : 'One start month and naming rule for every year so fiscal years chain without overlap.'}
             </p>
-            {!globalIsSet && !startDirty && (
-              <p className="text-[11px] font-semibold text-slate-400">{lang === 'th' ? 'ยังไม่ได้กำหนดค่ากลาง — ใช้ค่าเดิมของแต่ละปี/ค่าเริ่มต้น (ต.ค.)' : 'No global value yet'}</p>
+            {(!globalIsSet || !namingIsSet) && !startDirty && (
+              <p className="text-[11px] font-semibold text-slate-400">
+                {lang === 'th'
+                  ? `ยังไม่ได้บันทึกค่ากลางครบ — ตอนนี้ใช้ ${globalIsSet ? '' : 'ค่าเดิมรายปี/ต.ค. และ '}ตั้งชื่อตามปีที่สิ้นสุด (แบบปีงบราชการ) ถ้าปีงบของคุณตั้งชื่อตามปีที่เริ่ม ให้เลือก "ปีที่เริ่ม" แล้วกดบันทึก`
+                  : 'Not saved yet'}
+              </p>
             )}
             {legacyMismatch.length > 0 && (
               <p className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-[10px] px-3 py-2">
@@ -198,7 +213,7 @@ const FiscalYearsTab = ({
           const { ys, phases, closed, fsm, reqOpen, budgetLocked, budget, spent, planned } = info;
           const isMain = year === currentYearKey;
           const isOpenRow = openYear === year;
-          const fr = fiscalYearRange(year, fsm);
+          const fr = fiscalYearRange(year, fsm, globalNaming);
 
           return (
             <div key={year} className={`rounded-[18px] border transition-all ${closed ? 'border-slate-200 bg-slate-50/60' : 'border-emerald-200 bg-emerald-50/30'}`}>

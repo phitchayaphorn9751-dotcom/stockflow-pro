@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 
 // Config & utils
 import { translations, APP_ID, EMAILJS_TEMPLATE_ADMIN, EMAILJS_TEMPLATE_USER, sendEmail } from './config';
-import { buildCSV, printOrder, printReport, DEFAULT_FISCAL_START_MONTH, getFiscalStartMonth, getFiscalYear, sumRequests, COMMITTED_STATUSES, findProductBatch, getBatchRemainingValue, getAdminBudgetByYear, getAdminInitialByYear, getStockLedger, estimateDocKB, FIRESTORE_DOC_LIMIT_KB, netTotal, getEffectiveItems, getReturnableLines, roundMoney, isYearClosed, isRequisitionOpen, getBillBudgetContext } from './utils';
+import { buildCSV, printOrder, printReport, DEFAULT_FISCAL_START_MONTH, getFiscalStartMonth, getFiscalYear, sumRequests, COMMITTED_STATUSES, findProductBatch, getBatchRemainingValue, getAdminBudgetByYear, getAdminInitialByYear, getStockLedger, estimateDocKB, FIRESTORE_DOC_LIMIT_KB, netTotal, getEffectiveItems, getReturnableLines, roundMoney, isYearClosed, isRequisitionOpen, getBillBudgetContext, setFiscalNaming } from './utils';
 
 // Hooks
 import { useUI, useFirebase, useAppData } from './hooks';
@@ -178,8 +178,11 @@ const App = () => {
   const currentYear = nowDate.getFullYear() + 543; // แปลง ค.ศ. → พ.ศ. (ปีปฏิทิน)
   const currentCalMonth = nowDate.getMonth(); // 0=ม.ค.
 
-  // ปีงบประมาณคำนวณอัตโนมัติตามวันที่ (อิง DEFAULT_FISCAL_START_MONTH = 9 ต.ค. ตามปีงบราชการไทย เช่น ต.ค.68 - ก.ย.69 คือปี 2569)
-  const autoFiscalYear = getFiscalYear(nowDate, DEFAULT_FISCAL_START_MONTH);
+  // วิธีตั้งชื่อปีงบ (ปีที่เริ่ม/ปีที่สิ้นสุด) เป็นค่ากลาง — ตั้งให้โมดูล utils ก่อนใช้งานทุกครั้งที่เรนเดอร์
+  const fiscalNaming = procurementSettings?.global?.yearNaming === 'start' ? 'start' : 'end';
+  setFiscalNaming(fiscalNaming);
+  // ปีงบประมาณคำนวณอัตโนมัติตามวันที่วันนี้ ด้วยเดือนเริ่มต้นกลางและวิธีตั้งชื่อที่ตั้งไว้ (ยังไม่เคยตั้ง = ต.ค. ตามปีงบราชการ)
+  const autoFiscalYear = getFiscalYear(nowDate, getFiscalStartMonth(procurementSettings, null));
   // อนุญาตให้ Admin กำหนด activeFiscalYear ใน appSettings ได้ หากไม่กำหนดจะใช้อัตโนมัติตามวันที่
   const activeYearConfig = appSettings?.activeFiscalYear;
   const fiscalYear = activeYearConfig ? Number(activeYearConfig) : autoFiscalYear;
@@ -213,7 +216,7 @@ const App = () => {
   // ปิดถ้าปีงบนั้นปิดรอบ หรือสวิตช์ "เปิดเบิก" ปิด (กฎกลางอยู่ใน utils)
   const reqClosed = useMemo(
     () => !isRequisitionOpen(procurementSettings?.[String(getFiscalYear(new Date(), fiscalStartMonth))]),
-    [procurementSettings, fiscalStartMonth, nowTick]
+    [procurementSettings, fiscalStartMonth, fiscalNaming, nowTick]
   );
 
   // Firestore data
@@ -366,7 +369,7 @@ const App = () => {
       spent[id] = sumRequests(requests, { dept: id, yearKey: currentYearKey, fsm: fiscalStartMonth });
     });
     return spent;
-  }, [requests, departments, currentYearKey, fiscalStartMonth]);
+  }, [requests, departments, currentYearKey, fiscalStartMonth, fiscalNaming]);
 
   const myDeptData = useMemo(() => {
     if (!userData || !userData.dept) return { quota: 0, spent: 0 };
@@ -1945,7 +1948,7 @@ const App = () => {
   // Main render
   // ============================================
   return (
-    <div className="h-screen w-full bg-[#fcfcfc] text-slate-900 flex font-sans antialiased overflow-hidden relative">
+    <div key={`fy-${fiscalNaming}-${fiscalStartMonth}`} className="h-screen w-full bg-[#fcfcfc] text-slate-900 flex font-sans antialiased overflow-hidden relative">
       <Toast toasts={toasts} removeToast={removeToast} />
       <ConfirmModal confirm={confirm} onConfirm={handleConfirmYes} onCancel={handleConfirmNo} />
 

@@ -215,25 +215,35 @@ export const getFiscalStartMonth = (procurementSettings, yearKey) => {
   return (v === undefined || v === null) ? DEFAULT_FISCAL_START_MONTH : Number(v);
 };
 
-// ช่วงเดือนของปีงบ (พ.ศ.) ตามเดือนเริ่มต้น เช่น fsm=9, 2570 → ต.ค. 2569 – ก.ย. 2570
-export const fiscalYearRange = (yearKey, fsm) => {
+// ช่วงเดือนของปีงบ (พ.ศ.) ตามเดือนเริ่มต้นและวิธีตั้งชื่อ
+// เช่น fsm=9 'end', 2570 → ต.ค. 2569 – ก.ย. 2570 · fsm=4 'start', 2569 → พ.ค. 2569 – เม.ย. 2570
+export const fiscalYearRange = (yearKey, fsm, naming = FISCAL_NAMING) => {
   const y = Number(yearKey);
-  const startBE = fsm === 0 ? y : y - 1;
-  const endMonth = (fsm + 11) % 12;
-  return { startMonth: fsm, startBE, endMonth, endBE: y };
+  if (fsm === 0) return { startMonth: 0, startBE: y, endMonth: 11, endBE: y };
+  const startBE = naming === 'start' ? y : y - 1;
+  return { startMonth: fsm, startBE, endMonth: (fsm + 11) % 12, endBE: startBE + 1 };
 };
 
 // แปลงเดือนปฏิทิน (0-11) ↔ index ในปีงบ (0 = เดือนเริ่มปีงบ)
 export const calToFiscalMonth = (calMonth, fsm) => (calMonth - fsm + 12) % 12;
 export const fiscalToCalMonth = (fiscalIndex, fsm) => (fsm + fiscalIndex) % 12;
 
-// คำนวณปีงบประมาณ (พ.ศ.) จากวันที่ใดๆ + เดือนเริ่มปีงบ
-// ยึด "ปีที่ปีงบจบ" เป็นชื่อปีงบ (แบบราชการไทย) เช่น fsm=ต.ค. → ปีงบ 2569 = ต.ค.2568–ก.ย.2569
-// ข้อยกเว้น: ถ้า fsm=ม.ค. (index 0) ปีงบ = ปีปฏิทินเป๊ะ ไม่ข้ามปี จึงไม่ต้อง +1
-export const getFiscalYear = (date, fsm) => {
+// คำนวณปีงบประมาณ (พ.ศ.) จากวันที่ใดๆ + เดือนเริ่มปีงบ + วิธีตั้งชื่อ
+// วิธีตั้งชื่อปีงบ (ตั้งค่ากลางครั้งเดียว ทั้งระบบอ่านจากที่นี่):
+//   'end'   = ตามปีที่ "สิ้นสุด" (ปีงบราชการ) เช่น ต.ค.68 – ก.ย.69 = ปี 69
+//   'start' = ตามปีที่ "เริ่ม"           เช่น พ.ค.69 – เม.ย.70 = ปี 69
+// เริ่ม ม.ค. (fsm=0) ปีงบ = ปีปฏิทิน ไม่ต่างกัน
+// เก็บเป็นค่ากลางระดับโมดูลเพื่อให้ทุกจุดที่เรียก getFiscalYear/isInFiscalYear (30+ จุด) ตรงกันโดยไม่ต้องส่งต่อทีละจุด
+// App เป็นผู้ตั้งค่านี้จาก procurementSettings.global.yearNaming ทุกครั้งที่เรนเดอร์
+let FISCAL_NAMING = 'end';
+export const setFiscalNaming = (v) => { FISCAL_NAMING = v === 'start' ? 'start' : 'end'; };
+export const getFiscalNaming = () => FISCAL_NAMING;
+
+export const getFiscalYear = (date, fsm, naming = FISCAL_NAMING) => {
   const be = toBE(date.getFullYear());
   if (fsm === 0) return be;
-  return date.getMonth() >= fsm ? be + 1 : be;
+  const startLabel = date.getMonth() >= fsm ? be : be - 1; // ปี พ.ศ. ที่ปีงบ "เริ่ม"
+  return naming === 'start' ? startLabel : startLabel + 1;
 };
 
 // เช็คว่า timestamp (firestore {seconds}) อยู่ในปีงบ yearKey หรือไม่
