@@ -217,11 +217,13 @@ export const getFiscalStartMonth = (procurementSettings, yearKey) => {
 
 // ช่วงเดือนของปีงบ (พ.ศ.) ตามเดือนเริ่มต้นและวิธีตั้งชื่อ
 // เช่น fsm=9 'end', 2570 → ต.ค. 2569 – ก.ย. 2570 · fsm=4 'start', 2569 → พ.ค. 2569 – เม.ย. 2570
-export const fiscalYearRange = (yearKey, fsm, naming = FISCAL_NAMING) => {
+// fromPast=true เมื่อเป็นปีงบแรกของระบบ (เริ่มตั้งแต่อดีต ไม่มีวันเริ่มต้นตายตัว) — startMonth/startBE คือวันเริ่มตามกติกาเท่านั้น
+export const fiscalYearRange = (yearKey, fsm, naming = FISCAL_NAMING, first = FISCAL_FIRST_YEAR) => {
   const y = Number(yearKey);
-  if (fsm === 0) return { startMonth: 0, startBE: y, endMonth: 11, endBE: y };
+  const fromPast = !!(first && y === Number(first));
+  if (fsm === 0) return { startMonth: 0, startBE: y, endMonth: 11, endBE: y, fromPast };
   const startBE = naming === 'start' ? y : y - 1;
-  return { startMonth: fsm, startBE, endMonth: (fsm + 11) % 12, endBE: startBE + 1 };
+  return { startMonth: fsm, startBE, endMonth: (fsm + 11) % 12, endBE: startBE + 1, fromPast };
 };
 
 // แปลงเดือนปฏิทิน (0-11) ↔ index ในปีงบ (0 = เดือนเริ่มปีงบ)
@@ -239,11 +241,21 @@ let FISCAL_NAMING = 'end';
 export const setFiscalNaming = (v) => { FISCAL_NAMING = v === 'start' ? 'start' : 'end'; };
 export const getFiscalNaming = () => FISCAL_NAMING;
 
-export const getFiscalYear = (date, fsm, naming = FISCAL_NAMING) => {
+// ปีงบแรกของระบบ: ข้อมูลทุกใบที่ลงวันที่ "ก่อน" ปีงบนี้ถูกรวมเข้าปีงบแรกทั้งหมด (ปีงบแรกเริ่มตั้งแต่อดีต)
+// เช่น ปีงบแรก = 2569 (พ.ค.69 – เม.ย.70, ตั้งชื่อตามปีที่เริ่ม) → ใบก่อน พ.ค.69 ก็นับเป็นปี 2569 · ว่าง = ไม่รวม ใช้ตามวันที่ล้วน ๆ
+let FISCAL_FIRST_YEAR = null;
+export const setFiscalFirstYear = (v) => { const n = Number(v); FISCAL_FIRST_YEAR = (v !== null && v !== undefined && v !== '' && Number.isFinite(n) && n > 0) ? n : null; };
+export const getFiscalFirstYear = () => FISCAL_FIRST_YEAR;
+
+export const getFiscalYear = (date, fsm, naming = FISCAL_NAMING, first = FISCAL_FIRST_YEAR) => {
   const be = toBE(date.getFullYear());
-  if (fsm === 0) return be;
-  const startLabel = date.getMonth() >= fsm ? be : be - 1; // ปี พ.ศ. ที่ปีงบ "เริ่ม"
-  return naming === 'start' ? startLabel : startLabel + 1;
+  let label;
+  if (fsm === 0) label = be;
+  else {
+    const startLabel = date.getMonth() >= fsm ? be : be - 1; // ปี พ.ศ. ที่ปีงบ "เริ่ม"
+    label = naming === 'start' ? startLabel : startLabel + 1;
+  }
+  return (first && label < first) ? first : label;
 };
 
 // เช็คว่า timestamp (firestore {seconds}) อยู่ในปีงบ yearKey หรือไม่
@@ -301,6 +313,24 @@ export const isYearClosed = (ys, now = new Date()) => {
     return false;
   }
   return !!ys.yearClosed;
+};
+
+// ปีงบที่ระบบใช้งานอยู่ = "ปีงบที่เปิด" (ไม่ใช่ปีที่ตั้งเองอีกต่อไป)
+//   ปีของวันนี้เปิดอยู่ → ใช้ปีนั้น · ไม่เปิด → ปีที่เปิดล่าสุดที่ไม่เกินวันนี้ → ไม่มีก็ปีที่เปิดที่ใกล้สุดข้างหน้า → ไม่มีปีไหนเปิดเลย ใช้ปีของวันนี้
+// ผู้สมัครคือปีของวันนี้ + ปีที่มีเอกสารตั้งค่า (ปีที่ไม่เคยตั้งอะไรถือว่าเปิด แต่ต้องเป็นปีของวันนี้ถึงจะถูกเลือก)
+export const getOpenFiscalYear = ({ procurementSettings, todayYear, now = new Date() }) => {
+  const today = Number(todayYear);
+  const first = FISCAL_FIRST_YEAR;
+  const set = new Set([today]);
+  Object.keys(procurementSettings || {}).forEach(k => { if (/^\d{4}$/.test(k)) set.add(Number(k)); });
+  const open = [...set]
+    .filter(y => (!first || y >= first) && !isYearClosed(procurementSettings?.[String(y)], now))
+    .sort((a, b) => a - b);
+  if (open.includes(today)) return today;
+  const before = open.filter(y => y < today);
+  if (before.length) return before[before.length - 1];
+  if (open.length) return open[0];
+  return today;
 };
 
 // จัดสรรงบ/เปิดเบิก = สวิตช์เปิด-ปิด (ไม่มี/ไม่ได้ตั้ง = เปิด) และต้องไม่ใช่ปีที่ปิดรอบ

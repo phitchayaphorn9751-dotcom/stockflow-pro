@@ -3,7 +3,7 @@ import {
   Settings, Wallet, User2, Layers, Save, Trash2, UserPlus,
   KeyRound, PlusCircle, Plus, X, ChevronDown, Pencil,
   Workflow, PlayCircle, ClipboardCheck, Coins,
-  RotateCcw, Pin, Mail, Loader2
+  Mail, Loader2
 } from 'lucide-react';
 import { sumRequests, getFiscalStartMonth, fiscalYearRange, compressImageFile, isPhaseOpen, isYearClosed, isBudgetingOpen, isRequisitionOpen, hasPhaseSetting, hasYearSchedule } from './utils';
 import { isAnyAdmin, isSuperAdmin, getPermissions, roleLabel, ROLES, PERMISSIONS } from './permissions';
@@ -27,8 +27,8 @@ const FY_PHASES = [
 const FY_MONTHS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 
 const FiscalYearsTab = ({
-  lang, departments, yearlyQuotas, currentYearKey, autoFiscalYear, activeFiscalYearConfig,
-  onSetActiveFiscalYear, onUpdateQuota, requests, procurementSettings,
+  lang, departments, yearlyQuotas, currentYearKey, autoFiscalYear,
+  onUpdateQuota, requests, procurementSettings,
   onSaveProcurementSettings, onCloseYear, onToggleCloseYear,
 }) => {
   const [openYear, setOpenYear] = useState(currentYearKey || '');
@@ -37,6 +37,7 @@ const FiscalYearsTab = ({
   const [drafts, setDrafts] = useState({});      // ร่างเวลาเปิด-ปิดที่ยังไม่กดบันทึก { ปี: {openAt, closeAt} }
   const [startDraft, setStartDraft] = useState(null); // ร่างเดือนเริ่มปีงบ (ค่ากลาง) ที่ยังไม่กดบันทึก
   const [namingDraft, setNamingDraft] = useState(null); // ร่างวิธีตั้งชื่อปีงบ ('start' | 'end') ที่ยังไม่กดบันทึก
+  const [firstDraft, setFirstDraft] = useState(null);   // ร่างปีงบแรกของระบบ ('' = ไม่กำหนด) ที่ยังไม่กดบันทึก
   const [, setTick] = useState(0);                // รีเรนเดอร์ทุกนาที ให้ป้ายสถานะตามเวลาทัน
   React.useEffect(() => { const id = setInterval(() => setTick(t => t + 1), 60000); return () => clearInterval(id); }, []);
 
@@ -53,7 +54,9 @@ const FiscalYearsTab = ({
       if (y && /^\d{4}$/.test(y)) set.add(y);
     });
     extraYears.forEach(y => set.add(y));
-    return Array.from(set).filter(Boolean).sort((a, b) => b.localeCompare(a));
+    const fy = procurementSettings?.global?.firstYear;
+    const firstN = (fy !== undefined && fy !== null && fy !== '') ? Number(fy) : null;
+    return Array.from(set).filter(Boolean).filter(y => !firstN || Number(y) >= firstN).sort((a, b) => b.localeCompare(a));
   }, [currentYearKey, autoFiscalYear, procurementSettings, yearlyQuotas, extraYears]);
 
   const deptList = Object.entries(departments || {});
@@ -102,26 +105,50 @@ const FiscalYearsTab = ({
     }
   };
 
-  // ── เดือนเริ่มปีงบ + วิธีตั้งชื่อปีงบ: ค่ากลางค่าเดียวใช้ทุกปี → ปีงบต่อกันพอดี ไม่ทับซ้อน ไม่มีช่องว่าง ──
+  // ── ค่ากลางของปีงบ: เดือนเริ่ม + วิธีตั้งชื่อ + ปีงบแรก — ค่าเดียวใช้ทุกปี → ปีงบต่อกันพอดี ไม่ทับซ้อน ไม่มีช่องว่าง ──
   const globalFsm = getFiscalStartMonth(procurementSettings, currentYearKey);
   const globalIsSet = procurementSettings?.global?.fiscalStartMonth !== undefined && procurementSettings?.global?.fiscalStartMonth !== null;
   const globalNaming = procurementSettings?.global?.yearNaming === 'start' ? 'start' : 'end';
   const namingIsSet = !!procurementSettings?.global?.yearNaming;
+  const rawFirst = procurementSettings?.global?.firstYear;
+  const savedFirst = (rawFirst !== undefined && rawFirst !== null && rawFirst !== '') ? Number(rawFirst) : null;
   const draftFsm = startDraft === null ? globalFsm : Number(startDraft);
   const draftNaming = namingDraft === null ? globalNaming : namingDraft;
-  const startDirty = draftFsm !== globalFsm || draftNaming !== globalNaming || ((startDraft !== null || namingDraft !== null) && !(globalIsSet && namingIsSet));
+  const draftFirst = firstDraft === null ? (savedFirst ? String(savedFirst) : '') : firstDraft;
+  const draftFirstN = draftFirst ? Number(draftFirst) : null;
+  const startDirty = draftFsm !== globalFsm || draftNaming !== globalNaming || draftFirst !== (savedFirst ? String(savedFirst) : '')
+    || ((startDraft !== null || namingDraft !== null) && !(globalIsSet && namingIsSet));
+  // ปีที่ให้เลือกเป็นปีงบแรก: ปีที่มีข้อมูล/ตั้งค่า + ปีใกล้ปีปัจจุบัน
+  const firstCandidates = (() => {
+    const set = new Set();
+    const cy = Number(currentYearKey);
+    for (let d = -3; d <= 1; d++) set.add(String(cy + d));
+    Object.keys(procurementSettings || {}).forEach(k => { if (/^\d{4}$/.test(k)) set.add(k); });
+    Object.keys(yearlyQuotas || {}).forEach(k => { const y = k.split('_')[1]; if (y && /^\d{4}$/.test(y)) set.add(y); });
+    if (savedFirst) set.add(String(savedFirst));
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  })();
+  // งบที่เคยตั้งไว้ในปีก่อนปีงบแรก (จะไม่ถูกนับแล้ว เพราะข้อมูลก่อนหน้ารวมเข้าปีงบแรก)
+  const orphanQuotaYears = draftFirstN
+    ? Array.from(new Set(Object.keys(yearlyQuotas || {}).map(k => k.split('_')[1]).filter(y => /^\d{4}$/.test(y || '') && Number(y) < draftFirstN && Object.entries(yearlyQuotas).some(([kk, v]) => kk.endsWith('_' + y) && (v.quota || 0) > 0)))).sort()
+    : [];
   // ค่าเดิมรายปีที่ไม่ตรงกัน (ก่อนมีค่ากลาง) — บอกให้รู้ว่ากดบันทึกแล้วปีไหนจะเปลี่ยน
   const legacyMismatch = globalIsSet ? [] : years
     .map(y => [y, procurementSettings?.[y]?.fiscalStartMonth])
     .filter(([, v]) => v !== undefined && v !== null && Number(v) !== globalFsm);
+  const rangeText = (y, fsmV, namingV, firstV) => {
+    const r = fiscalYearRange(y, fsmV, namingV, firstV);
+    return `${r.fromPast ? (lang === 'th' ? 'ตั้งแต่อดีต' : 'from the beginning') : `${FY_MONTHS[r.startMonth]} ${r.startBE}`} – ${FY_MONTHS[r.endMonth]} ${r.endBE}`;
+  };
   const saveStartMonth = () => {
-    const ex = fiscalYearRange(currentYearKey, draftFsm, draftNaming);
+    const lines = (draftFirstN ? [draftFirstN, draftFirstN + 1] : [Number(currentYearKey)])
+      .map(y => `   ปีงบ ${y} = ${rangeText(y, draftFsm, draftNaming, draftFirstN)}`).join('\n');
     const ok = window.confirm(lang === 'th'
-      ? `ตั้งค่าให้ทุกปี?\n\n• ปีงบเริ่มเดือน ${FY_MONTHS[draftFsm]}\n• ตั้งชื่อตามปีที่${draftNaming === 'start' ? 'เริ่ม' : 'สิ้นสุด'} → ปีงบ ${currentYearKey} = ${FY_MONTHS[ex.startMonth]} ${ex.startBE} – ${FY_MONTHS[ex.endMonth]} ${ex.endBE}\n\nใบเบิกและใบขายจะถูกจัดเข้าปีงบตามวันที่ใหม่ทันที ตัวเลขงบของทุกปีอาจเปลี่ยน (ข้อมูลไม่หาย เปลี่ยนกลับได้)`
+      ? `ตั้งค่าให้ทุกปี?\n\n• ปีงบเริ่มเดือน ${FY_MONTHS[draftFsm]} · ตั้งชื่อตามปีที่${draftNaming === 'start' ? 'เริ่ม' : 'สิ้นสุด'}\n${lines}\n\nใบเบิกและใบขายจะถูกจัดเข้าปีงบตามวันที่ใหม่ทันที ตัวเลขงบของทุกปีอาจเปลี่ยน (ข้อมูลไม่หาย เปลี่ยนกลับได้)`
       : `Apply to all years?`);
     if (!ok) return;
-    onSaveProcurementSettings({ fiscalStartMonth: draftFsm, yearNaming: draftNaming, yearKey: 'global' });
-    setStartDraft(null); setNamingDraft(null);
+    onSaveProcurementSettings({ fiscalStartMonth: draftFsm, yearNaming: draftNaming, firstYear: draftFirstN, yearKey: 'global' });
+    setStartDraft(null); setNamingDraft(null); setFirstDraft(null);
   };
 
   const fmtDate = (d) => d ? new Date(d).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', { day: 'numeric', month: 'short' }) : '—';
@@ -151,10 +178,9 @@ const FiscalYearsTab = ({
         </button>
       </div>
 
-      {/* ค่ากลาง: เดือนเริ่มของปีงบ + วิธีตั้งชื่อปีงบ (ใช้ทุกปี) */}
+      {/* ค่ากลางของปีงบ: เดือนเริ่ม · วิธีตั้งชื่อ · ปีงบแรก (ใช้ทุกปี) */}
       {(() => {
-        const r = fiscalYearRange(currentYearKey, draftFsm, draftNaming);
-        const rPrev = fiscalYearRange(String(Number(currentYearKey) - 1), draftFsm, draftNaming);
+        const previewYears = draftFirstN ? [draftFirstN, draftFirstN + 1] : [Number(currentYearKey)];
         return (
           <div className="mb-4 bg-slate-50 border border-slate-200 rounded-[18px] p-4 space-y-3">
             <div className="flex items-center gap-3 flex-wrap">
@@ -163,37 +189,55 @@ const FiscalYearsTab = ({
                 className="text-[12px] font-black border border-slate-300 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] bg-white cursor-pointer">
                 {FY_MONTHS.map((m, i) => <option key={i} value={i}>{m}</option>)}
               </select>
-              <span className="text-[12px] font-black text-slate-700">{lang === 'th' ? 'ตั้งชื่อปีงบตาม' : 'named by'}</span>
+              <span className="text-[12px] font-black text-slate-700">{lang === 'th' ? 'ตั้งชื่อตาม' : 'named by'}</span>
               <select value={draftNaming} onChange={e => setNamingDraft(e.target.value)}
                 className="text-[12px] font-black border border-slate-300 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] bg-white cursor-pointer">
                 <option value="start">{lang === 'th' ? 'ปีที่เริ่ม' : 'start year'}</option>
                 <option value="end">{lang === 'th' ? 'ปีที่สิ้นสุด (ปีงบราชการ)' : 'end year'}</option>
               </select>
+            </div>
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="text-[12px] font-black text-slate-700">🏁 {lang === 'th' ? 'ปีงบแรกของระบบ' : 'First fiscal year'}</span>
+              <select value={draftFirst} onChange={e => setFirstDraft(e.target.value)}
+                className="text-[12px] font-black border border-slate-300 rounded-[10px] px-3 py-1.5 outline-none focus:border-[#f56522] bg-white cursor-pointer">
+                <option value="">{lang === 'th' ? 'ไม่กำหนด (ตามวันที่ล้วน ๆ)' : 'not set'}</option>
+                {firstCandidates.map(y => <option key={y} value={y}>{y}</option>)}
+              </select>
+              <span className="text-[11px] text-slate-400">{lang === 'th' ? 'ข้อมูลทุกใบที่ลงวันที่ก่อนหน้านั้น รวมเป็นปีงบแรกทั้งหมด' : 'Everything dated earlier counts in this year'}</span>
               {startDirty && (
                 <>
                   <button onClick={saveStartMonth}
                     className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-[10px] bg-[#f56522] text-white text-[12px] font-black active:scale-95 transition-all shadow-sm">
                     <Save size={13} /> {lang === 'th' ? 'บันทึก' : 'Save'}
                   </button>
-                  <button onClick={() => { setStartDraft(null); setNamingDraft(null); }} className="px-3 py-1.5 rounded-[10px] bg-white border border-slate-200 text-slate-500 text-[12px] font-bold">
+                  <button onClick={() => { setStartDraft(null); setNamingDraft(null); setFirstDraft(null); }} className="px-3 py-1.5 rounded-[10px] bg-white border border-slate-200 text-slate-500 text-[12px] font-bold">
                     {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
                   </button>
                 </>
               )}
             </div>
-            <p className="text-[12px] font-black text-slate-700">
-              {lang === 'th' ? 'ปีงบ' : 'FY'} {currentYearKey} = <span className="text-[#f56522]">{FY_MONTHS[r.startMonth]} {r.startBE} – {FY_MONTHS[r.endMonth]} {r.endBE}</span>
-            </p>
+            <div className="space-y-0.5">
+              {previewYears.map(y => (
+                <p key={y} className="text-[12px] font-black text-slate-700">
+                  {lang === 'th' ? 'ปีงบ' : 'FY'} {y} = <span className="text-[#f56522]">{rangeText(y, draftFsm, draftNaming, draftFirstN)}</span>
+                </p>
+              ))}
+            </div>
             <p className="text-[11px] text-slate-400 leading-relaxed">
               {lang === 'th'
-                ? `ใช้ค่าเดียวกับทุกปี เพื่อให้ปีงบต่อกันพอดีไม่ทับซ้อน (ปี ${Number(currentYearKey) - 1} จบ ${FY_MONTHS[rPrev.endMonth]} ${rPrev.endBE} → ปี ${currentYearKey} เริ่ม ${FY_MONTHS[r.startMonth]} ${r.startBE}) · ใบเบิกและใบขายนับเข้าปีงบตามวันที่ของใบ · ปีงบจบสิ้นเดือน ${FY_MONTHS[r.endMonth]}`
-                : 'One start month and naming rule for every year so fiscal years chain without overlap.'}
+                ? `ปีงบต่อกันพอดี ไม่ทับซ้อน · ใบเบิกและใบขายนับเข้าปีงบตามวันที่ของใบ · ปีงบจบสิ้นเดือน ${FY_MONTHS[fiscalYearRange(previewYears[0], draftFsm, draftNaming, draftFirstN).endMonth]} · ระบบใช้งาน "ปีงบที่เปิด" (เปิด-ปิดที่แถวปีด้านล่าง)`
+                : 'Years chain without overlap.'}
             </p>
             {(!globalIsSet || !namingIsSet) && !startDirty && (
               <p className="text-[11px] font-semibold text-slate-400">
                 {lang === 'th'
                   ? `ยังไม่ได้บันทึกค่ากลางครบ — ตอนนี้ใช้ ${globalIsSet ? '' : 'ค่าเดิมรายปี/ต.ค. และ '}ตั้งชื่อตามปีที่สิ้นสุด (แบบปีงบราชการ) ถ้าปีงบของคุณตั้งชื่อตามปีที่เริ่ม ให้เลือก "ปีที่เริ่ม" แล้วกดบันทึก`
                   : 'Not saved yet'}
+              </p>
+            )}
+            {orphanQuotaYears.length > 0 && (
+              <p className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-[10px] px-3 py-2">
+                ⚠ {lang === 'th' ? `มีงบที่เคยตั้งไว้ในปี ${orphanQuotaYears.join(', ')} ซึ่งอยู่ก่อนปีงบแรก — ข้อมูลช่วงนั้นถูกรวมเข้าปี ${draftFirstN} แล้ว งบปีเก่านี้จะไม่ถูกใช้ (ยังไม่ถูกลบ)` : 'Budgets before the first year are ignored'}
               </p>
             )}
             {legacyMismatch.length > 0 && (
@@ -213,7 +257,7 @@ const FiscalYearsTab = ({
           const { ys, phases, closed, fsm, reqOpen, budgetLocked, budget, spent, planned } = info;
           const isMain = year === currentYearKey;
           const isOpenRow = openYear === year;
-          const fr = fiscalYearRange(year, fsm, globalNaming);
+          const fr = fiscalYearRange(year, fsm, globalNaming, savedFirst);
 
           return (
             <div key={year} className={`rounded-[18px] border transition-all ${closed ? 'border-slate-200 bg-slate-50/60' : 'border-emerald-200 bg-emerald-50/30'}`}>
@@ -223,7 +267,7 @@ const FiscalYearsTab = ({
                 <button onClick={() => setOpenYear(isOpenRow ? '' : year)} className="flex-1 min-w-[180px] text-left">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-[17px] font-black text-slate-900">{lang === 'th' ? 'ปีงบ' : 'FY'} {year}</span>
-                    {isMain && <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#f56522] text-white">{lang === 'th' ? 'ปีหลัก' : 'Active'}{activeFiscalYearConfig ? '' : (lang === 'th' ? ' · auto' : ' · auto')}</span>}
+                    {isMain && <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#f56522] text-white">⭐ {lang === 'th' ? 'ใช้งานอยู่' : 'In use'}</span>}
                     <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${closed ? 'bg-slate-200 text-slate-500' : 'bg-emerald-100 text-emerald-700'}`}>
                       {closed ? (lang === 'th' ? '🔒 ปิดรอบแล้ว' : 'Closed') : (lang === 'th' ? '🟢 เปิดใช้งาน' : 'Open')}
                     </span>
@@ -239,24 +283,11 @@ const FiscalYearsTab = ({
                     )}
                   </div>
                   <p className="text-[11px] font-semibold text-slate-400 mt-1">
-                    {FY_MONTHS[fr.startMonth]} {fr.startBE} – {FY_MONTHS[fr.endMonth]} {fr.endBE} · {lang === 'th' ? 'งบ' : 'Budget'} ฿{budget.toLocaleString()} · {lang === 'th' ? 'ใช้ไป' : 'spent'} ฿{spent.toLocaleString()} · {lang === 'th' ? 'ตั้งงบแล้ว' : 'budgeted'} {planned}/{deptList.length}
+                    {fr.fromPast ? (lang === 'th' ? 'ตั้งแต่อดีต' : 'from the beginning') : `${FY_MONTHS[fr.startMonth]} ${fr.startBE}`} – {FY_MONTHS[fr.endMonth]} {fr.endBE} · {lang === 'th' ? 'งบ' : 'Budget'} ฿{budget.toLocaleString()} · {lang === 'th' ? 'ใช้ไป' : 'spent'} ฿{spent.toLocaleString()} · {lang === 'th' ? 'ตั้งงบแล้ว' : 'budgeted'} {planned}/{deptList.length}
                   </p>
                 </button>
 
                 <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                  {isMain && activeFiscalYearConfig && (
-                    <button onClick={() => onSetActiveFiscalYear && onSetActiveFiscalYear('auto')}
-                      title={lang === 'th' ? `คืนเป็นอัตโนมัติตามวันที่ (ปัจจุบัน ${autoFiscalYear})` : 'Reset to auto'}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-bold active:scale-95 transition-all">
-                      <RotateCcw size={11} /> {lang === 'th' ? 'ใช้ปีหลักอัตโนมัติ' : 'Auto'}
-                    </button>
-                  )}
-                  {!isMain && (
-                    <button onClick={() => onSetActiveFiscalYear && onSetActiveFiscalYear(year)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-orange-50 hover:bg-orange-100 text-[#f56522] border border-orange-200 text-[11px] font-bold active:scale-95 transition-all">
-                      <Pin size={12} /> {lang === 'th' ? 'ตั้งเป็นปีหลัก' : 'Set active'}
-                    </button>
-                  )}
                   <span className="text-[11px] font-bold text-slate-400">{closed ? (lang === 'th' ? 'ปิดรอบ' : 'Closed') : (lang === 'th' ? 'เปิด' : 'Open')}</span>
                   <button onClick={() => confirmToggle(year, !closed)}
                     title={closed ? (lang === 'th' ? 'เปิดปีงบอีกครั้ง' : 'Reopen') : (lang === 'th' ? 'ปิดรอบปี' : 'Close')}
@@ -344,7 +375,7 @@ const FiscalYearsTab = ({
                     const fillFromFiscal = () => {
                       const startCE = fr.startBE - 543, endCE = fr.endBE - 543;
                       const last = new Date(endCE, fr.endMonth + 1, 0).getDate();
-                      setD({ openAt: `${startCE}-${pad2(fr.startMonth + 1)}-01T00:00`, closeAt: `${endCE}-${pad2(fr.endMonth + 1)}-${pad2(last)}T23:59` });
+                      setD({ openAt: fr.fromPast ? '' : `${startCE}-${pad2(fr.startMonth + 1)}-01T00:00`, closeAt: `${endCE}-${pad2(fr.endMonth + 1)}-${pad2(last)}T23:59` });
                     };
                     // ช่วงเวลาที่ทับซ้อนกับปีอื่นที่ตั้งเวลาไว้ (เตือนเฉย ๆ ไม่ห้าม — เผื่อซ้อนช่วงส่งต่อปีโดยตั้งใจ)
                     const ms = (v, dflt) => (v ? new Date(v).getTime() : dflt);
@@ -427,7 +458,7 @@ const FiscalYearsTab = ({
                           )}
                           <button onClick={fillFromFiscal}
                             className="px-4 py-2.5 rounded-[12px] bg-slate-100 hover:bg-slate-200 text-slate-600 text-[12px] font-bold">
-                            {lang === 'th' ? `ตั้งตามช่วงปีงบ (${FY_MONTHS[fr.startMonth]} ${fr.startBE} – ${FY_MONTHS[fr.endMonth]} ${fr.endBE})` : 'Fill from fiscal range'}
+                            {lang === 'th' ? `ตั้งตามช่วงปีงบ (${fr.fromPast ? 'ตั้งแต่อดีต' : `${FY_MONTHS[fr.startMonth]} ${fr.startBE}`} – ${FY_MONTHS[fr.endMonth]} ${fr.endBE})` : 'Fill from fiscal range'}
                           </button>
                           {hasSched && !dirty && (
                             <button onClick={() => { if (window.confirm(lang === 'th' ? `ล้างเวลาเปิด-ปิดของปี ${year}?\n\nปีนี้จะไม่ทำตามเวลาอีก (ใช้สถานะที่กดสวิตช์ไว้ล่าสุด)` : 'Clear schedule?')) onSaveProcurementSettings({ schedule: null, yearKey: year }); }}
@@ -1216,7 +1247,7 @@ const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHi
 const SettingsPage = ({
   t, lang,
   departments, allUsers, yearlyQuotas,
-  currentYearKey, autoFiscalYear, activeFiscalYearConfig, onSetActiveFiscalYear,
+  currentYearKey, autoFiscalYear,
   user, userData,
   settingsTab, setSettingsTab,
   onUpdateQuota, onCreateUser, onDeleteUser, onEditUser, onAddGmail,
@@ -1307,8 +1338,6 @@ const SettingsPage = ({
             yearlyQuotas={yearlyQuotas}
             currentYearKey={currentYearKey}
             autoFiscalYear={autoFiscalYear}
-            activeFiscalYearConfig={activeFiscalYearConfig}
-            onSetActiveFiscalYear={onSetActiveFiscalYear}
             onUpdateQuota={onUpdateQuota}
             requests={requests}
             procurementSettings={procurementSettings}

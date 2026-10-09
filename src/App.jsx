@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 
 // Config & utils
 import { translations, APP_ID, EMAILJS_TEMPLATE_ADMIN, EMAILJS_TEMPLATE_USER, sendEmail } from './config';
-import { buildCSV, printOrder, printReport, DEFAULT_FISCAL_START_MONTH, getFiscalStartMonth, getFiscalYear, sumRequests, COMMITTED_STATUSES, findProductBatch, getBatchRemainingValue, getAdminBudgetByYear, getAdminInitialByYear, getStockLedger, estimateDocKB, FIRESTORE_DOC_LIMIT_KB, netTotal, getEffectiveItems, getReturnableLines, roundMoney, isYearClosed, isRequisitionOpen, getBillBudgetContext, setFiscalNaming } from './utils';
+import { buildCSV, printOrder, printReport, DEFAULT_FISCAL_START_MONTH, getFiscalStartMonth, getFiscalYear, sumRequests, COMMITTED_STATUSES, findProductBatch, getBatchRemainingValue, getAdminBudgetByYear, getAdminInitialByYear, getStockLedger, estimateDocKB, FIRESTORE_DOC_LIMIT_KB, netTotal, getEffectiveItems, getReturnableLines, roundMoney, isYearClosed, isRequisitionOpen, getBillBudgetContext, setFiscalNaming, setFiscalFirstYear, getOpenFiscalYear } from './utils';
 
 // Hooks
 import { useUI, useFirebase, useAppData } from './hooks';
@@ -181,17 +181,19 @@ const App = () => {
   // วิธีตั้งชื่อปีงบ (ปีที่เริ่ม/ปีที่สิ้นสุด) เป็นค่ากลาง — ตั้งให้โมดูล utils ก่อนใช้งานทุกครั้งที่เรนเดอร์
   const fiscalNaming = procurementSettings?.global?.yearNaming === 'start' ? 'start' : 'end';
   setFiscalNaming(fiscalNaming);
-  // ปีงบประมาณคำนวณอัตโนมัติตามวันที่วันนี้ ด้วยเดือนเริ่มต้นกลางและวิธีตั้งชื่อที่ตั้งไว้ (ยังไม่เคยตั้ง = ต.ค. ตามปีงบราชการ)
+  // ปีงบแรกของระบบ: ใบก่อนหน้านั้นทั้งหมดถูกรวมเข้าปีงบแรก (ตั้งก่อนคำนวณปีงบทุกครั้ง)
+  const fiscalFirstYear = procurementSettings?.global?.firstYear ?? null;
+  setFiscalFirstYear(fiscalFirstYear);
+  // ปีงบตามวันที่ของวันนี้ ด้วยเดือนเริ่มต้นกลาง วิธีตั้งชื่อ และปีงบแรกที่ตั้งไว้ (ยังไม่เคยตั้ง = ต.ค. ตามปีงบราชการ)
   const autoFiscalYear = getFiscalYear(nowDate, getFiscalStartMonth(procurementSettings, null));
-  // อนุญาตให้ Admin กำหนด activeFiscalYear ใน appSettings ได้ หากไม่กำหนดจะใช้อัตโนมัติตามวันที่
-  const activeYearConfig = appSettings?.activeFiscalYear;
-  const fiscalYear = activeYearConfig ? Number(activeYearConfig) : autoFiscalYear;
+  // ปีงบที่ระบบใช้งาน = "ปีงบที่เปิด" (เปิด-ปิดที่หน้าตั้งค่า) ไม่ได้ให้ตั้งปีหลักเองแล้ว
+  const fiscalYear = getOpenFiscalYear({ procurementSettings, todayYear: autoFiscalYear, now: nowDate });
   const currentYearKey = String(fiscalYear);
   const fiscalStartMonth = getFiscalStartMonth(procurementSettings, currentYearKey);
 
   // Settings state
   const [settingsTab, setSettingsTab] = useState('fiscal');
-  const [historyYearFilter, setHistoryYearFilter] = useState(String(autoFiscalYear)); // ปีงบตามวันที่ของวันนี้ (ใบนับตามวันที่ของใบ ไม่ใช่ตามปีหลักที่ตั้งไว้)
+  const [historyYearFilter, setHistoryYearFilter] = useState(String(fiscalYear)); // ปีงบที่ใช้งาน (ใบนับตามวันที่ของใบ)
   const [historyMonthFilter, setHistoryMonthFilter] = useState('all');
   const [historyDeptFilter, setHistoryDeptFilter] = useState('all');
   const [historyTab, setHistoryTab] = useState('requests');
@@ -205,6 +207,9 @@ const App = () => {
   const canReports = can('reports');
   const canSettings = can('settings');
 
+  // รายงานประวัติเปิดที่ปีงบที่ใช้งานเสมอ — ตามเมื่อปีที่เปิดเปลี่ยน (เลือกปีอื่นเองได้ภายหลัง)
+  useEffect(() => { setHistoryYearFilter(String(fiscalYear)); }, [fiscalYear]);
+
   // ตัวเดินเวลาทุก 1 นาที — ให้สถานะที่ผูกกับเวลา (ปีงบเปิด/ปิดอัตโนมัติ) เปลี่ยนเองโดยไม่ต้องรีเฟรชหน้า
   const [nowTick, setNowTick] = useState(0);
   useEffect(() => {
@@ -212,11 +217,11 @@ const App = () => {
     return () => clearInterval(id);
   }, []);
 
-  // สถานะรับใบเบิก (ใช้โชว์แบนเนอร์): ดูตามปีงบของ "วันนี้" — ตอนส่งจริงจะเช็กซ้ำตามวันที่ของใบอีกครั้ง
+  // สถานะรับใบเบิก (ใช้โชว์แบนเนอร์): ดูตามปีงบที่ระบบใช้งานอยู่ (ปีที่เปิด) — ตอนส่งจริงจะเช็กซ้ำตามวันที่ของใบอีกครั้ง
   // ปิดถ้าปีงบนั้นปิดรอบ หรือสวิตช์ "เปิดเบิก" ปิด (กฎกลางอยู่ใน utils)
   const reqClosed = useMemo(
-    () => !isRequisitionOpen(procurementSettings?.[String(getFiscalYear(new Date(), fiscalStartMonth))]),
-    [procurementSettings, fiscalStartMonth, fiscalNaming, nowTick]
+    () => !isRequisitionOpen(procurementSettings?.[currentYearKey]),
+    [procurementSettings, currentYearKey, nowTick]
   );
 
   // Firestore data
@@ -369,7 +374,7 @@ const App = () => {
       spent[id] = sumRequests(requests, { dept: id, yearKey: currentYearKey, fsm: fiscalStartMonth });
     });
     return spent;
-  }, [requests, departments, currentYearKey, fiscalStartMonth, fiscalNaming]);
+  }, [requests, departments, currentYearKey, fiscalStartMonth, fiscalNaming, fiscalFirstYear]);
 
   const myDeptData = useMemo(() => {
     if (!userData || !userData.dept) return { quota: 0, spent: 0 };
@@ -1191,25 +1196,6 @@ const App = () => {
 
   const handleCloseYear = (yearKey) => handleToggleCloseYear(yearKey, true);
 
-  const handleSetActiveFiscalYear = async (yearKey) => {
-    try {
-      const isAuto = yearKey === 'auto' || !yearKey;
-      await setDoc(
-        firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'app'),
-        { activeFiscalYear: isAuto ? '' : String(yearKey) },
-        { merge: true }
-      );
-      showToast(
-        lang === 'th'
-          ? (isAuto ? `ตั้งค่าปีงบประมาณเป็น "อัตโนมัติตามวันที่" (ปัจจุบัน: ปี ${autoFiscalYear}) เรียบร้อย` : `กำหนดปีงบประมาณหลักของระบบเป็นปี ${yearKey} เรียบร้อย`)
-          : (isAuto ? `Fiscal year set to Auto (Current: ${autoFiscalYear})` : `Active fiscal year set to ${yearKey}`),
-        'success'
-      );
-    } catch (e) {
-      showToast(e.message, 'error');
-    }
-  };
-
   const handleSaveSettings = async ({ sharedAdminEmail, paymentMethods }) => {
     try {
       const payload = {};
@@ -1948,7 +1934,7 @@ const App = () => {
   // Main render
   // ============================================
   return (
-    <div key={`fy-${fiscalNaming}-${fiscalStartMonth}`} className="h-screen w-full bg-[#fcfcfc] text-slate-900 flex font-sans antialiased overflow-hidden relative">
+    <div key={`fy-${fiscalNaming}-${fiscalStartMonth}-${fiscalFirstYear}`} className="h-screen w-full bg-[#fcfcfc] text-slate-900 flex font-sans antialiased overflow-hidden relative">
       <Toast toasts={toasts} removeToast={removeToast} />
       <ConfirmModal confirm={confirm} onConfirm={handleConfirmYes} onCancel={handleConfirmNo} />
 
@@ -1994,8 +1980,6 @@ const App = () => {
                 departments={departments} allUsers={allUsers}
                 yearlyQuotas={yearlyQuotas} deptSpentThisMonth={deptSpentThisMonth}
                 currentYearKey={currentYearKey} autoFiscalYear={autoFiscalYear}
-                activeFiscalYearConfig={appSettings?.activeFiscalYear || ''}
-                onSetActiveFiscalYear={handleSetActiveFiscalYear}
                 user={user} userData={userData}
                 settingsTab={settingsTab} setSettingsTab={setSettingsTab}
                 onUpdateQuota={handleUpdateYearlyQuota}

@@ -744,7 +744,7 @@ const InventoryOverview = ({ products, onViewAll }) => {
 // ============================================
 // AdminDashboard
 // ============================================
-export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey: mainYearKey, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport, db, APP_ID, firestoreDoc, onSnapshot, procurementSettings, budgetHistory }) => {
+export const AdminDashboard = ({ data, products, departments, requests, allUsers, sales, lang, t, currentYearKey, yearlyQuotas, setActiveTab, setIsSidebarOpen, setViewOrderDetails, setRequestFilter, setIsCartOpen, setPendingOrderToOpen, onExport, db, APP_ID, firestoreDoc, onSnapshot, procurementSettings, budgetHistory }) => {
 
   const goTo = (tab, filter='all') => { setActiveTab(tab); setIsSidebarOpen(false); if(setRequestFilter) setRequestFilter(filter); if(setIsCartOpen) setIsCartOpen(false); };
   const goToPending = () => { setActiveTab('requests'); setIsSidebarOpen(false); if(setRequestFilter) setRequestFilter('pending'); if(setIsCartOpen) setIsCartOpen(false); };
@@ -752,22 +752,19 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
   // ── state — ต้องอยู่ก่อน early return ──
   const [selectedDept, setSelectedDept] = React.useState(null);
   const [openDept,     setOpenDept]     = React.useState(null);
-  // ปีงบที่กำลังดูทั้งหน้า — ค่าเริ่มต้นคือปีหลักของระบบ เลือกปีอื่นได้ที่หัวหน้า
-  // ใบเบิก/ใบขายทุกใบนับเข้าปีงบตามวันที่ของใบ ดังนั้นเลือกปีไหนก็เห็นงบ ยอดใช้ และยอดขายของปีนั้น
-  const [viewYear,     setViewYear]     = React.useState(String(mainYearKey));
-  const currentYearKey = viewYear;
+  // ปีงบของทั้งหน้า = ปีงบที่เปิดอยู่ (ส่งมาจาก App) · ใบเบิก/ใบขายนับเข้าปีงบตามวันที่ของใบ
   const [filterYear,   setFilterYear]   = React.useState(currentYearKey);
-  React.useEffect(() => { setFilterYear(viewYear); }, [viewYear]);
+  React.useEffect(() => { setFilterYear(currentYearKey); }, [currentYearKey]);
   const [filterDept,   setFilterDept]   = React.useState(Object.keys(departments)[0] || '');
-  const mainFsm = getFiscalStartMonth(procurementSettings, mainYearKey);
-  const todayFY = String(getFiscalYear(new Date(), mainFsm));
+  // ตัวเลือกปีของส่วน "ข้อมูลรายแผนก" (ดูย้อนหลังเฉพาะส่วนนั้น)
   const yearOptions = React.useMemo(() => {
-    const set = new Set([String(mainYearKey), todayFY]);
-    (requests || []).forEach(r => { if (r.timestamp?.seconds) set.add(String(getFiscalYear(new Date(r.timestamp.seconds*1000), mainFsm))); });
-    (sales || []).forEach(x => { if (x.timestamp?.seconds) set.add(String(getFiscalYear(new Date(x.timestamp.seconds*1000), mainFsm))); });
+    const fsm0 = getFiscalStartMonth(procurementSettings, currentYearKey);
+    const set = new Set([String(currentYearKey)]);
+    (requests || []).forEach(r => { if (r.timestamp?.seconds) set.add(String(getFiscalYear(new Date(r.timestamp.seconds*1000), fsm0))); });
+    (sales || []).forEach(x => { if (x.timestamp?.seconds) set.add(String(getFiscalYear(new Date(x.timestamp.seconds*1000), fsm0))); });
     Object.keys(yearlyQuotas || {}).forEach(k => { const y = k.split('_')[1]; if (/^\d{4}$/.test(y || '')) set.add(y); });
     return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [requests, sales, yearlyQuotas, mainYearKey, todayFY, mainFsm]);
+  }, [requests, sales, yearlyQuotas, currentYearKey, procurementSettings]);
   const [deptProcurementPlan, setDeptProcurementPlan] = React.useState(null);
 
   // ── ดึง procurementPlan ของแผนกที่เลือก ──
@@ -991,30 +988,7 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
           </h3>
           <p className="text-[12px] font-bold text-slate-400 mt-1">{t.realtimeOverview}</p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[11px] font-black text-slate-500">📅 ปีงบ</span>
-          <div className="relative">
-            <select value={viewYear} onChange={e => setViewYear(e.target.value)}
-              className="text-[13px] font-black border border-slate-200 rounded-[12px] pl-3 pr-8 py-2 bg-white outline-none focus:border-[#f56522] cursor-pointer appearance-none shadow-sm">
-              {yearOptions.map(y => (
-                <option key={y} value={y}>{y}{y === todayFY ? ' (วันนี้)' : ''}{y === String(mainYearKey) ? ' ⭐' : ''}</option>
-              ))}
-            </select>
-            <ChevronDown size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"/>
-          </div>
-        </div>
       </div>
-
-      {viewYear !== todayFY && (
-        <div className="bg-blue-50 border border-blue-200 rounded-[14px] px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
-          <p className="text-[12px] font-bold text-blue-700">
-            กำลังดูปีงบ {viewYear} · วันนี้อยู่ปีงบ {todayFY} — ใบเบิกและยอดขายที่ลงวันที่ตั้งแต่ปีงบ {todayFY} จะไม่อยู่ในตัวเลขนี้
-          </p>
-          <button onClick={() => setViewYear(todayFY)} className="text-[11px] font-black text-blue-700 bg-white border border-blue-200 hover:bg-blue-100 px-3 py-1 rounded-full">
-            ดูปีงบ {todayFY}
-          </button>
-        </div>
-      )}
 
       {totalBudget === 0 && (
         <div className="bg-amber-50 border border-amber-200 rounded-[16px] px-4 py-3 flex items-start gap-3">
