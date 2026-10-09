@@ -6,7 +6,7 @@ import {
   User2, KeyRound, UserPlus, Settings, AlertCircle, Calendar, X, BookOpen, Search,
   ShoppingBag, ChevronRight, ChevronDown, Eye, EyeOff, Pencil
 } from 'lucide-react';
-import { getFiscalStartMonth, isInFiscalYear, getStockLedger, productImage, itemImage, netTotal, getEffectiveItems } from './utils';
+import { getFiscalStartMonth, getFiscalYear, isInFiscalYear, getStockLedger, productImage, itemImage, netTotal, getEffectiveItems, sumRequests } from './utils';
 import { ImageGallery } from './components.jsx';
 
 // ราคาเบิก — ของเก่ามี price เดียว จึง fallback
@@ -69,10 +69,8 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
     deptReqs.filter(r=>{
       if(!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
-      // ปีงบ (พ.ศ.) = ปี ค.ศ.+543 ถ้าเดือน >= เดือนเริ่มปีงบ ไม่งั้นปีก่อนหน้า
-      const be = d.getFullYear()+543;
-      const fy = d.getMonth() >= fsm ? be : be-1;
-      return fy===yr && d.getMonth()===calM && (r.status==='DISPATCHED');
+      // ใช้ isInFiscalYear ตัวกลาง (ปีงบ = ปี พ.ศ. ที่ปีงบ "จบ" เช่น ต.ค.68–ก.ย.69 = ปี 69)
+      return isInFiscalYear(r.timestamp, yr, fsm) && d.getMonth()===calM && (r.status==='DISPATCHED');
     }).forEach(r=>{ (r.items||[]).forEach(i=>{ if(!map[i.productName]) map[i.productName]=0; map[i.productName]+=i.quantity; }); });
     return Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([name,qty])=>({name,qty}));
   }, [deptReqs, selMonth, filterYear, fsm]);
@@ -127,7 +125,7 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
             <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-3">ยอดเบิกรายเดือน (ปี {filterYear})</p>
             <div className="flex items-end gap-1" style={{height:60}}>
               {monthlyData.map((d,i)=>{
-                const isCur = i===currentMonth && filterYear===String(new Date().getFullYear()+543);
+                const isCur = i===currentMonth && Number(filterYear)===getFiscalYear(new Date(), fsm);
                 const h = maxBar>0?Math.max((d.actual/maxBar)*90,d.actual>0?4:0):0;
                 return (
                   <div key={i} className="flex-1 flex flex-col items-center gap-0.5" title={`${d.label}: ฿${d.actual.toLocaleString()}`}>
@@ -206,7 +204,9 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
   const [selMonth, setSelMonth] = React.useState(String(currentMonth));
 
   const quota = yearlyQuotas[`${deptId}_${currentYearKey}`]?.quota || 0;
-  const spent = deptSpentThisMonth[deptId] || 0;
+  // งบดึงตามปีที่เลือกดู (currentYearKey ตรงนี้คือปีที่เลือก) → ยอดใช้ไปต้องนับของปีเดียวกัน
+  // เดิมใช้ deptSpentThisMonth ซึ่งเป็นยอดของ "ปีงบปัจจุบัน" เสมอ พอเลือกดูปีก่อนหน้าจึงได้งบปีเก่าคู่กับยอดปีใหม่
+  const spent = sumRequests(requests, { dept: deptId, yearKey: currentYearKey, fsm });
   const remaining = quota - spent;
   const pct = quota > 0 ? Math.min(Math.round(spent/quota*100),100) : 0;
   const circumference = 2*Math.PI*38;
@@ -214,13 +214,18 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
   const deptName = departments[deptId]?.name || deptId;
 
   const deptReqs = requests.filter(r => r.dept === deptId);
+  // ตัวนับสถานะและประวัติล่าสุดนับเฉพาะปีงบที่เลือกดู (เดิมนับทุกปีรวมกัน ตัวเลขจึงไม่ตรงกับการ์ดงบด้านบน)
+  const deptYearReqs = React.useMemo(
+    () => deptReqs.filter(r => isInFiscalYear(r.timestamp, filterYear, fsm)),
+    [deptReqs, filterYear, fsm]
+  );
 
   const stats = {
-    all:        deptReqs.length,
-    pending:    deptReqs.filter(r=>r.status==='pending').length,
-    approved:   deptReqs.filter(r=>r.status==='APPROVED').length,
-    dispatched: deptReqs.filter(r=>r.status==='DISPATCHED').length,
-    rejected:   deptReqs.filter(r=>r.status==='rejected'||r.status==='canceled').length,
+    all:        deptYearReqs.length,
+    pending:    deptYearReqs.filter(r=>r.status==='pending').length,
+    approved:   deptYearReqs.filter(r=>r.status==='APPROVED').length,
+    dispatched: deptYearReqs.filter(r=>r.status==='DISPATCHED').length,
+    rejected:   deptYearReqs.filter(r=>r.status==='rejected'||r.status==='canceled').length,
   };
 
   // กราฟจริง vs แผน
@@ -254,9 +259,8 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
     deptReqs.filter(r=>{
       if(!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
-      const be=d.getFullYear()+543;
-      const fy=d.getMonth()>=fsm ? be : be-1;
-      return String(fy)===String(filterYear) && d.getMonth()===calM
+      // เดิมใช้สูตรปีงบของตัวเอง (ปีที่ปีงบ "เริ่ม") ขัดกับที่อื่นในระบบ → ใบ ต.ค.69 ไปโผล่ในปีงบ 69
+      return isInFiscalYear(r.timestamp, filterYear, fsm) && d.getMonth()===calM
         && (r.status==='DISPATCHED');
     }).forEach(r=>{(r.items||[]).forEach(i=>{
       if(!actualMap[i.productName])actualMap[i.productName]={actual:0,planned:0};
@@ -317,7 +321,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
   },[procurementPlan,products,deptReqs,filterYear,fsm]);
 
   // ประวัติล่าสุด
-  const recentReqs = [...deptReqs].sort((a,b)=>(b.timestamp?.seconds||0)-(a.timestamp?.seconds||0)).slice(0,5);
+  const recentReqs = [...deptYearReqs].sort((a,b)=>(b.timestamp?.seconds||0)-(a.timestamp?.seconds||0)).slice(0,5);
 
   const statusMeta = status => {
     if(status==='DISPATCHED') return {label:'รับของแล้ว', cls:'bg-blue-100 text-blue-600',    dot:'bg-blue-500'};
@@ -792,6 +796,8 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
     Object.entries(departments).map(([id,d],i) => {
       const quota = yearlyQuotas[`${id}_${currentYearKey}`]?.quota || 0;
       const spent = deptSpentThisMonth[id] || 0;
+      // ใบที่ส่ง/อนุมัติแล้วแต่ยังไม่จ่ายของ — ยังไม่นับใน "ใช้ไป" แต่ระบบนับเป็นงบผูกพันตอนเช็คเกินงบ
+      const pending = sumRequests(requests, { dept: id, yearKey: currentYearKey, fsm, statuses: ['pending', 'APPROVED'] });
       const usage = deptUsageBreakdown[id];
       const itemsList = usage ? Object.values(usage.itemsMap).sort((a,b) => b.qty - a.qty) : [];
       const totalPieces = usage ? usage.totalPieces : 0;
@@ -800,17 +806,19 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         name: d.name||id, 
         quota, 
         spent, 
+        pending,
         color: COLORS[i%COLORS.length],
         itemsList,
         kindsCount: itemsList.length,
         totalPieces
       };
-    }).filter(d => d.quota > 0 || d.spent > 0)
-      .sort((a, b) => b.spent - a.spent),
-  [departments, yearlyQuotas, deptSpentThisMonth, currentYearKey, deptUsageBreakdown]);
+    }).filter(d => d.quota > 0 || d.spent > 0 || d.pending > 0)
+      .sort((a, b) => (b.spent + b.pending) - (a.spent + a.pending)),
+  [departments, yearlyQuotas, deptSpentThisMonth, currentYearKey, deptUsageBreakdown, requests, fsm]);
 
   const totalBudget = deptBudgets.reduce((s,d)=>s+d.quota, 0);
   const totalSpent  = deptBudgets.reduce((s,d)=>s+d.spent, 0);
+  const totalPending = deptBudgets.reduce((s,d)=>s+d.pending, 0);
   const selDeptColor = COLORS[Object.keys(departments).indexOf(filterDept) % COLORS.length];
 
   // ── ยอดขายรวมของปีงบปัจจุบัน (การขายไม่ตัดงบแผนก เก็บเป็นยอดเงินแยก) ──
@@ -966,6 +974,19 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
         </div>
       </div>
 
+      {totalBudget === 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-[16px] px-4 py-3 flex items-start gap-3">
+          <span className="text-[18px] leading-none mt-0.5">⚠️</span>
+          <div>
+            <p className="text-[13px] font-black text-amber-800">ปีงบ {currentYearKey} ยังไม่ได้ตั้งงบประมาณ</p>
+            <p className="text-[11px] text-amber-700 mt-0.5 leading-relaxed">
+              ใบเบิกที่ลงวันที่ตั้งแต่ต้นปีงบนี้นับในปี {currentYearKey} ไม่ใช่ปีก่อนหน้า ตัวเลขจึงเริ่มจาก 0 ·
+              ตั้งงบได้ที่ ตั้งค่า → วงจรปีงบ + งบประมาณ · ดูปีเก่าได้ที่ "ข้อมูลรายแผนก" ด้านล่าง
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* ── Stat cards: รออนุมัติ · งบรวม · งบคงเหลือ · มูลค่าสต็อก · ยอดขาย ── */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
 
@@ -1071,6 +1092,9 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
                   <p className={`text-[11px] font-bold font-mono ${totalBudget-totalSpent<0?'text-rose-500':'text-emerald-600'}`}>
                     คงเหลือ ฿{(totalBudget-totalSpent)>=1000000?`${((totalBudget-totalSpent)/1000000).toFixed(1)}M`:(totalBudget-totalSpent).toLocaleString()}
                   </p>
+                  {totalPending > 0 && (
+                    <p className="text-[11px] font-bold font-mono text-amber-600">⏳ รอจ่าย ฿{totalPending.toLocaleString()}</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -1109,6 +1133,11 @@ export const AdminDashboard = ({ data, products, departments, requests, allUsers
                             <p className="text-[12px] font-black font-mono text-slate-600 leading-none">{d.quota>=1000000?`฿${(d.quota/1000000).toFixed(1)}M`:d.quota>=1000?`฿${(d.quota/1000).toFixed(0)}K`:`฿${d.quota.toLocaleString()}`}</p>
                           </div>
                         </div>
+                        {d.pending > 0 && (
+                          <p className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-100 rounded-[8px] px-2 py-1 mt-1.5">
+                            ⏳ รอจ่ายของอีก ฿{d.pending.toLocaleString()} <span className="font-semibold text-amber-600">(ยังไม่นับใน "ใช้ไป") · คงเหลือหลังรอจ่าย ฿{(d.quota - d.spent - d.pending).toLocaleString()}</span>
+                          </p>
+                        )}
                         <p className="text-[9px] text-slate-400 mt-1.5 font-medium">{d.kindsCount} ชนิด{d.totalPieces > 0 ? ` · ${d.totalPieces.toLocaleString()} ชิ้น` : ''}</p>
                       </div>
                     </div>

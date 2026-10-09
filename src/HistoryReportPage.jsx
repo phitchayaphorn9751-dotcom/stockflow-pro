@@ -1,6 +1,6 @@
 import React from 'react';
 import { ClipboardList, CheckCircle2, Search, X, ShoppingBag, User2, FileText } from 'lucide-react';
-import { netTotal } from './utils';
+import { netTotal, getFiscalYear } from './utils';
 
 // ============================================
 // สรุปการเบิกรายแผนก — แผนกไหนเบิกอะไรไปกี่ชิ้น
@@ -202,7 +202,7 @@ const DeptUsageSummary = ({ records, departments, lang }) => {
 const HistoryReportPage = ({
   t, lang,
   requests, sales, departments, yearlyQuotas, budgetHistory,
-  currentYear,
+  currentYear, fiscalStartMonth = 9,
   historyYearFilter, setHistoryYearFilter,
   historyMonthFilter, setHistoryMonthFilter,
   historyDeptFilter, setHistoryDeptFilter,
@@ -214,9 +214,12 @@ const HistoryReportPage = ({
   const [mainTab, setMainTab] = React.useState('req');     // req | sale | dept
   const [subFilter, setSubFilter] = React.useState('all'); // all | normal | proxy
 
+  // ปีในตัวกรองคือ "ปีงบประมาณ" (ต.ค.68–ก.ย.69 = ปี 69) ให้ตรงกับหน้าแรกและหน้าตั้งค่า
+  // เดิมกรองด้วยปีปฏิทิน (ม.ค.–ธ.ค.) แต่ค่าเริ่มต้นเป็นปีงบ ใบเดือน ต.ค.–ธ.ค. จึงไปอยู่ผิดปี
+  const fiscalYearOf = (ts) => getFiscalYear(new Date(ts.seconds * 1000), fiscalStartMonth);
   const allYears = [...new Set([
-    ...requests.map(r => r.timestamp?.seconds ? new Date(r.timestamp.seconds * 1000).getFullYear()+543 : null),
-    ...(sales || []).map(s => s.timestamp?.seconds ? new Date(s.timestamp.seconds * 1000).getFullYear()+543 : null),
+    ...requests.map(r => r.timestamp?.seconds ? fiscalYearOf(r.timestamp) : null),
+    ...(sales || []).map(s => s.timestamp?.seconds ? fiscalYearOf(s.timestamp) : null),
     ...Object.values(yearlyQuotas).map(b => b.yearKey ? Number(b.yearKey) : null),
   ].filter(Boolean))].sort((a, b) => b - a);
   const yearOptions = allYears.length > 0 ? allYears : [currentYear];
@@ -249,7 +252,7 @@ const HistoryReportPage = ({
     let list = baseList.filter(r => {
       if (!r.timestamp?.seconds) return historyYearFilter === 'all';
       const d = new Date(r.timestamp.seconds * 1000);
-      const matchYear  = historyYearFilter === 'all' || String(d.getFullYear()+543) === historyYearFilter;
+      const matchYear  = historyYearFilter === 'all' || String(fiscalYearOf(r.timestamp)) === historyYearFilter;
       const matchMonth = historyMonthFilter === 'all' || String(d.getMonth()) === historyMonthFilter;
       const matchDept  = historyDeptFilter === 'all' || r.dept === historyDeptFilter;
       return matchYear && matchMonth && matchDept;
