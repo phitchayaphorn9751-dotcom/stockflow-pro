@@ -2036,6 +2036,7 @@ const App = () => {
                 serverTimestamp={serverTimestamp}
                 onSnapshot={fbFunctions.onSnapshot}
                 showToast={showToast}
+                fiscalStartMonth={fiscalStartMonth}
               />
             )}
           </div>

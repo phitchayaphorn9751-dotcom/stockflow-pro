@@ -12,7 +12,7 @@ const ProcurementPlanPage = ({
   products, requests, userData, departments, yearlyQuotas,
   isAdmin, lang, currentYearKey,
   db, APP_ID, firestoreDoc, setDoc, getDoc, updateDoc, collection,
-  serverTimestamp, onSnapshot, showToast,
+  serverTimestamp, onSnapshot, showToast, fiscalStartMonth,
 }) => {
   const currentYear  = new Date().getFullYear()+543;
 
@@ -25,9 +25,12 @@ const ProcurementPlanPage = ({
   const [selectedYear,  setSelectedYear]  = useState(String(currentYearKey || currentYear));
 
   // fsm จาก settings ที่โหลดมา — ถ้ายังไม่ตั้ง ใช้ค่ากลางของระบบ (เดิมฮาร์ดโค้ด 5 ไม่ตรงกับที่อื่น)
-  const fsm          = (settings?.fiscalStartMonth === undefined || settings?.fiscalStartMonth === null)
-    ? DEFAULT_FISCAL_START_MONTH
-    : Number(settings.fiscalStartMonth);
+  // เดือนเริ่มปีงบเป็นค่ากลางทั้งระบบ (ส่งมาจาก App) — ค่าในเอกสารรายปีใช้เป็นข้อมูลเก่าสำรองเท่านั้น
+  const fsm          = (fiscalStartMonth !== undefined && fiscalStartMonth !== null)
+    ? Number(fiscalStartMonth)
+    : (settings?.fiscalStartMonth === undefined || settings?.fiscalStartMonth === null)
+      ? DEFAULT_FISCAL_START_MONTH
+      : Number(settings.fiscalStartMonth);
   const MONTHS_TH    = getFiscalMonths(fsm);
   const fiscalYear   = getFiscalYear(new Date(), fsm);
   const currentMonth = calToFiscalMonth(new Date().getMonth(), fsm); // fiscal index

@@ -205,11 +205,22 @@ export const DEFAULT_FISCAL_START_MONTH = 9; // ต.ค.
 // แปลง ค.ศ. → พ.ศ.
 export const toBE = (christianYear) => christianYear + 543;
 
-// ดึงเดือนเริ่มปีงบจาก settings ของปีนั้น (ถ้าไม่มี ใช้ default)
-// procurementSettings เก็บแบบ { [yearKey]: { fiscalStartMonth, ... } }
+// เดือนเริ่มปีงบ — ใช้ค่ากลางค่าเดียวทุกปี (procurementSettings.global.fiscalStartMonth) เพื่อให้ปีงบต่อกันพอดี ไม่ทับซ้อน/ไม่มีช่องว่าง
+// ยังไม่เคยตั้งค่ากลาง → ใช้ค่าเดิมรายปี (ข้อมูลเก่า) → ไม่มีก็ใช้ default (ต.ค.)
+// procurementSettings เก็บแบบ { global: { fiscalStartMonth }, [yearKey]: { ... } }
 export const getFiscalStartMonth = (procurementSettings, yearKey) => {
+  const g = procurementSettings?.global?.fiscalStartMonth;
+  if (g !== undefined && g !== null) return Number(g);
   const v = procurementSettings?.[String(yearKey)]?.fiscalStartMonth;
   return (v === undefined || v === null) ? DEFAULT_FISCAL_START_MONTH : Number(v);
+};
+
+// ช่วงเดือนของปีงบ (พ.ศ.) ตามเดือนเริ่มต้น เช่น fsm=9, 2570 → ต.ค. 2569 – ก.ย. 2570
+export const fiscalYearRange = (yearKey, fsm) => {
+  const y = Number(yearKey);
+  const startBE = fsm === 0 ? y : y - 1;
+  const endMonth = (fsm + 11) % 12;
+  return { startMonth: fsm, startBE, endMonth, endBE: y };
 };
 
 // แปลงเดือนปฏิทิน (0-11) ↔ index ในปีงบ (0 = เดือนเริ่มปีงบ)
