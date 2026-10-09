@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 
 // Config & utils
 import { translations, APP_ID, EMAILJS_TEMPLATE_ADMIN, EMAILJS_TEMPLATE_USER, sendEmail } from './config';
-import { buildCSV, printOrder, printReport, DEFAULT_FISCAL_START_MONTH, getFiscalStartMonth, getFiscalYear, sumRequests, COMMITTED_STATUSES, findProductBatch, getBatchRemainingValue, getAdminBudgetByYear, getAdminInitialByYear, getStockLedger, estimateDocKB, FIRESTORE_DOC_LIMIT_KB, netTotal, getEffectiveItems, getReturnableLines, roundMoney, isYearClosed, isRequisitionOpen } from './utils';
+import { buildCSV, printOrder, printReport, DEFAULT_FISCAL_START_MONTH, getFiscalStartMonth, getFiscalYear, sumRequests, COMMITTED_STATUSES, findProductBatch, getBatchRemainingValue, getAdminBudgetByYear, getAdminInitialByYear, getStockLedger, estimateDocKB, FIRESTORE_DOC_LIMIT_KB, netTotal, getEffectiveItems, getReturnableLines, roundMoney, isYearClosed, isRequisitionOpen, getBillBudgetContext } from './utils';
 
 // Hooks
 import { useUI, useFirebase, useAppData } from './hooks';
@@ -188,7 +188,7 @@ const App = () => {
 
   // Settings state
   const [settingsTab, setSettingsTab] = useState('fiscal');
-  const [historyYearFilter, setHistoryYearFilter] = useState(String(fiscalYear));
+  const [historyYearFilter, setHistoryYearFilter] = useState(String(autoFiscalYear)); // ปีงบตามวันที่ของวันนี้ (ใบนับตามวันที่ของใบ ไม่ใช่ตามปีหลักที่ตั้งไว้)
   const [historyMonthFilter, setHistoryMonthFilter] = useState('all');
   const [historyDeptFilter, setHistoryDeptFilter] = useState('all');
   const [historyTab, setHistoryTab] = useState('requests');
@@ -209,10 +209,11 @@ const App = () => {
     return () => clearInterval(id);
   }, []);
 
-  // สถานะรับใบเบิก: ปิดถ้าปีงบปิดรอบ หรือสวิตช์ "เปิดเบิก" ปิด (กฎกลางอยู่ใน utils)
+  // สถานะรับใบเบิก (ใช้โชว์แบนเนอร์): ดูตามปีงบของ "วันนี้" — ตอนส่งจริงจะเช็กซ้ำตามวันที่ของใบอีกครั้ง
+  // ปิดถ้าปีงบนั้นปิดรอบ หรือสวิตช์ "เปิดเบิก" ปิด (กฎกลางอยู่ใน utils)
   const reqClosed = useMemo(
-    () => !isRequisitionOpen(procurementSettings?.[currentYearKey]),
-    [procurementSettings, currentYearKey, nowTick]
+    () => !isRequisitionOpen(procurementSettings?.[String(getFiscalYear(new Date(), fiscalStartMonth))]),
+    [procurementSettings, fiscalStartMonth, nowTick]
   );
 
   // Firestore data
@@ -1220,18 +1221,20 @@ const App = () => {
     } catch (e) { showToast(e.message, 'error'); }
   };
   const handleResubmit = async (orderId, editedItems) => {
-    // ปิดรับใบเบิกแล้วต้องส่งใหม่ไม่ได้เหมือนกัน — เดิมช่องนี้ไม่ได้เช็ค เลยเป็นทางลัดทะลุเข้ามา
-    if (reqClosed) {
+    const order = requests.find(r => r.id === orderId);
+    if (!order) return;
+    // ใบนี้นับงบปีไหน = ดูจากวันที่ของใบ · ปิดรับใบเบิกแล้วต้องส่งใหม่ไม่ได้เหมือนกัน
+    const orderDate = order.timestamp?.seconds ? new Date(order.timestamp.seconds * 1000) : new Date();
+    const ctx = getBillBudgetContext({ date: orderDate, dept: order.dept, fsm: fiscalStartMonth, requests, procurementSettings, yearlyQuotas, departments, excludeId: order.id });
+    if (!ctx.open) {
       showToast(
-        lang === 'th' ? 'ขณะนี้ปิดรับใบเบิก (นอกช่วงเปิดเบิกตามวงจรปีงบ)' : 'Requisition is currently closed.',
+        lang === 'th' ? `ปีงบ ${ctx.yearKey} ปิดรับใบเบิก (ใบนี้ลงวันที่ในปีงบ ${ctx.yearKey}) — ปรับวันที่ของใบหรือเปิดปีงบก่อน` : `FY ${ctx.yearKey} is closed for requisitions.`,
         'error'
       );
       return;
     }
     setProcessing(true);
     try {
-      const order = requests.find(r => r.id === orderId);
-      if (!order) return;
       // สต๊อกของใบเดิมถูกคืนไปแล้วตอนถูกปฏิเสธ (doRejectOrCancel) → ตรงนี้ตัดใหม่ตามจำนวนที่แก้
       // ตรวจให้ครบทุกรายการก่อน แล้วค่อยตัดทีเดียว
       const orderItems = [];
@@ -1245,11 +1248,7 @@ const App = () => {
       // คิดธง "เกินงบ" ใหม่จากจำนวนที่แก้แล้ว (เดิมค้างค่าเดิมจากตอนส่งครั้งแรก)
       // ไม่นับใบนี้ซ้ำ เพราะตอนนี้สถานะยังเป็น rejected จึงไม่อยู่ใน COMMITTED_STATUSES
       const newTotal = orderItems.reduce((s, i) => s + i.totalPrice, 0);
-      const reQuota = yearlyQuotas[`${order.dept}_${currentYearKey}`]?.quota ?? departments[order.dept]?.quota ?? 0;
-      const reSpent = sumRequests(requests, {
-        dept: order.dept, yearKey: currentYearKey, fsm: fiscalStartMonth, statuses: COMMITTED_STATUSES,
-      });
-      const reOver = reQuota > 0 ? Math.max(0, (reSpent + newTotal) - reQuota) : 0;
+      const reOver = ctx.quota > 0 ? Math.max(0, (ctx.committed + newTotal) - ctx.quota) : 0;
 
       // อัพเดต order เดิมเป็น pending ใหม่
       await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', orderId), {
@@ -1670,13 +1669,15 @@ const App = () => {
   const submitCartToAdmin = async (projectName = '', category = '', buyerName = '', requestDate = '', requesterName = '', requesterDept = '', note = '') => {
     if (Object.keys(cart).length === 0) return;
 
-    // hard block: ปีงบปิดรอบ หรือสวิตช์ "เปิดเบิก" ปิด → เบิกไม่ได้ (ปีที่ไม่เคยตั้งค่าอะไร ถือว่าเบิกได้)
-    const reqClosed = !isRequisitionOpen(procurementSettings?.[currentYearKey]);
-    if (reqClosed) {
+    // ใบนี้นับงบปีไหน = ดูจากวันที่ที่เลือกในฟอร์ม (ไม่ใช่ปีหลักของระบบ)
+    // hard block: ปีงบของวันที่นั้นปิดรอบ หรือสวิตช์ "เปิดเบิก" ปิด → เบิกไม่ได้ (ปีที่ไม่เคยตั้งค่าอะไร ถือว่าเบิกได้)
+    const billDate = requestDate ? new Date(requestDate + 'T00:00:00') : new Date();
+    const billYear = String(getFiscalYear(billDate, fiscalStartMonth));
+    if (!isRequisitionOpen(procurementSettings?.[billYear])) {
       showToast(
         lang === 'th'
-          ? 'ขณะนี้ปิดรับใบเบิก (นอกช่วงเปิดเบิกตามวงจรปีงบ)'
-          : 'Requisition is currently closed.',
+          ? `ปีงบ ${billYear} ปิดรับใบเบิก (ใบนี้ลงวันที่ในปีงบ ${billYear}) — เลือกวันที่อื่นหรือให้แอดมินเปิดปีงบก่อน`
+          : `Requisitions are closed for FY ${billYear}.`,
         'error'
       );
       return;
@@ -1740,13 +1741,11 @@ const App = () => {
       };
 
       // ── เช็คงบเกินก่อน addDoc ──
-      // นับใบที่ผูกพันงบแล้ว (รอ+อนุมัติ+จ่าย) เฉพาะปีงบปัจจุบัน
-      // เดิมไม่กรองปี → พอขึ้นปีใหม่ยอดปีเก่าถูกรวมมาด้วย ใบใหม่เลยติดธง "เกินงบ" แทบทุกใบ
-      const deptQKey = `${requester.dept}_${currentYearKey}`;
-      const deptQ = yearlyQuotas[deptQKey]?.quota ?? departments[requester.dept]?.quota ?? 0;
-      const deptSpentSoFar = sumRequests(requests, {
-        dept: requester.dept, yearKey: currentYearKey, fsm: fiscalStartMonth, statuses: COMMITTED_STATUSES,
-      });
+      // นับใบที่ผูกพันงบแล้ว (รอ+อนุมัติ+จ่าย) ของ "ปีงบตามวันที่ของใบนี้" เท่านั้น
+      // (เดิมใช้ปีหลักของระบบ ใบที่ลงวันที่ปีอื่นจึงถูกเทียบกับงบผิดปี)
+      const billCtx = getBillBudgetContext({ date: billDate, dept: requester.dept, fsm: fiscalStartMonth, requests, procurementSettings, yearlyQuotas, departments });
+      const deptQ = billCtx.quota;
+      const deptSpentSoFar = billCtx.committed;
       const overAmt = deptQ > 0 ? Math.max(0, (deptSpentSoFar + cartTotalAmount) - deptQ) : 0;
       const isOverBudget = overAmt > 0;
 

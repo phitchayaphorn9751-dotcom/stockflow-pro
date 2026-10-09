@@ -382,6 +382,20 @@ export const sumRequests = (requests, { dept, yearKey, fsm, statuses = SPENT_STA
   }, 0);
 
 // ============================================
+// ใบเบิกใบหนึ่ง "นับงบปีไหน" — ดูจากวันที่ของใบเท่านั้น ไม่ใช่ปีหลักของระบบ
+// ใช้ตอนส่ง/ส่งใหม่ เพื่อเช็กงบเกิน และเช็กว่าปีงบของวันที่นั้นเปิดรับใบเบิกอยู่ไหม
+//   date   วันที่ของใบ (Date)     fsm  เดือนเริ่มปีงบ (ค่ากลาง)
+//   excludeId  ไม่นับใบนี้ซ้ำ (เช่นตอนส่งใหม่ที่ใบเดิมยังอยู่ในรายการ)
+// ============================================
+export const getBillBudgetContext = ({ date, dept, fsm, requests, procurementSettings, yearlyQuotas, departments, excludeId, statuses = COMMITTED_STATUSES }) => {
+  const yearKey = String(getFiscalYear(date, fsm));
+  const ys = procurementSettings?.[yearKey];
+  const quota = yearlyQuotas?.[`${dept}_${yearKey}`]?.quota ?? departments?.[dept]?.quota ?? 0;
+  const committed = sumRequests((requests || []).filter(r => r.id !== excludeId), { dept, yearKey, fsm, statuses });
+  return { yearKey, quota, committed, open: isRequisitionOpen(ys), closed: isYearClosed(ys) };
+};
+
+// ============================================
 // บีบอัดรูปสินค้าก่อนเก็บลง Firestore
 // --------------------------------------------
 // รูปถูกเก็บเป็น base64 อยู่ในเอกสารสินค้า และ Firestore จำกัดเอกสารละ 1MB
