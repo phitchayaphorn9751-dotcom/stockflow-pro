@@ -63,6 +63,7 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
   const topMax = Math.max(...topItems.map(i=>i.cnt),1);
 
   const monthItems = React.useMemo(() => {
+    const isAll = selMonth === 'all';
     const calM = fiscalToCalMonth(parseInt(selMonth)); // fiscal index → calendar month
     const yr = parseInt(filterYear);
     const map = {};
@@ -70,7 +71,7 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
       if(!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
       // ใช้ isInFiscalYear ตัวกลาง (ปีงบ = ปี พ.ศ. ที่ปีงบ "จบ" เช่น ต.ค.68–ก.ย.69 = ปี 69)
-      return isInFiscalYear(r.timestamp, yr, fsm) && d.getMonth()===calM && (r.status==='DISPATCHED');
+      return isInFiscalYear(r.timestamp, yr, fsm) && (isAll || d.getMonth()===calM) && (r.status==='DISPATCHED');
     }).forEach(r=>{ (r.items||[]).forEach(i=>{ if(!map[i.productName]) map[i.productName]=0; map[i.productName]+=i.quantity; }); });
     return Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([name,qty])=>({name,qty}));
   }, [deptReqs, selMonth, filterYear, fsm]);
@@ -161,13 +162,14 @@ const MiniDeptDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
             <div className="relative">
               <select value={selMonth} onChange={e=>setSelMonth(e.target.value)}
                 className="text-[10px] font-bold border border-slate-200 rounded-[8px] px-2 py-1 bg-slate-50 outline-none cursor-pointer appearance-none pr-5">
+                <option value="all">ทั้งปีงบ</option>
                 {MONTHS_TH.map((m,i)=><option key={i} value={String(i)}>{m}</option>)}
               </select>
               <ChevronDown size={9} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"/>
             </div>
           </div>
           {monthItems.length===0
-            ? <p className="text-[11px] text-slate-300 text-center py-4">ไม่มีการเบิกเดือนนี้</p>
+            ? <p className="text-[11px] text-slate-300 text-center py-4">{selMonth==='all'?'ไม่มีการเบิกในปีงบนี้':'ไม่มีการเบิกเดือนนี้'}</p>
             : (
             <div className="space-y-1.5">
               {monthItems.slice(0,8).map((item,i)=>(
@@ -253,6 +255,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
 
   // รายการเบิกเดือนที่เลือก — รวมแผนด้วย
   const monthItems = React.useMemo(()=>{
+    const isAll = selMonth === 'all';   // 'all' = รวมทั้งปีงบ
     const midx=parseInt(selMonth);
     const calM=fiscalToCalMonth(midx); // fiscal index → calendar month
     const actualMap={};
@@ -260,7 +263,7 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
       if(!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
       // เดิมใช้สูตรปีงบของตัวเอง (ปีที่ปีงบ "เริ่ม") ขัดกับที่อื่นในระบบ → ใบ ต.ค.69 ไปโผล่ในปีงบ 69
-      return isInFiscalYear(r.timestamp, filterYear, fsm) && d.getMonth()===calM
+      return isInFiscalYear(r.timestamp, filterYear, fsm) && (isAll || d.getMonth()===calM)
         && (r.status==='DISPATCHED');
     }).forEach(r=>{(r.items||[]).forEach(i=>{
       if(!actualMap[i.productName])actualMap[i.productName]={actual:0,planned:0};
@@ -270,7 +273,8 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
     if(procurementPlan?.months && products){
       Object.keys(procurementPlan.months).forEach(pid=>{
         const monthData=procurementPlan.months[pid];
-        const qty=monthData?.[midx]??monthData?.[String(midx)]??0;
+        const monthQty=(i)=>monthData?.[i]??monthData?.[String(i)]??0;
+        const qty=isAll ? Array.from({length:12},(_,i)=>monthQty(i)).reduce((a,b)=>a+b,0) : monthQty(midx);
         if(qty>0){
           const p=products.find(pr=>pr.id===pid);
           if(p){
@@ -583,18 +587,19 @@ const DeptUserDashboard = ({ deptId, filterYear, departments, requests, yearlyQu
         <div className="bg-white border border-slate-100 rounded-[22px] p-6 shadow-sm">
           <div className="flex justify-between items-center mb-4">
             <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
-              <Calendar size={14} className="text-[#f56522]"/> รายการเบิกเดือนนี้
+              <Calendar size={14} className="text-[#f56522]"/> {selMonth==='all' ? 'รายการเบิกทั้งปีงบ' : 'รายการเบิกเดือนนี้'}
             </h4>
             <div className="relative">
               <select value={selMonth} onChange={e=>setSelMonth(e.target.value)}
                 className="text-[11px] font-bold border border-slate-200 rounded-[10px] px-3 py-1.5 bg-slate-50 outline-none focus:border-[#f56522] cursor-pointer appearance-none pr-7">
+                <option value="all">ทั้งปีงบ</option>
                 {MONTHS_TH.map((m,i)=><option key={i} value={String(i)}>{m}</option>)}
               </select>
               <ChevronDown size={11} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"/>
             </div>
           </div>
           {monthItems.length===0 ? (
-            <div className="py-8 text-center text-slate-300"><Package size={28} className="mx-auto opacity-40 mb-2"/><p className="text-[11px]">ไม่มีการเบิกเดือนนี้</p></div>
+            <div className="py-8 text-center text-slate-300"><Package size={28} className="mx-auto opacity-40 mb-2"/><p className="text-[11px]">{selMonth==='all'?'ไม่มีการเบิกในปีงบนี้':'ไม่มีการเบิกเดือนนี้'}</p></div>
           ) : (
             <>
               <div className="grid grid-cols-[1fr_56px_56px] gap-2 pb-2 border-b border-slate-100 mb-1">
@@ -1355,6 +1360,7 @@ export const UserDashboard = ({
   const maxBar = Math.max(...monthlyChartData.map(d=>Math.max(d.actual,d.planned)),1);
 
   const monthItems = React.useMemo(()=>{
+    const isAll = selMonth === 'all';   // 'all' = รวมทั้งปีงบ
     const midx=parseInt(selMonth);
     const calM=fiscalToCalMonth(midx); // fiscal index → calendar month
     // จริง — รวมจากใบเบิก
@@ -1363,7 +1369,7 @@ export const UserDashboard = ({
       const check=isMyBudget?r.dept===deptId:r.requesterId===user?.uid;
       if(!check||!r.timestamp?.seconds) return false;
       const d=new Date(r.timestamp.seconds*1000);
-      return isInFiscalYear(r.timestamp, filterYear, fsm) && d.getMonth()===calM
+      return isInFiscalYear(r.timestamp, filterYear, fsm) && (isAll || d.getMonth()===calM)
         && (r.status==='DISPATCHED');
     }).forEach(r=>{(r.items||[]).forEach(item=>{
       if(!actualMap[item.productName])actualMap[item.productName]={actual:0,planned:0};
@@ -1373,7 +1379,8 @@ export const UserDashboard = ({
     if(procurementPlan?.months && products){
       Object.keys(procurementPlan.months).forEach(pid=>{
         const monthData=procurementPlan.months[pid];
-        const qty=monthData?.[midx]??monthData?.[String(midx)]??0;
+        const monthQty=(i)=>monthData?.[i]??monthData?.[String(i)]??0;
+        const qty=isAll ? Array.from({length:12},(_,i)=>monthQty(i)).reduce((a,b)=>a+b,0) : monthQty(midx);
         if(qty>0){
           const p=products.find(pr=>pr.id===pid);
           if(p){
@@ -1667,11 +1674,12 @@ export const UserDashboard = ({
         <div className="bg-white border border-slate-100 rounded-[22px] p-6 shadow-sm">
           <div className="flex justify-between items-center mb-4">
             <h4 className="text-[12px] font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
-              <Calendar size={14} className="text-[#f56522]"/> รายการเบิกเดือนนี้
+              <Calendar size={14} className="text-[#f56522]"/> {selMonth==='all' ? 'รายการเบิกทั้งปีงบ' : 'รายการเบิกเดือนนี้'}
             </h4>
             <div className="relative">
               <select value={selMonth} onChange={e=>setSelMonth(e.target.value)}
                 className="text-[11px] font-bold border border-slate-200 rounded-[10px] px-3 py-1.5 bg-slate-50 outline-none focus:border-[#f56522] cursor-pointer appearance-none pr-7">
+                <option value="all">ทั้งปีงบ</option>
                 {MONTHS_TH.map((m,i)=><option key={i} value={String(i)}>{m}</option>)}
               </select>
               <ChevronDown size={11} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"/>
@@ -1680,7 +1688,7 @@ export const UserDashboard = ({
           {monthItems.length===0 ? (
             <div className="py-8 text-center flex flex-col items-center gap-2 text-slate-300">
               <Package size={28} className="opacity-40"/>
-              <p className="text-[11px] font-semibold">ไม่มีการเบิกเดือนนี้</p>
+              <p className="text-[11px] font-semibold">{selMonth==='all'?'ไม่มีการเบิกในปีงบนี้':'ไม่มีการเบิกเดือนนี้'}</p>
             </div>
           ) : (
             <>
