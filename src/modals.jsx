@@ -56,6 +56,8 @@ export const OrderDetailModal = ({
   onResubmit,   // (orderId, editedItems) → resubmit rejected order
   onDelete,     // (order) → ลบใบเบิกถาวรทุกสถานะ + คืนสต๊อก
   onReturn,     // (order) → เปิดหน้าคืน/เปลี่ยนสินค้า (ใบที่จ่ายของแล้ว)
+  onUpdateInfo, // (order, form) → Promise<boolean> บันทึกวันที่/ชื่อ/แผนก/โครงการ/ประเภท/หมายเหตุ ของใบ (ทุกสถานะ)
+  fiscalHelper, // { yearOf(date) → ปีงบ, isClosed(year) → bool } ไว้เตือนตอนแก้วันที่ข้ามปีงบ
   isAdmin, user, departments, products = [], lang
 }) => {
 const [dispatchItems, setDispatchItems] = useState(null);
@@ -67,10 +69,14 @@ const [userProductSearch, setUserProductSearch] = useState('');
 
 // ➕ เพิ่มส่วนนี้
 const [isEditingInfo, setIsEditingInfo] = useState(false);
+const [savingInfo, setSavingInfo] = useState(false);
 const [headerForm, setHeaderForm] = useState({
   dateStr: '',
   requesterName: '',
   projectName: '',
+  dept: '',
+  category: '',
+  note: '',
 });
 
 React.useEffect(() => {
@@ -85,7 +91,11 @@ React.useEffect(() => {
       dateStr: dStr,
       requesterName: order.requesterName || '',
       projectName: order.projectName || '',
+      dept: order.dept || '',
+      category: order.category || '',
+      note: order.note || '',
     });
+    setIsEditingInfo(false);
   }
 }, [order]);
 
@@ -100,6 +110,52 @@ React.useEffect(() => {
   const isDone       = isCanceled || isRejected;
 
   const canUserResubmit = isRejected && !isAdmin && order.requesterId === user?.uid;
+
+  // แก้ข้อมูลใบเบิก (วันที่/ชื่อ/แผนก/โครงการ/ประเภท/หมายเหตุ) — แอดมินแก้ได้ทุกสถานะ รวมใบที่จ่ายของแล้ว
+  // เพราะ "ใบนี้นับงบปีไหน" ตัดสินจากวันที่ของใบ · เจ้าของใบแก้ได้เฉพาะใบที่ยังรออนุมัติ/ถูกปฏิเสธ
+  const canEditInfo = !!onUpdateInfo && (isAdmin || (order.requesterId === user?.uid && (isPending || isRejected)));
+  const infoDirty = isEditingInfo && (
+    headerForm.dateStr !== (order.timestamp?.seconds ? (() => {
+      const d = new Date(order.timestamp.seconds * 1000); const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    })() : '') ||
+    headerForm.requesterName !== (order.requesterName || '') ||
+    headerForm.projectName !== (order.projectName || '') ||
+    headerForm.dept !== (order.dept || '') ||
+    headerForm.category !== (order.category || '') ||
+    headerForm.note !== (order.note || '')
+  );
+
+  // เตือนเมื่อแก้วันที่แล้วใบนี้ย้ายข้ามปีงบ
+  const oldFY = fiscalHelper && order.timestamp?.seconds ? fiscalHelper.yearOf(new Date(order.timestamp.seconds * 1000)) : null;
+  const newDateObj = headerForm.dateStr ? new Date(headerForm.dateStr) : null;
+  const newFY = fiscalHelper && newDateObj && !isNaN(newDateObj.getTime()) ? fiscalHelper.yearOf(newDateObj) : null;
+  const fyMoves = !!(oldFY && newFY && oldFY !== newFY);
+  const countsBudget = isPending || isApproved || isDispatched;
+  const fyBlocked = isEditingInfo && countsBudget && fiscalHelper && (
+    (fyMoves && (fiscalHelper.isClosed(oldFY) || fiscalHelper.isClosed(newFY))) ||
+    (headerForm.dept !== (order.dept || '') && oldFY && fiscalHelper.isClosed(oldFY))
+  );
+
+  const saveInfo = async () => {
+    if (!onUpdateInfo || savingInfo) return;
+    setSavingInfo(true);
+    try {
+      const ok = await onUpdateInfo(order, headerForm);
+      if (ok) setIsEditingInfo(false);
+    } finally { setSavingInfo(false); }
+  };
+  const cancelInfo = () => {
+    setIsEditingInfo(false);
+    if (order) {
+      let dStr = '';
+      if (order.timestamp?.seconds) {
+        const d = new Date(order.timestamp.seconds * 1000); const pad = (n) => String(n).padStart(2, '0');
+        dStr = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+      setHeaderForm({ dateStr: dStr, requesterName: order.requesterName || '', projectName: order.projectName || '', dept: order.dept || '', category: order.category || '', note: order.note || '' });
+    }
+  };
 
   const statusBg =
     isPending    ? 'bg-[#f56522]' :
@@ -248,12 +304,12 @@ const confirmResubmit = () => {
     )}
   </div>
   <div className="flex items-center gap-2">
-    {!isReadOnly && (
+    {canEditInfo && (
       <button
-        onClick={() => setIsEditingInfo(!isEditingInfo)}
+        onClick={() => (isEditingInfo ? cancelInfo() : setIsEditingInfo(true))}
         className="px-2.5 py-1 bg-white/20 hover:bg-white/30 rounded-lg text-white text-[12px] font-bold transition-all flex items-center gap-1"
       >
-        {isEditingInfo ? 'เสร็จสิ้น' : 'แก้ไขหัวข้อ'}
+        <Pencil size={12} /> {isEditingInfo ? (lang === 'th' ? 'ยกเลิกการแก้' : 'Cancel') : (lang === 'th' ? 'แก้ไขข้อมูล' : 'Edit info')}
       </button>
     )}
     
@@ -305,6 +361,83 @@ const confirmResubmit = () => {
         {order.orderedByAdmin && <p className="text-[10px] text-slate-500 font-semibold mt-0.5">เบิกแทนโดย {order.orderedByAdmin}</p>}
       </div>
     </div>
+
+    {/* แผงแก้ไขข้อมูลใบเบิก */}
+    {isEditingInfo && (
+      <div className="bg-amber-50/70 border border-amber-200 rounded-[14px] p-3.5 space-y-3">
+        <p className="text-[11px] font-black text-amber-700 uppercase tracking-widest flex items-center gap-1.5"><Pencil size={12} /> {lang === 'th' ? 'แก้ไขข้อมูลใบเบิก' : 'Edit order info'}</p>
+        <p className="text-[11px] text-slate-500 leading-relaxed">
+          {lang === 'th' ? 'วันที่ด้านบนคือวันที่ที่ใช้นับงบ — ใบนี้จะนับในปีงบตามวันที่ที่ตั้ง · ชื่อ/โครงการแก้ในช่องด้านบนได้เลย' : 'The date above decides which fiscal year this order counts toward.'}
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {isAdmin && (
+            <div>
+              <label className="text-[10px] text-slate-400 font-bold uppercase">{lang === 'th' ? 'แผนก' : 'Department'}</label>
+              <div className="relative">
+                <select value={headerForm.dept} onChange={(e) => setHeaderForm({ ...headerForm, dept: e.target.value })}
+                  className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[13px] font-bold text-slate-800 outline-none focus:border-[#f56522] appearance-none cursor-pointer pr-7">
+                  {Object.entries(departments || {}).map(([id, d]) => <option key={id} value={id}>{d.name || id}</option>)}
+                </select>
+                <ChevronDown size={13} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
+            </div>
+          )}
+          <div>
+            <label className="text-[10px] text-slate-400 font-bold uppercase">{lang === 'th' ? 'ประเภท' : 'Category'}</label>
+            <div className="relative">
+              <select value={headerForm.category} onChange={(e) => setHeaderForm({ ...headerForm, category: e.target.value })}
+                className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[13px] font-bold text-slate-800 outline-none focus:border-[#f56522] appearance-none cursor-pointer pr-7">
+                <option value="">{lang === 'th' ? '— ไม่ระบุ —' : '— none —'}</option>
+                {CATEGORIES.map(c => <option key={c.id} value={c.id}>{lang === 'th' ? c.th : c.en}</option>)}
+              </select>
+              <ChevronDown size={13} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            </div>
+          </div>
+          <div className={isAdmin ? 'sm:col-span-2' : ''}>
+            <label className="text-[10px] text-slate-400 font-bold uppercase">{lang === 'th' ? 'หมายเหตุ' : 'Note'}</label>
+            <input type="text" value={headerForm.note} onChange={(e) => setHeaderForm({ ...headerForm, note: e.target.value })}
+              className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[13px] font-semibold text-slate-800 outline-none focus:border-[#f56522]" />
+          </div>
+        </div>
+
+        {fyMoves && countsBudget && (
+          <p className={`text-[11px] font-bold rounded-[10px] px-3 py-2 ${fyBlocked ? 'bg-rose-50 border border-rose-200 text-rose-600' : 'bg-white border border-amber-200 text-amber-700'}`}>
+            {fyBlocked
+              ? `🔒 ปีงบ ${fiscalHelper.isClosed(newFY) ? newFY : oldFY} ปิดรอบอยู่ — เปิดสวิตช์ปีนั้นที่ ตั้งค่า → วงจรปีงบ ก่อนจึงย้ายได้`
+              : `⚠ วันที่ใหม่อยู่ปีงบ ${newFY} (เดิมปีงบ ${oldFY}) — ยอดของใบนี้จะย้ายไปนับในปีงบ ${newFY}`}
+          </p>
+        )}
+        {!fyMoves && fyBlocked && (
+          <p className="text-[11px] font-bold rounded-[10px] px-3 py-2 bg-rose-50 border border-rose-200 text-rose-600">
+            🔒 ปีงบ {oldFY} ปิดรอบอยู่ — เปิดสวิตช์ปีนั้นก่อนจึงย้ายแผนกได้
+          </p>
+        )}
+
+        <div className="flex gap-2.5 pt-1">
+          <button type="button" onClick={cancelInfo} disabled={savingInfo}
+            className="flex-1 py-2.5 rounded-[12px] font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 text-[13px] transition-all">
+            {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
+          </button>
+          <button type="button" onClick={saveInfo} disabled={savingInfo || !infoDirty || fyBlocked}
+            className="flex-[2] py-2.5 rounded-[12px] font-black text-white bg-[#f56522] hover:bg-orange-600 disabled:opacity-40 text-[13px] transition-all flex items-center justify-center gap-2 active:scale-95">
+            {savingInfo ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} {lang === 'th' ? 'บันทึกข้อมูล' : 'Save'}
+          </button>
+        </div>
+      </div>
+    )}
+
+    {/* ประวัติการแก้ไขข้อมูลใบ */}
+    {!isEditingInfo && (order.editLog || []).length > 0 && (() => {
+      const last = order.editLog[order.editLog.length - 1];
+      return (
+        <div className="text-[11px] text-slate-500 bg-slate-50 border border-slate-100 rounded-[12px] px-3 py-2">
+          <p className="font-bold text-slate-600">✏️ {lang === 'th' ? 'แก้ไขข้อมูลล่าสุด' : 'Last edited'} · {new Date(last.atMs).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' })} · {last.by}{(order.editLog || []).length > 1 ? ` (${order.editLog.length} ครั้ง)` : ''}</p>
+          {Object.entries(last.changes || {}).map(([k, v]) => (
+            <p key={k}>{k}: <span className="line-through text-slate-400">{v.from || '—'}</span> → <span className="font-semibold text-slate-700">{v.to || '—'}</span></p>
+          ))}
+        </div>
+      );
+    })()}
             {/* Items */}
             <div>
               <div className="flex justify-between items-center mb-2.5">
@@ -504,6 +637,12 @@ const confirmResubmit = () => {
 
         {/* Action buttons */}
         <div className="shrink-0 px-5 pb-6 pt-3 border-t border-slate-100 space-y-2.5 bg-white">
+          {isEditingInfo && (
+            <p className="text-[11px] font-bold text-amber-600 text-center">
+              {lang === 'th' ? '✏️ กำลังแก้ไขข้อมูล — กด "บันทึกข้อมูล" หรือ "ยกเลิก" ก่อนทำรายการอื่น' : 'Save or cancel your edits first'}
+            </p>
+          )}
+          <div className={`space-y-2.5 ${isEditingInfo ? 'pointer-events-none opacity-40' : ''}`}>
           {/* Admin: approve/reject pending */}
           {isPending && isAdmin && (
             <div className="flex gap-2.5">
@@ -570,6 +709,7 @@ const confirmResubmit = () => {
               <XCircle size={15} /> {lang === 'th' ? 'ลบใบเบิกถาวร (คืนสต๊อก)' : 'Delete permanently (return stock)'}
             </button>
           )}
+          </div>
         </div>
       </div>
     </div>

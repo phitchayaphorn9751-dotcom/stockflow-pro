@@ -888,6 +888,91 @@ const App = () => {
   };
 
   // ============================================
+  // แก้ข้อมูลใบเบิก: วันที่ / ชื่อผู้เบิก / แผนก / โครงการ / ประเภท / หมายเหตุ
+  // --------------------------------------------
+  // "ใบนี้นับงบปีไหน" ตัดสินจากวันที่ของใบ (timestamp) จึงแก้วันที่ได้ทุกสถานะรวมใบที่จ่ายของแล้ว
+  // ใบที่นับงบ (รอ/อนุมัติ/จ่ายแล้ว) ย้ายวันที่ข้ามปีงบหรือย้ายแผนกไม่ได้ถ้าปีงบที่เกี่ยวข้องปิดรอบอยู่
+  // เก็บประวัติทุกครั้งใน editLog (ใคร/เมื่อไหร่/เปลี่ยนอะไรจากอะไร)
+  // ============================================
+  const handleUpdateOrderInfo = async (order, form) => {
+    const fresh = requests.find(r => r.id === order.id) || order;
+    const ownerEdit = fresh.requesterId === user?.uid && ['pending', 'rejected'].includes(fresh.status);
+    if (!canOrders && !ownerEdit) {
+      showToast(lang === 'th' ? 'คุณไม่มีสิทธิ์แก้ไขใบเบิกนี้' : 'No permission', 'error'); return false;
+    }
+
+    const pad = (n) => String(n).padStart(2, '0');
+    const toDateStr = (ts) => {
+      if (!ts?.seconds) return '';
+      const d = new Date(ts.seconds * 1000);
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+    const oldDateStr = toDateStr(fresh.timestamp);
+    const dateChanged = !!form.dateStr && form.dateStr !== oldDateStr;
+    let newDate = null;
+    if (dateChanged) {
+      newDate = new Date(form.dateStr);
+      if (isNaN(newDate.getTime())) { showToast(lang === 'th' ? 'วันที่ไม่ถูกต้อง' : 'Invalid date', 'error'); return false; }
+    }
+    const name = (form.requesterName || '').trim();
+    if (!name) { showToast(lang === 'th' ? 'กรุณาระบุชื่อผู้เบิก' : 'Enter requester name', 'error'); return false; }
+
+    const newDept = canOrders ? (form.dept || fresh.dept) : fresh.dept; // เจ้าของใบเปลี่ยนแผนกเองไม่ได้
+    const deptChanged = newDept !== fresh.dept;
+
+    // ปีงบปิดรอบ → ห้ามย้ายใบที่นับงบเข้า/ออกปีนั้น
+    if (['pending', 'APPROVED', 'DISPATCHED'].includes(fresh.status) && (dateChanged || deptChanged)) {
+      const years = new Set([getOrderFiscalYear(fresh)]);
+      if (dateChanged) years.add(String(getFiscalYear(newDate, getFiscalStartMonth(procurementSettings, currentYearKey))));
+      for (const y of years) {
+        if (procurementSettings?.[y]?.yearClosed) {
+          showToast(lang === 'th'
+            ? `ปีงบ ${y} ปิดรอบอยู่ — เปิดสวิตช์ปีนี้ที่หน้าตั้งค่าก่อนจึงแก้วันที่/แผนกได้`
+            : `Fiscal year ${y} is closed. Reopen it first.`, 'error');
+          return false;
+        }
+      }
+    }
+
+    const patch = {}; const changes = {};
+    const setIf = (key, label, nv, ov) => {
+      if ((nv || '') !== (ov || '')) { patch[key] = nv; changes[label] = { from: ov || '', to: nv }; }
+    };
+    setIf('requesterName', 'ชื่อผู้เบิก', name, fresh.requesterName);
+    setIf('projectName', 'โครงการ', (form.projectName || '').trim(), fresh.projectName);
+    setIf('category', 'ประเภท', form.category || '', fresh.category);
+    setIf('note', 'หมายเหตุ', (form.note || '').trim(), fresh.note);
+    if (deptChanged) {
+      patch.dept = newDept;
+      changes['แผนก'] = { from: departments[fresh.dept]?.name || fresh.dept, to: departments[newDept]?.name || newDept };
+    }
+    if (dateChanged) {
+      patch.timestamp = Timestamp.fromDate(newDate);
+      changes['วันที่'] = { from: oldDateStr.replace('T', ' '), to: form.dateStr.replace('T', ' ') };
+    }
+    if (Object.keys(patch).length === 0) {
+      showToast(lang === 'th' ? 'ไม่มีการเปลี่ยนแปลง' : 'No changes', 'success'); return true;
+    }
+
+    const entry = { atMs: Date.now(), by: userData?.name || user?.email || 'Admin', changes };
+    setProcessing(true);
+    try {
+      await updateDoc(firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'requests', order.id), {
+        ...patch,
+        editLog: [...(fresh.editLog || []), entry],
+        lastEditedAt: serverTimestamp(),
+        lastEditedBy: entry.by,
+      });
+      // อัปเดตใบที่เปิดอยู่ในหน้าต่างให้เห็นค่าใหม่ทันที
+      setViewOrderDetails(prev => (prev && prev.id === order.id)
+        ? { ...prev, ...patch, editLog: [...(prev.editLog || []), entry] } : prev);
+      showToast(lang === 'th' ? 'บันทึกข้อมูลใบเบิกแล้ว' : 'Order info saved', 'success');
+      return true;
+    } catch (e) { showToast(e.message, 'error'); return false; }
+    finally { setProcessing(false); }
+  };
+
+  // ============================================
   // คืน / เปลี่ยนสินค้า หลังจ่ายของแล้ว
   // --------------------------------------------
   // ใบเดิมไม่ถูกแก้ — บันทึกผลลงในใบเดียวกัน (returnedQty / exchangeItems / returnAdjustment / returnLog)
@@ -1973,7 +2058,7 @@ const App = () => {
       </main>
 
             {/* Modals */}
-      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onResubmit={handleResubmit} onDelete={canSettings ? handleDeleteOrder : undefined} onReturn={canOrders ? (o) => setReturnOrder(o) : undefined} isAdmin={canOrders} user={user} departments={departments} products={products} lang={lang} />
+      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onResubmit={handleResubmit} onDelete={canSettings ? handleDeleteOrder : undefined} onReturn={canOrders ? (o) => setReturnOrder(o) : undefined} onUpdateInfo={handleUpdateOrderInfo} fiscalHelper={{ yearOf: (d) => String(getFiscalYear(d, fiscalStartMonth)), isClosed: (y) => !!procurementSettings?.[y]?.yearClosed }} isAdmin={canOrders} user={user} departments={departments} products={products} lang={lang} />
       {returnOrder && (
         <ReturnExchangeModal
           order={returnOrder} products={products} departments={departments}
