@@ -201,7 +201,7 @@ const App = () => {
   const fiscalStartMonth = getFiscalStartMonth(procurementSettings, currentYearKey);
 
   // Settings state
-  const [settingsTab, setSettingsTab] = useState('quota');
+  const [settingsTab, setSettingsTab] = useState('fiscal');
   const [historyYearFilter, setHistoryYearFilter] = useState(String(fiscalYear));
   const [historyMonthFilter, setHistoryMonthFilter] = useState('all');
   const [historyDeptFilter, setHistoryDeptFilter] = useState('all');

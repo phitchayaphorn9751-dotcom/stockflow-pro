@@ -2,11 +2,11 @@ import React, { useState, useMemo } from 'react';
 import {
   Settings, Wallet, User2, Layers, Save, Trash2, UserPlus,
   KeyRound, PlusCircle, Plus, X, ChevronDown, Pencil,
-  Workflow, PlayCircle, ClipboardCheck, Coins, CheckCircle2,
-  RotateCcw, Pin, AlertCircle, Check, Mail, Loader2
+  Workflow, PlayCircle, ClipboardCheck, Coins,
+  RotateCcw, Pin, Mail, Loader2
 } from 'lucide-react';
 import { sumRequests, getFiscalStartMonth, compressImageFile } from './utils';
-import { isAnyAdmin, roleLabel, ROLES } from './permissions';
+import { isAnyAdmin, isSuperAdmin, getPermissions, roleLabel, ROLES, PERMISSIONS } from './permissions';
 import { getPaymentMethods } from './config';
 
 // สถานะ phase ณ วันนี้: ดู override ก่อน ถ้าไม่มีดูวันที่ (true=เปิด)
@@ -391,6 +391,97 @@ const FiscalYearsTab = ({
               </div>
             </form>
           </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ============================================
+// AdminsCard — ผู้ดูแลระบบทั้งหมดในที่เดียว (ชื่อ · บทบาท · สิทธิ์) แก้ไข/ตั้งเพิ่มได้เฉพาะ Super Admin
+// ============================================
+const AdminsCard = ({ lang, allUsers = [], departments = {}, user, canManage, onEditUser }) => {
+  const [pickId, setPickId] = useState('');
+  const admins = allUsers
+    .filter(isAnyAdmin)
+    .sort((a, b) => (b.role === ROLES.SUPER) - (a.role === ROLES.SUPER) || (a.name || '').localeCompare(b.name || '', 'th'));
+  const candidates = allUsers
+    .filter(u => !isAnyAdmin(u))
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'th'));
+  const permLabel = (id) => {
+    const p = PERMISSIONS.find(x => x.id === id);
+    return p ? (lang === 'th' ? p.th : p.en) : id;
+  };
+
+  return (
+    <div className="bg-white border border-slate-100 rounded-[24px] shadow-sm overflow-hidden">
+      <div className="px-5 sm:px-6 py-4 flex items-center justify-between gap-3 flex-wrap border-b border-slate-50 bg-slate-50/60">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-[12px] bg-orange-50 flex items-center justify-center"><KeyRound size={18} className="text-[#f56522]" /></div>
+          <div>
+            <h3 className="text-[15px] font-black text-slate-900">{lang === 'th' ? 'ผู้ดูแลระบบ' : 'Administrators'}</h3>
+            <p className="text-[11px] text-slate-400">
+              {lang === 'th' ? `${admins.length} คน · Super Admin ทำได้ทุกอย่างและตั้งสิทธิ์ให้ผู้อื่น · Admin ทำได้ตามสิทธิ์ที่ได้รับ` : `${admins.length} admins`}
+            </p>
+          </div>
+        </div>
+        {canManage && candidates.length > 0 && (
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <select value={pickId} onChange={e => setPickId(e.target.value)}
+                className="text-[12px] font-bold border border-slate-200 rounded-[10px] pl-3 pr-8 py-2 bg-white outline-none focus:border-[#f56522] appearance-none cursor-pointer max-w-[220px]">
+                <option value="">{lang === 'th' ? 'เลือกผู้ใช้ที่จะตั้งเป็นผู้ดูแล...' : 'Pick a user...'}</option>
+                {candidates.map(u => (
+                  <option key={u.id} value={u.id}>{u.name} · {departments[u.dept]?.name || u.dept}</option>
+                ))}
+              </select>
+              <ChevronDown size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            </div>
+            <button disabled={!pickId}
+              onClick={() => { const u = candidates.find(x => x.id === pickId); if (u && onEditUser) { onEditUser(u); setPickId(''); } }}
+              className="inline-flex items-center gap-1 px-4 py-2 rounded-[10px] bg-[#f56522] disabled:opacity-40 text-white text-[12px] font-black active:scale-95 transition-all">
+              <Plus size={13} /> {lang === 'th' ? 'เพิ่ม' : 'Add'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {admins.length === 0 ? (
+        <p className="text-[12px] text-slate-300 text-center py-8">{lang === 'th' ? 'ยังไม่มีผู้ดูแลระบบ' : 'No administrators'}</p>
+      ) : (
+        <div className="divide-y divide-slate-50">
+          {admins.map(u => {
+            const perms = getPermissions(u);
+            const isSuper = u.role === ROLES.SUPER;
+            return (
+              <div key={u.id} className="px-5 sm:px-6 py-3.5 flex items-center gap-4 flex-wrap">
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center text-[12px] font-black uppercase shrink-0 ${isSuper ? 'bg-slate-900 text-white' : 'bg-orange-100 text-orange-700'}`}>
+                  {(u.name || 'U').substring(0, 2)}
+                </div>
+                <div className="flex-1 min-w-[160px]">
+                  <p className="text-[13px] font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
+                    {u.name}
+                    {u.uid === user?.uid && <span className="text-[9px] text-[#f56522] bg-orange-50 px-1.5 py-0.5 rounded-md font-black">{lang === 'th' ? 'คุณ' : 'You'}</span>}
+                  </p>
+                  <p className="text-[11px] text-slate-400 font-mono truncate">{u.email || (lang === 'th' ? 'ยังไม่เคย login' : 'never logged in')}</p>
+                  <p className="text-[10px] text-slate-400">{departments[u.dept]?.name || u.dept}</p>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap sm:max-w-[320px]">
+                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${isSuper ? 'bg-slate-900 text-white' : 'bg-blue-50 text-blue-600'}`}>{roleLabel(u, lang)}</span>
+                  {isSuper
+                    ? <span className="text-[10px] font-bold text-slate-400">{lang === 'th' ? 'ทุกสิทธิ์' : 'all permissions'}</span>
+                    : perms.map(pid => <span key={pid} className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{permLabel(pid)}</span>)}
+                </div>
+                {canManage && (
+                  <button onClick={() => onEditUser && onEditUser(u)}
+                    title={lang === 'th' ? 'แก้ไขสิทธิ์' : 'Edit'}
+                    className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-[10px] bg-white border border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-200 text-[11px] font-bold transition-all">
+                    <Pencil size={12} /> {lang === 'th' ? 'แก้สิทธิ์' : 'Edit'}
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
@@ -977,7 +1068,7 @@ const DataAuditTab = ({ lang, products = [], requests = [], sales = [], budgetHi
 
 const SettingsPage = ({
   t, lang,
-  departments, allUsers, yearlyQuotas, deptSpentThisMonth,
+  departments, allUsers, yearlyQuotas,
   currentYearKey, autoFiscalYear, activeFiscalYearConfig, onSetActiveFiscalYear,
   user, userData,
   settingsTab, setSettingsTab,
@@ -987,6 +1078,9 @@ const SettingsPage = ({
   procurementSettings, onSaveProcurementSettings, onCloseYear, onToggleCloseYear,
 }) => {
   const [openDepts, setOpenDepts] = useState(() => new Set(Object.keys(departments)));
+  // แท็บ: fiscal | users | general | audit — ค่าอื่น (เช่นค่าเก่า) ถอยกลับไปปีงบ · ตรวจสอบข้อมูลเฉพาะ Super Admin
+  const superAdmin = isSuperAdmin(userData);
+  const tab = (['fiscal', 'users', 'general'].includes(settingsTab) || (settingsTab === 'audit' && superAdmin)) ? settingsTab : 'fiscal';
   const [sharedEmail, setSharedEmail] = useState(appSettings?.sharedAdminEmail || '');
 
   // ── ช่องทางการชำระเงิน (ใบขาย) ──
@@ -1044,20 +1138,21 @@ const SettingsPage = ({
       {/* Tab switcher */}
       <div className="flex flex-wrap gap-2 mb-6">
         {[
-          { id: 'lifecycle', icon: <Workflow size={15} />, label: lang === 'th' ? 'วงจรปีงบ + งบประมาณ' : 'Fiscal & Budget' },
-          { id: 'other', icon: <Settings size={15} />, label: lang === 'th' ? 'แผนก · ผู้ใช้ · ทั่วไป' : 'Depts · Users · General' },
-          { id: 'audit', icon: <ClipboardCheck size={15} />, label: lang === 'th' ? 'ตรวจสอบข้อมูล' : 'Data Check' },
-        ].map(tab => (
-          <button key={tab.id} onClick={() => setSettingsTab(tab.id)}
+          { id: 'fiscal', icon: <Workflow size={15} />, label: lang === 'th' ? 'ปีงบประมาณ' : 'Fiscal years' },
+          { id: 'users', icon: <User2 size={15} />, label: lang === 'th' ? 'ผู้ใช้และแผนก' : 'Users & Depts' },
+          { id: 'general', icon: <Settings size={15} />, label: lang === 'th' ? 'ทั่วไป' : 'General' },
+          ...(superAdmin ? [{ id: 'audit', icon: <ClipboardCheck size={15} />, label: lang === 'th' ? 'ตรวจสอบข้อมูล' : 'Data Check' }] : []),
+        ].map(tb => (
+          <button key={tb.id} onClick={() => setSettingsTab(tb.id)}
             className={`px-4 py-3 rounded-[14px] font-bold text-[12px] transition-all flex items-center gap-2
-              ${settingsTab === tab.id ? 'bg-slate-900 text-white shadow-md' : 'bg-white text-slate-400 border border-slate-200'}`}>
-            {tab.icon} {tab.label}
+              ${tab === tb.id ? 'bg-slate-900 text-white shadow-md' : 'bg-white text-slate-400 border border-slate-200'}`}>
+            {tb.icon} {tb.label}
           </button>
         ))}
       </div>
 
-      {/* ===== TAB 1: วงจรปีงบ + งบประมาณรายปี ===== */}
-      {settingsTab === 'lifecycle' && (
+      {/* ===== TAB: ปีงบประมาณ ===== */}
+      {tab === 'fiscal' && (
         <div className="space-y-6 animate-in fade-in">
           <FiscalYearsTab
             lang={lang}
@@ -1077,18 +1172,24 @@ const SettingsPage = ({
         </div>
       )}
 
-      {/* ===== TAB 3: ตรวจสอบความถูกต้องของข้อมูล ===== */}
-      {settingsTab === 'audit' && (
+      {/* ===== TAB: ตรวจสอบความถูกต้องของข้อมูล (Super Admin) ===== */}
+      {tab === 'audit' && (
         <DataAuditTab lang={lang} products={products} requests={requests}
           sales={sales} budgetHistory={budgetHistory} archivedProducts={archivedProducts} />
       )}
 
-      {/* ===== TAB 2: แผนก · ผู้ใช้ · ทั่วไป ===== */}
-      {settingsTab === 'other' && (
+      {/* ===== TAB: ผู้ใช้และแผนก / ทั่วไป ===== */}
+      {(tab === 'users' || tab === 'general') && (
       <div className="space-y-6 animate-in fade-in">
 
+      {/* ---- ADMINS ---- */}
+      {tab === 'users' && (
+        <AdminsCard lang={lang} allUsers={allUsers} departments={departments} user={user}
+          canManage={superAdmin} onEditUser={onEditUser} />
+      )}
+
       {/* ---- USERS ---- */}
-      {(
+      {tab === 'users' && (
         <div className="space-y-3">
           <div className="flex justify-between items-end mb-4 px-1">
             <div>
@@ -1191,7 +1292,7 @@ const SettingsPage = ({
       )}
 
       {/* ---- DEPARTMENTS ---- */}
-      {(
+      {tab === 'users' && (
         <div className="space-y-6 animate-in fade-in">
           <div className="bg-white border border-slate-100 rounded-[24px] p-5 sm:p-8 shadow-sm">
             <div className="flex justify-between items-center mb-6">
@@ -1246,7 +1347,7 @@ const SettingsPage = ({
       )}
 
       {/* ---- GENERAL ---- */}
-      {(
+      {tab === 'general' && (
         <div className="space-y-6 animate-in fade-in">
           <div className="bg-white border border-slate-100 rounded-[24px] p-6 shadow-sm">
             <h3 className="text-[14px] font-bold text-slate-800 flex items-center gap-3 mb-1">
