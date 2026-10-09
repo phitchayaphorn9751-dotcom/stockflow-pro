@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 
 // Config & utils
 import { translations, APP_ID, EMAILJS_TEMPLATE_ADMIN, EMAILJS_TEMPLATE_USER, sendEmail } from './config';
-import { buildCSV, printOrder, printReport, DEFAULT_FISCAL_START_MONTH, getFiscalStartMonth, getFiscalYear, sumRequests, COMMITTED_STATUSES, findProductBatch, getBatchRemainingValue, getAdminBudgetByYear, getAdminInitialByYear, getStockLedger, estimateDocKB, FIRESTORE_DOC_LIMIT_KB, netTotal, getEffectiveItems, getReturnableLines, roundMoney } from './utils';
+import { buildCSV, printOrder, printReport, DEFAULT_FISCAL_START_MONTH, getFiscalStartMonth, getFiscalYear, sumRequests, COMMITTED_STATUSES, findProductBatch, getBatchRemainingValue, getAdminBudgetByYear, getAdminInitialByYear, getStockLedger, estimateDocKB, FIRESTORE_DOC_LIMIT_KB, netTotal, getEffectiveItems, getReturnableLines, roundMoney, isYearClosed, isRequisitionOpen } from './utils';
 
 // Hooks
 import { useUI, useFirebase, useAppData } from './hooks';
@@ -51,20 +51,6 @@ const _isInAppBrowser = (() => {
 // ── ราคา 2 แบบ: ของเก่ามี price เดียว → fallback ──
 const getReqPrice  = (p) => Number(p?.priceRequisition ?? p?.price ?? 0); // ราคาเบิก
 const getSalePrice = (p) => Number(p?.priceSale ?? p?.price ?? 0);        // ราคาขาย
-
-// ── สถานะ phase ปีงบ: override ก่อน ไม่งั้นดูวันที่ ──
-const isPhaseOpen = (phaseObj) => {
-  if (!phaseObj) return false;
-  if (phaseObj.manualOverride === true) return true;
-  if (phaseObj.manualOverride === false) return false;
-  if (!phaseObj.start && !phaseObj.end) return false;
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const s = phaseObj.start ? new Date(phaseObj.start) : null;
-  const e = phaseObj.end ? new Date(phaseObj.end) : null;
-  if (s && today < s) return false;
-  if (e) { const ee = new Date(e); ee.setHours(23, 59, 59, 999); if (today > ee) return false; }
-  return true;
-};
 
 const App = () => {
   const [lang, setLang] = useState('th');
@@ -216,12 +202,18 @@ const App = () => {
   const canReports = can('reports');
   const canSettings = can('settings');
 
-  // สถานะรับใบเบิก: ปิดจริงถ้าพ้นช่วง phase active (admin เปิดสวิตช์ override ได้)
-  const reqClosed = useMemo(() => {
-    const ys = procurementSettings?.[currentYearKey] || {};
-    const hasPhaseConfig = ys.phases && Object.keys(ys.phases).length > 0;
-    return !!(ys.yearClosed || (hasPhaseConfig && !isPhaseOpen(ys.phases.active)));
-  }, [procurementSettings, currentYearKey]);
+  // ตัวเดินเวลาทุก 1 นาที — ให้สถานะที่ผูกกับเวลา (ปีงบเปิด/ปิดอัตโนมัติ) เปลี่ยนเองโดยไม่ต้องรีเฟรชหน้า
+  const [nowTick, setNowTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(t => t + 1), 60000);
+    return () => clearInterval(id);
+  }, []);
+
+  // สถานะรับใบเบิก: ปิดถ้าปีงบปิดรอบ หรือสวิตช์ "เปิดเบิก" ปิด (กฎกลางอยู่ใน utils)
+  const reqClosed = useMemo(
+    () => !isRequisitionOpen(procurementSettings?.[currentYearKey]),
+    [procurementSettings, currentYearKey, nowTick]
+  );
 
   // Firestore data
   const { products, requests, departments, allUsers, yearlyQuotas, archivedProducts, budgetHistory, sales, adminBatches } = useAppData(db, user, userData, fbFunctions);
@@ -925,7 +917,7 @@ const App = () => {
       const years = new Set([getOrderFiscalYear(fresh)]);
       if (dateChanged) years.add(String(getFiscalYear(newDate, getFiscalStartMonth(procurementSettings, currentYearKey))));
       for (const y of years) {
-        if (procurementSettings?.[y]?.yearClosed) {
+        if (isYearClosed(procurementSettings?.[y])) {
           showToast(lang === 'th'
             ? `ปีงบ ${y} ปิดรอบอยู่ — เปิดสวิตช์ปีนี้ที่หน้าตั้งค่าก่อนจึงแก้วันที่/แผนกได้`
             : `Fiscal year ${y} is closed. Reopen it first.`, 'error');
@@ -992,7 +984,7 @@ const App = () => {
     const yq = yearlyQuotas[`${order.dept}_${yearKey}`]?.quota;
     const quota = yq !== undefined ? yq : (departments[order.dept]?.quota || 0);
     const spent = sumRequests(requests, { dept: order.dept, yearKey, fsm, statuses: COMMITTED_STATUSES });
-    return { yearKey, quota, spent, remaining: quota - spent, yearClosed: !!procurementSettings?.[yearKey]?.yearClosed };
+    return { yearKey, quota, spent, remaining: quota - spent, yearClosed: isYearClosed(procurementSettings?.[yearKey]) };
   };
 
   const handleReturnExchange = async ({ order, returnLines, takeLines, condition, reason }) => {
@@ -1164,7 +1156,7 @@ const App = () => {
         { ...rest, yearKey, updatedAt: serverTimestamp() },
         { merge: true }
       );
-      showToast(lang === 'th' ? `บันทึก Deadline ปี ${yearKey} สำเร็จ` : `Saved deadline for ${yearKey}!`, 'success');
+      showToast(lang === 'th' ? `บันทึกการตั้งค่าปีงบ ${yearKey} สำเร็จ` : `Saved settings for ${yearKey}!`, 'success');
     } catch (e) { showToast(e.message, 'error'); }
   };
 
@@ -1176,6 +1168,7 @@ const App = () => {
         firestoreDoc(db, 'artifacts', APP_ID, 'public', 'data', 'procurementSettings', yearKey),
         {
           yearClosed: shouldClose,
+          yearOverride: shouldClose ? 'closed' : 'open', // กดสวิตช์เอง = บังคับทันที ชนะเวลาที่ตั้งไว้ (กด "คืน auto" เพื่อกลับไปตามเวลา)
           closedAt: shouldClose ? serverTimestamp() : null,
           reopenedAt: !shouldClose ? serverTimestamp() : null,
           closedBy: userData?.name || 'Admin',
@@ -1677,12 +1670,8 @@ const App = () => {
   const submitCartToAdmin = async (projectName = '', category = '', buyerName = '', requestDate = '', requesterName = '', requesterDept = '', note = '') => {
     if (Object.keys(cart).length === 0) return;
 
-    // hard block: พ้นช่วงเบิก (phase active ปิด) → เบิกไม่ได้
-    // admin เปิดสวิตช์ "เปิดเบิก" เป็น manualOverride=true ก็เบิกได้
-    // ปีที่ยังไม่ตั้ง phases เลย (ข้อมูลเก่า) ถือว่าเบิกได้ตามปกติ
-    const ys = procurementSettings?.[currentYearKey] || {};
-    const hasPhaseConfig = ys.phases && Object.keys(ys.phases).length > 0;
-    const reqClosed = ys.yearClosed || (hasPhaseConfig && !isPhaseOpen(ys.phases.active));
+    // hard block: ปีงบปิดรอบ หรือสวิตช์ "เปิดเบิก" ปิด → เบิกไม่ได้ (ปีที่ไม่เคยตั้งค่าอะไร ถือว่าเบิกได้)
+    const reqClosed = !isRequisitionOpen(procurementSettings?.[currentYearKey]);
     if (reqClosed) {
       showToast(
         lang === 'th'
@@ -2058,7 +2047,7 @@ const App = () => {
       </main>
 
             {/* Modals */}
-      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onResubmit={handleResubmit} onDelete={canSettings ? handleDeleteOrder : undefined} onReturn={canOrders ? (o) => setReturnOrder(o) : undefined} onUpdateInfo={handleUpdateOrderInfo} fiscalHelper={{ yearOf: (d) => String(getFiscalYear(d, fiscalStartMonth)), isClosed: (y) => !!procurementSettings?.[y]?.yearClosed }} isAdmin={canOrders} user={user} departments={departments} products={products} lang={lang} />
+      <OrderDetailModal order={viewOrderDetails} onClose={() => setViewOrderDetails(null)} onApprove={handleApprove} onReject={(id) => handleCancelOrReject(id, 'rejected')} onCancel={(id) => handleCancelOrReject(id, 'canceled')} onDispatch={handleDispatch} onResubmit={handleResubmit} onDelete={canSettings ? handleDeleteOrder : undefined} onReturn={canOrders ? (o) => setReturnOrder(o) : undefined} onUpdateInfo={handleUpdateOrderInfo} fiscalHelper={{ yearOf: (d) => String(getFiscalYear(d, fiscalStartMonth)), isClosed: (y) => isYearClosed(procurementSettings?.[y]) }} isAdmin={canOrders} user={user} departments={departments} products={products} lang={lang} />
       {returnOrder && (
         <ReturnExchangeModal
           order={returnOrder} products={products} departments={departments}

@@ -242,6 +242,53 @@ export const isInFiscalYear = (timestamp, yearKey, fsm) => {
 // ============================================
 
 // ============================================
+// สถานะเปิด/ปิดของปีงบ (ที่เดียวทั้งระบบ — ห้ามอ่าน yearClosed ตรง ๆ)
+// --------------------------------------------
+// ปีงบ ys = procurementSettings[ปี]
+//   yearOverride  'open' | 'closed' | ว่าง   สวิตช์ที่แอดมินกด = บังคับทันที ชนะเวลาที่ตั้งไว้
+//   schedule      { openAt, closeAt }          เวลาเปิด-ปิดอัตโนมัติ (datetime-local เวลาท้องถิ่น) ว่าง = ไม่จำกัดฝั่งนั้น
+//   yearClosed    boolean                      ค่าเดิม/สำเนาของสวิตช์ล่าสุด ใช้เมื่อไม่มีทั้ง override และ schedule
+// ลำดับ: override → schedule → yearClosed
+// ============================================
+export const isPhaseOpen = (phaseObj, now = new Date()) => {
+  if (!phaseObj) return false;
+  if (phaseObj.manualOverride === true) return true;
+  if (phaseObj.manualOverride === false) return false;
+  if (!phaseObj.start && !phaseObj.end) return false;
+  const today = new Date(now); today.setHours(0, 0, 0, 0);
+  const st = phaseObj.start ? new Date(phaseObj.start) : null;
+  const en = phaseObj.end ? new Date(phaseObj.end) : null;
+  if (st && today < st) return false;
+  if (en) { const ee = new Date(en); ee.setHours(23, 59, 59, 999); if (today > ee) return false; }
+  return true;
+};
+
+// มีการตั้งค่าช่วง (phase) ไว้จริงไหม — ไม่มี = ไม่จำกัด (ถือว่าเปิด)
+export const hasPhaseSetting = (p) => !!(p && (p.start || p.end || p.manualOverride != null));
+
+export const hasYearSchedule = (ys) => !!(ys?.schedule && (ys.schedule.openAt || ys.schedule.closeAt));
+
+export const isYearClosed = (ys, now = new Date()) => {
+  if (!ys) return false;
+  if (ys.yearOverride === 'open') return false;
+  if (ys.yearOverride === 'closed') return true;
+  if (hasYearSchedule(ys)) {
+    const t = now.getTime();
+    const { openAt, closeAt } = ys.schedule;
+    if (openAt && t < new Date(openAt).getTime()) return true;
+    if (closeAt && t > new Date(closeAt).getTime()) return true;
+    return false;
+  }
+  return !!ys.yearClosed;
+};
+
+// จัดสรรงบ/เปิดเบิก = สวิตช์เปิด-ปิด (ไม่มี/ไม่ได้ตั้ง = เปิด) และต้องไม่ใช่ปีที่ปิดรอบ
+export const isBudgetingOpen = (ys, now = new Date()) =>
+  !isYearClosed(ys, now) && (!hasPhaseSetting(ys?.phases?.budgeting) || isPhaseOpen(ys.phases.budgeting, now));
+export const isRequisitionOpen = (ys, now = new Date()) =>
+  !isYearClosed(ys, now) && (!hasPhaseSetting(ys?.phases?.active) || isPhaseOpen(ys.phases.active, now));
+
+// ============================================
 // คืน/เปลี่ยนสินค้า (หลังจ่ายของแล้ว)
 // --------------------------------------------
 // ใบเบิกเดิมไม่ถูกแก้ — เก็บผลการคืน/เปลี่ยนไว้ในใบเดียวกันเป็น
