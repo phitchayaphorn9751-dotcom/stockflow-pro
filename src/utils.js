@@ -62,7 +62,7 @@ export const printOrder = (order, departments, userData) => {
   const statusColor = order.status === 'DISPATCHED' ? '#2563eb' : order.status === 'APPROVED' ? '#16a34a' : order.status === 'pending' ? '#f56522' : '#94a3b8';
 
   const html = `
-    <div style="font-family:'Sarabun',sans-serif;max-width:700px;margin:auto;padding:32px;color:#1e293b">
+    <div style="max-width:700px;margin:auto;padding:32px;color:#1e293b">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:32px;border-bottom:2px solid #f1f5f9;padding-bottom:24px">
         <div>
           <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">

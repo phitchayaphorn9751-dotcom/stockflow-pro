@@ -66,7 +66,7 @@ const App = () => {
       if (btn) { btn.textContent = '✓ คัดลอกแล้ว!'; setTimeout(() => { btn.textContent = '📋 คัดลอกลิงก์'; }, 2000); }
     };
     return (
-      <div style={{ minHeight:'100vh', background:'#f8fafc', display:'flex', alignItems:'center', justifyContent:'center', padding:'24px', fontFamily:'Sarabun,system-ui,sans-serif' }}>
+      <div style={{ minHeight:'100vh', background:'#f8fafc', display:'flex', alignItems:'center', justifyContent:'center', padding:'24px' }}>
         <div style={{ background:'#fff', borderRadius:'24px', padding:'32px 28px', maxWidth:'360px', width:'100%', boxShadow:'0 4px 24px rgba(0,0,0,0.08)', textAlign:'center' }}>
           <div style={{ fontSize:'48px', marginBottom:'16px' }}>🌐</div>
           <h2 style={{ fontSize:'20px', fontWeight:'800', color:'#1e293b', marginBottom:'8px' }}>กรุณาเปิดใน Browser</h2>
@@ -1939,9 +1939,6 @@ const App = () => {
       <ConfirmModal confirm={confirm} onConfirm={handleConfirmYes} onCancel={handleConfirmNo} />
 
       <style dangerouslySetInnerHTML={{__html: `
-        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600;700;800;900&display=swap');
-        body, * { font-family: 'Sarabun', 'Inter', system-ui, -apple-system, sans-serif; }
-        .font-mono, code { font-family: 'Inter', 'SFMono-Regular', 'Consolas', monospace !important; }
         .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 10px; }

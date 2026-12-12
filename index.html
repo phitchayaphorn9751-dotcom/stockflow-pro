@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>StockFlow - Orange Edition</title>
-    <!-- Google Fonts: Inter & Kanit (สำหรับภาษาไทยที่ดูทันสมัย) -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=Kanit:wght@400;600;800&display=swap" rel="stylesheet">
+    <!-- ฟอนต์ของทั้งแอป (กำหนดที่นี่ที่เดียว): Sarabun = ข้อความไทย/อังกฤษ · Inter = ตัวเลข/ราคา (class font-mono) -->
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
@@ -16,7 +16,8 @@
               brandDark: '#ea580c',
             },
             fontFamily: {
-              sans: ['Inter', 'Kanit', 'sans-serif'],
+              sans: ['Sarabun', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+              mono: ['Inter', 'SFMono-Regular', 'Consolas', 'monospace'],
             }
           }
         }
@@ -27,7 +28,7 @@
         background-color: #f56522; /* พื้นหลังสีส้มหลัก */
         background-image: radial-gradient(rgba(255,255,255,0.1) 1px, transparent 1px);
         background-size: 30px 30px; /* ลายตารางจางๆ */
-        font-family: 'Inter', 'Kanit', sans-serif;
+        font-family: 'Sarabun', 'Inter', system-ui, -apple-system, sans-serif;
       }
       /* ปรับแต่ง Scrollbar ให้เป็นโทนส้ม */
       ::-webkit-scrollbar { width: 8px; }

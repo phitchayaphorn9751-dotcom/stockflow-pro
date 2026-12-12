@@ -147,7 +147,7 @@ export const BarChart = ({ data, height = 160, lang = 'th' }) => {
         {ticks.map((t, i) => (
           <g key={i}>
             <line x1={PAD_L} y1={t.y} x2={W} y2={t.y} stroke="#f1f5f9" strokeWidth="1" strokeDasharray={i === 0 ? "0" : "4 3"} />
-            <text x={PAD_L - 5} y={t.y + 4} textAnchor="end" fontSize="10" fill="#94a3b8" fontFamily="Inter,monospace">{fmt(t.val)}</text>
+            <text x={PAD_L - 5} y={t.y + 4} textAnchor="end" fontSize="10" fill="#94a3b8" className="font-mono">{fmt(t.val)}</text>
           </g>
         ))}
         {data.map((d, i) => {
@@ -162,10 +162,10 @@ export const BarChart = ({ data, height = 160, lang = 'th' }) => {
               {d.total > 0 && (
                 <g className="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
                   <rect x={x + barW/2 - 28} y={y - 26} width={56} height={20} rx="5" fill="#1e293b" />
-                  <text x={x + barW/2} y={y - 13} textAnchor="middle" fontSize="9" fill="white" fontFamily="Inter,monospace" fontWeight="700">฿{fmt(d.total)}</text>
+                  <text x={x + barW/2} y={y - 13} textAnchor="middle" fontSize="9" fill="white" className="font-mono" fontWeight="700">฿{fmt(d.total)}</text>
                 </g>
               )}
-              <text x={x + barW/2} y={H - 4} textAnchor="middle" fontSize="9" fill="#94a3b8" fontFamily="Sarabun,sans-serif">{d.label}</text>
+              <text x={x + barW/2} y={H - 4} textAnchor="middle" fontSize="9" fill="#94a3b8">{d.label}</text>
             </g>
           );
         })}
