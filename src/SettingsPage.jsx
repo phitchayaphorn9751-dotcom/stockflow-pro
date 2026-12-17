@@ -313,9 +313,20 @@ const FiscalYearsTab = ({
                       </button>
                     </div>
                     {budgetLocked && (
-                      <p className="px-4 py-2 text-[11px] font-bold text-rose-600 bg-rose-50 border-b border-rose-100">
-                        🔒 {closed ? (lang === 'th' ? `ปีงบ ${year} ปิดรอบอยู่ — เปิดสวิตช์ด้านบนก่อนจึงแก้งบได้` : 'Year closed') : (lang === 'th' ? 'อยู่นอกช่วงจัดสรรงบ — ปรับช่วงเวลาด้านล่างหรือกดสวิตช์ "จัดสรรงบ" เพื่อแก้งบ' : 'Outside the budgeting window')}
-                      </p>
+                      <div className="px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap bg-rose-50 border-b border-rose-100">
+                        <p className="text-[11px] font-bold text-rose-600">
+                          🔒 {closed
+                            ? (lang === 'th' ? `ปีงบ ${year} ปิดรอบอยู่ — เปิดปีงบก่อนจึงแก้งบได้` : 'Year closed')
+                            : (lang === 'th' ? 'จัดสรรงบปิดอยู่ — เปิดก่อนจึงแก้งบรายแผนกได้' : 'Budgeting is off')}
+                        </p>
+                        {/* ปลดล็อกได้จากตรงนี้เลย ไม่ต้องไปหาสวิตช์ */}
+                        <button onClick={() => (closed
+                            ? confirmToggle(year, false)
+                            : savePhase(year, phases, 'budgeting', { manualOverride: true, start: '', end: '' }))}
+                          className="shrink-0 px-3 py-1.5 rounded-full bg-white border border-rose-200 hover:bg-rose-100 text-rose-600 text-[11px] font-black active:scale-95 transition-all">
+                          {closed ? (lang === 'th' ? 'เปิดปีงบ' : 'Reopen year') : (lang === 'th' ? 'เปิดจัดสรรงบ' : 'Turn on')}
+                        </button>
+                      </div>
                     )}
                     <div className="divide-y divide-slate-50">
                       {deptList.map(([id, d]) => {
